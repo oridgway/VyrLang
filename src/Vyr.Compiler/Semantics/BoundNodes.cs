@@ -14,7 +14,10 @@ public sealed record SemanticResult(
 
 public sealed record BoundProgram(
     PrimitiveTypes Types, ImmutableArray<BoundMethod> Methods, ImmutableArray<ConstantSymbol> Constants,
-    MethodSymbol? Entry, MethodSymbol? Panic);
+    MethodSymbol? Entry, MethodSymbol? Panic)
+{
+    public ImmutableArray<StaticFieldSymbol> Fields { get; init; } = [];
+}
 
 public sealed record BoundMethod(MethodSymbol Symbol, BoundBlock Body);
 
@@ -46,3 +49,19 @@ public sealed record BoundExpressionStatement(SourceLocation Location, BoundExpr
 public sealed record BoundIf(SourceLocation Location, BoundExpression Condition, BoundBlock Then, BoundStatement? Else) : BoundStatement(Location);
 public sealed record BoundWhile(SourceLocation Location, BoundExpression Condition, BoundBlock Body) : BoundStatement(Location);
 public sealed record BoundCompileTimeStatement(SourceLocation Location) : BoundStatement(Location);
+
+public sealed record BoundIndirectCall(SourceLocation Location, PrimitiveType Type, BoundExpression Callee,
+    ImmutableArray<BoundExpression> Arguments) : BoundExpression(Location, Type);
+public sealed record BoundCanCast(SourceLocation Location, PrimitiveType Type, BoundExpression Operand,
+    PrimitiveType Destination, ConversionKind Conversion) : BoundExpression(Location, Type);
+public sealed record BoundFma(SourceLocation Location, PrimitiveType Type,
+    ImmutableArray<BoundExpression> Arguments) : BoundExpression(Location, Type);
+public sealed record BoundFor(SourceLocation Location, BoundStatement Initializer, BoundExpression Condition,
+    BoundStatement Update, BoundBlock Body) : BoundStatement(Location);
+public sealed record BoundLoopTransfer(SourceLocation Location, bool Continue) : BoundStatement(Location);
+public sealed record BoundSwitchArm(SourceLocation Location, ImmutableArray<ConstantValue> Values, bool Default, BoundBlock Body);
+public sealed record BoundSwitch(SourceLocation Location, BoundExpression Value, ImmutableArray<BoundSwitchArm> Arms,
+    bool CoversDomain, int? KnownArm) : BoundStatement(Location)
+{
+    public bool Exhaustive => CoversDomain || Arms.Any(arm => arm.Default);
+}

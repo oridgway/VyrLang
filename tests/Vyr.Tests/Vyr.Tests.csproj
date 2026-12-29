@@ -13,6 +13,8 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
+        <None Include="../../examples/teensy41-procedural/main.vyr" Link="fixtures/semantic/procedural.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../examples/teensy41-first/main.vyr" Link="fixtures/semantic/first-native.vyr"
               CopyToOutputDirectory="PreserveNewest" />
         <None Include="../fixtures/syntax/*.vyr" Link="fixtures/syntax/%(Filename)%(Extension)"

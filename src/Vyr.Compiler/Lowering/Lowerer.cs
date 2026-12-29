@@ -13,7 +13,7 @@ public static class SemanticLowering
             throw new InvalidOperationException("Cannot lower an invalid compilation.");
         var program = semantic.Program;
         return new(program.Types, [.. program.Methods.Select(method => new MethodLowerer(program.Types, method).Lower())],
-            program.Entry, program.Panic);
+            program.Entry, program.Panic) { Fields = program.Fields };
     }
 
     private sealed class MethodLowerer(PrimitiveTypes types, BoundMethod method)
@@ -29,6 +29,7 @@ public static class SemanticLowering
         private readonly List<VariableSymbol> _slots = [.. method.Symbol.Parameters];
         private BlockBuilder _current = null!;
         private int _temporary;
+        private readonly Stack<(int Break, int Continue)> _loopTargets = new();
         private readonly ConstantEvaluator _ranges = new(types);
 
         internal LoweredMethod Lower()
@@ -85,7 +86,19 @@ public static class SemanticLowering
                     LowerIf(branch);
                     break;
                 case BoundWhile loop:
-                    LowerWhile(loop);
+                    LowerLoop(loop, loop.Condition, loop.Body, update: null);
+                    break;
+                case BoundFor loop:
+                    Statement(loop.Initializer);
+                    if (_current.Exit is null)
+                        LowerLoop(loop, loop.Condition, loop.Body, loop.Update);
+                    break;
+                case BoundLoopTransfer transfer:
+                    var targets = _loopTargets.Peek();
+                    End(new Jump(transfer.Location, transfer.Continue ? targets.Continue : targets.Break));
+                    break;
+                case BoundSwitch selection:
+                    LowerSwitch(selection);
                     break;
             }
         }
@@ -121,29 +134,71 @@ public static class SemanticLowering
             _current = join;
         }
 
-        private void LowerWhile(BoundWhile loop)
+        private void LowerLoop(BoundStatement loop, BoundExpression condition, BoundBlock body, BoundStatement? update)
         {
-            if (loop.Condition.Constant is { Boolean: false })
+            if (condition.Constant is { Boolean: false })
                 return;
             var test = NewBlock();
-            var body = NewBlock();
+            var bodyBlock = NewBlock();
+            var done = NewBlock();
+            var next = update is null ? test : NewBlock();
             End(new Jump(loop.Location, test.Id));
             _current = test;
-            BlockBuilder? done = null;
-            if (loop.Condition.Constant is { Boolean: true })
-                End(new Jump(loop.Location, body.Id));
+            if (condition.Constant is { Boolean: true })
+                End(new Jump(loop.Location, bodyBlock.Id));
             else
+                End(new Branch(loop.Location, Value(condition), bodyBlock.Id, done.Id));
+
+            _current = bodyBlock;
+            _loopTargets.Push((done.Id, next.Id));
+            Statement(body);
+            _loopTargets.Pop();
+            _current.Exit ??= new Jump(loop.Location, next.Id);
+            if (update is not null)
             {
-                var condition = Value(loop.Condition);
-                done = NewBlock();
-                End(new Branch(loop.Location, condition, body.Id, done.Id));
+                _current = next;
+                Statement(update);
+                _current.Exit ??= new Jump(loop.Location, test.Id);
             }
 
-            _current = body;
-            Statement(loop.Body);
-            _current.Exit ??= new Jump(loop.Location, test.Id);
-            if (done is not null)
-                _current = done;
+            _current = done;
+            if (!Binder.CanComplete(loop))
+                End(new Unreachable(loop.Location));
+        }
+
+        private void LowerSwitch(BoundSwitch selection)
+        {
+            if (selection.KnownArm is { } known)
+            {
+                if (known >= 0)
+                    Statement(selection.Arms[known].Body);
+                return;
+            }
+
+            var value = Value(selection.Value);
+            var done = NewBlock();
+            var arms = selection.Arms.Select(_ => NewBlock()).ToArray();
+            int fallback = done.Id;
+            var cases = ImmutableArray.CreateBuilder<(ConstantValue Value, int Target)>();
+            for (int i = 0; i < arms.Length; i++)
+            {
+                var arm = selection.Arms[i];
+                if (arm.Default)
+                    fallback = arms[i].Id;
+                foreach (var label in arm.Values)
+                    cases.Add((label, arms[i].Id));
+            }
+            End(new SwitchDispatch(selection.Location, value, fallback, cases.ToImmutable()));
+            for (int i = 0; i < arms.Length; i++)
+            {
+                _current = arms[i];
+                Statement(selection.Arms[i].Body);
+                _current.Exit ??= new Jump(selection.Location, done.Id);
+            }
+
+            _current = done;
+            if (!Binder.CanComplete(selection))
+                End(new Unreachable(selection.Location));
         }
 
         private Operand Value(BoundExpression expression) =>
@@ -194,19 +249,33 @@ public static class SemanticLowering
                         () => Value(conditional.WhenTrue), () => Value(conditional.WhenFalse));
                 case BoundConversion conversion:
                     var source = Value(conversion.Operand);
-                    CheckKind? kind = conversion.Conversion switch
-                    {
-                        ConversionKind.Integer when _ranges.Minimum(source.Type) < _ranges.Minimum(conversion.Type) ||
-                            _ranges.Maximum(source.Type) > _ranges.Maximum(conversion.Type) => CheckKind.IntegerConversion,
-                        ConversionKind.FloatToInt => CheckKind.FloatConversion,
-                        ConversionKind.ToChar => CheckKind.UnicodeScalar,
-                        _ => null,
-                    };
+                    CheckKind? kind = ConversionCheck(source.Type, conversion.Type, conversion.Conversion);
                     if (kind is { } check)
                         Check(conversion.Location, check, source, conversion.Type, 4);
                     var converted = Temp(conversion.Type);
                     Add(new ConvertValue(conversion.Location, converted, conversion.Conversion, source));
                     return converted;
+                case BoundCanCast test:
+                    var tested = Value(test.Operand);
+                    CheckKind? validation = ConversionCheck(tested.Type, test.Destination, test.Conversion);
+                    if (validation is null)
+                        return Operand.From(new(types["boolean"], 1));
+                    var testedResult = Temp(test.Type);
+                    Add(new TestConversion(test.Location, testedResult, validation.Value, tested, test.Destination));
+                    return testedResult;
+                case BoundFma fma:
+                    var fmaArgs = fma.Arguments.Select(Value).ToImmutableArray();
+                    var fused = Temp(fma.Type);
+                    Add(new FusedMultiplyAdd(fma.Location, fused, fmaArgs));
+                    return fused;
+                case BoundIndirectCall indirect:
+                    var callee = Value(indirect.Callee);
+                    var indirectArguments = indirect.Arguments.Select(Value).ToImmutableArray();
+                    Operand? indirectResult = indirect.Type.Kind is PrimitiveKind.Void or PrimitiveKind.Never ? null : Temp(indirect.Type);
+                    Add(new IndirectCall(indirect.Location, indirectResult, callee, indirectArguments));
+                    if (indirect.Type.Kind == PrimitiveKind.Never)
+                        End(new Unreachable(indirect.Location));
+                    return indirectResult;
                 case BoundCall call:
                     var arguments = call.Arguments.Select(Value).ToImmutableArray();
                     Operand? result = call.Type.Kind is PrimitiveKind.Void or PrimitiveKind.Never ? null : Temp(call.Type);
@@ -243,6 +312,15 @@ public static class SemanticLowering
             Add(new Merge(location, merged, first, firstEnd.Id, second, secondEnd.Id));
             return merged;
         }
+
+        private CheckKind? ConversionCheck(PrimitiveType from, PrimitiveType to, ConversionKind kind) => kind switch
+        {
+            ConversionKind.Integer when _ranges.Minimum(from) < _ranges.Minimum(to) ||
+                _ranges.Maximum(from) > _ranges.Maximum(to) => CheckKind.IntegerConversion,
+            ConversionKind.FloatToInt => CheckKind.FloatConversion,
+            ConversionKind.ToChar => CheckKind.UnicodeScalar,
+            _ => null,
+        };
 
         private void Check(SourceLocation location, CheckKind kind, Operand value, PrimitiveType target, uint reason)
         {

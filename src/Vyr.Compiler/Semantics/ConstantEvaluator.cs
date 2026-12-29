@@ -4,7 +4,7 @@ using Vyr.Compiler.Lexing;
 
 namespace Vyr.Compiler.Semantics;
 
-public readonly record struct ConstantValue(PrimitiveType Type, ulong Bits)
+public readonly record struct ConstantValue(PrimitiveType Type, ulong Bits, MethodSymbol? Reference = null)
 {
     public bool Boolean => Bits != 0;
 }
@@ -69,6 +69,11 @@ internal sealed class ConstantEvaluator(PrimitiveTypes types)
         new(type, double.IsNaN(value) ? 0x7ff8000000000000UL : BitConverter.DoubleToUInt64Bits(value));
 
     private ConstantValue Bool(bool value) => new(types["boolean"], value ? 1UL : 0UL);
+
+    internal ConstantValue Fma(PrimitiveType type, ConstantValue a, ConstantValue b, ConstantValue c) =>
+        types.Bits(type) == 32
+            ? Float32(type, MathF.FusedMultiplyAdd((float)FloatNumber(a), (float)FloatNumber(b), (float)FloatNumber(c)))
+            : Float64(type, Math.FusedMultiplyAdd(FloatNumber(a), FloatNumber(b), FloatNumber(c)));
 
     internal ConstantValue? Unary(TokenKind op, ConstantValue value) => op switch
     {

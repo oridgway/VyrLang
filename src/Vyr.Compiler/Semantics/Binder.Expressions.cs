@@ -219,23 +219,25 @@ internal sealed partial class Binder
         var from = BindExpression(syntax.Operand, Probe(syntax.Operand) ?? fallback);
         if (from.Type == Error || to == Error)
             return new BoundError(syntax.Location, Error);
-        ConversionKind? conversion = (from.Type.Kind, to.Kind) switch
-        {
-            _ when from.Type == to && to.IsNumeric => ConversionKind.Identity,
-            _ when from.Type.IsInteger && to.IsInteger => ConversionKind.Integer,
-            _ when from.Type.IsInteger && to.Kind == PrimitiveKind.Float => ConversionKind.IntToFloat,
-            _ when from.Type.IsInteger && to.Kind == PrimitiveKind.Char => ConversionKind.ToChar,
-            _ when from.Type.Kind == PrimitiveKind.Char && to.IsInteger => ConversionKind.Integer,
-            _ when from.Type.Kind == PrimitiveKind.Float && to.IsInteger => ConversionKind.FloatToInt,
-            (PrimitiveKind.Float, PrimitiveKind.Float) => ConversionKind.Float,
-            _ when from.Type == _types["address"] && to == _types["usize"] ||
-                   from.Type == _types["usize"] && to == _types["address"] => ConversionKind.Identity,
-            _ => null,
-        };
+        var conversion = ClassifyCast(from.Type, to);
         if (conversion is null)
             return Fail(syntax, $"Conversion from '{from.Type}' to '{to}' is outside the supported conversion pairs.");
         return Converted(syntax, from, to, conversion.Value);
     }
+
+    private ConversionKind? ClassifyCast(PrimitiveType from, PrimitiveType to) => (from.Kind, to.Kind) switch
+    {
+        _ when from == to && to.IsNumeric => ConversionKind.Identity,
+        _ when from.IsInteger && to.IsInteger => ConversionKind.Integer,
+        _ when from.IsInteger && to.Kind == PrimitiveKind.Float => ConversionKind.IntToFloat,
+        _ when from.IsInteger && to.Kind == PrimitiveKind.Char => ConversionKind.ToChar,
+        _ when from.Kind == PrimitiveKind.Char && to.IsInteger => ConversionKind.Integer,
+        _ when from.Kind == PrimitiveKind.Float && to.IsInteger => ConversionKind.FloatToInt,
+        (PrimitiveKind.Float, PrimitiveKind.Float) => ConversionKind.Float,
+        _ when from == _types["address"] && to == _types["usize"] ||
+               from == _types["usize"] && to == _types["address"] => ConversionKind.Identity,
+        _ => null,
+    };
 
     private BoundExpression Converted(ExpressionSyntax syntax, BoundExpression operand, PrimitiveType type, ConversionKind kind)
     {
@@ -253,15 +255,32 @@ internal sealed partial class Binder
     {
         var receiver = Unwrap(syntax.Receiver);
         var member = Text(syntax.Name);
+        if (receiver is TypeQualifierSyntax { Type: CallableTypeSyntax callable })
+        {
+            var type = ResolveType(callable);
+            if (type != Error && TryPrimitiveMember(type, member) is { } representation)
+                return Literal(syntax.Location, representation);
+            return Fail(syntax, "A callable type qualifier supports only SIZE and ALIGNMENT.");
+        }
         if (receiver is NameSyntax name)
         {
             string qualifier = Text(name.Name);
             var type = _types.Find(qualifier);
             if (type is not null && TryPrimitiveMember(type, member) is { } value)
                 return Literal(syntax.Location, value);
-            if (_module.GetValueOrDefault(qualifier) is StaticClassSymbol owner &&
-                FindMember(owner, member, syntax.Location, report: true) is ConstantSymbol constant)
-                return UseConstant(syntax, constant);
+            if (_module.GetValueOrDefault(qualifier) is StaticClassSymbol owner)
+            {
+                return FindMember(owner, member, syntax.Location, report: true) switch
+                {
+                    ConstantSymbol constant => UseConstant(syntax, constant),
+                    StaticFieldSymbol slot => new BoundRead(syntax.Location, slot),
+                    PropertySymbol property when VisibleAccessor(property.Getter) is { } getter =>
+                        new BoundCall(syntax.Location, getter, []),
+                    MethodSymbol method when !method.IsPanic && MethodReferenceType(method) is { } callableType =>
+                        Literal(syntax.Location, new(callableType, 0, method)),
+                    _ => Fail(syntax, $"'{qualifier}.{member}' is not an accessible value or eligible method reference."),
+                };
+            }
         }
         var receiverType = Probe(receiver);
         int field = member switch { "reason" => 0, "location" => 1, "message" => 2, "messageLength" => 3, _ => -1 };
@@ -322,43 +341,100 @@ internal sealed partial class Binder
             string operation = Text(member.Name);
             string ownerName = Text(qualifier.Name);
             if (_types.Find(ownerName) is { } primitive)
+                return BindIntrinsic(syntax, operation, primitive);
+            if (_module.GetValueOrDefault(ownerName) is StaticClassSymbol owner)
             {
-                foreach (var badArgument in syntax.Arguments.Skip(1))
-                    BindExpression(badArgument);
-                if (syntax.Arguments.Length != 1)
-                    return Fail(syntax, "A supported conversion intrinsic takes one argument.");
-                var operand = BindExpression(syntax.Arguments[0]);
-                if (operand.Type == Error)
-                    return operand;
-                if (operation == "reinterpret" && primitive.IsNumeric && operand.Type.IsNumeric &&
-                    _types.Bits(primitive) == _types.Bits(operand.Type))
-                    return Converted(syntax, operand, primitive, ConversionKind.Reinterpret);
-                if (operation == "truncate" && primitive.IsInteger && operand.Type.IsInteger &&
-                    _types.Bits(primitive) < _types.Bits(operand.Type))
-                    return Converted(syntax, operand, primitive, ConversionKind.Truncate);
-                return Fail(syntax, "Primitive intrinsic or operand pair is outside the C-004 subset.");
-            }
-            if (_module.GetValueOrDefault(ownerName) is StaticClassSymbol owner &&
-                FindMember(owner, operation, member.Location, report: true) is MethodSymbol method)
-            {
-                var arguments = syntax.Arguments.Select((arg, index) =>
-                    BindExpression(arg, index < method.Parameters.Length ? method.Parameters[index].Type : null)).ToImmutableArray();
-                if (method.IsPanic)
-                    return Fail(syntax, "The panic handler cannot be called directly.");
-                if (arguments.Length != method.Parameters.Length)
-                    return Fail(syntax, "Incorrect argument count.");
-                return new BoundCall(syntax.Location, method, arguments);
+                var selected = FindMember(owner, operation, member.Location, report: true);
+                if (selected is MethodSymbol method)
+                {
+                    var values = BindArguments(syntax, [.. method.Parameters.Select(parameter => parameter.Type)]);
+                    if (method.IsPanic)
+                        return Fail(syntax, "The panic handler cannot be called directly.");
+                    return new BoundCall(syntax.Location, method, values);
+                }
+                if (selected is PropertySymbol)
+                {
+                    BindArguments(syntax, []);
+                    return Fail(syntax, "A property cannot be invoked with call syntax.");
+                }
             }
         }
-        foreach (var argument in syntax.Arguments)
-            BindExpression(argument);
-        return Fail(syntax, "C-004 requires a qualified call to an ordinary static method.");
+
+        var callee = BindExpression(syntax.Callee);
+        if (callee.Type.Signature is not { } signature)
+        {
+            foreach (var argument in syntax.Arguments)
+                BindExpression(argument);
+            return Fail(syntax, "An invocation requires a qualified method or a callable value.");
+        }
+
+        var arguments = BindArguments(syntax, signature.Parameters);
+        return callee.Constant?.Reference is { } direct
+            ? new BoundCall(syntax.Location, direct, arguments)
+            : new BoundIndirectCall(syntax.Location, signature.Result, callee, arguments);
     }
+
+    private ImmutableArray<BoundExpression> BindArguments(InvocationSyntax syntax, ImmutableArray<PrimitiveType> parameters)
+    {
+        var arguments = syntax.Arguments.Select((argument, index) =>
+            BindExpression(argument, index < parameters.Length ? parameters[index] : null)).ToImmutableArray();
+        if (arguments.Length != parameters.Length)
+            Report(syntax.Location, "Incorrect argument count.");
+        return arguments;
+    }
+
+    private BoundExpression BindIntrinsic(InvocationSyntax syntax, string operation, PrimitiveType primitive)
+    {
+        if (operation == "fma" && primitive.Kind == PrimitiveKind.Float)
+        {
+            var values = BindArguments(syntax, [primitive, primitive, primitive]);
+            if (values.Length != 3 || values.Any(value => value.Type == Error))
+                return new BoundError(syntax.Location, Error);
+            return new BoundFma(syntax.Location, primitive, values)
+            {
+                Constant = values[0].Constant is { } a && values[1].Constant is { } b && values[2].Constant is { } c
+                    ? _constants.Fma(primitive, a, b, c) : null,
+            };
+        }
+
+        if (syntax.Arguments.Length != 1)
+        {
+            foreach (var argument in syntax.Arguments)
+                BindExpression(argument);
+            return Fail(syntax, "A conversion intrinsic takes one argument.");
+        }
+        var operand = BindExpression(syntax.Arguments[0]);
+        if (operand.Type == Error)
+            return operand;
+        if (operation == "reinterpret" && primitive.IsNumeric && operand.Type.IsNumeric &&
+            _types.Bits(primitive) == _types.Bits(operand.Type))
+            return Converted(syntax, operand, primitive, ConversionKind.Reinterpret);
+        if (operation == "truncate" && primitive.IsInteger && operand.Type.IsInteger &&
+            _types.Bits(primitive) < _types.Bits(operand.Type))
+            return Converted(syntax, operand, primitive, ConversionKind.Truncate);
+        if (operation == "canCast" && ClassifyCast(operand.Type, primitive) is { } kind)
+            return new BoundCanCast(syntax.Location, Boolean, operand, primitive, kind)
+            {
+                Constant = operand.Constant is { } value ? new(Boolean, _constants.Convert(kind, value, primitive) is null ? 0UL : 1UL) : null,
+            };
+        return Fail(syntax, "Unsupported primitive intrinsic or operand pair.");
+    }
+
+    private PrimitiveType? MethodReferenceType(MethodSymbol method)
+    {
+        if (method.IsPanic || method.Result.Kind is PrimitiveKind.Error or PrimitiveKind.Callable ||
+            method.Parameters.Any(parameter => parameter.Type.Kind is PrimitiveKind.Error or PrimitiveKind.Callable or PrimitiveKind.PanicInfo))
+            return null;
+        return _types.Callable(method.Result, [.. method.Parameters.Select(parameter => parameter.Type)]);
+    }
+
+    private MethodSymbol? VisibleAccessor(MethodSymbol? accessor) =>
+        accessor is not null && (accessor.IsPublic || accessor.Owner == _owner) ? accessor : null;
 
     private Symbol? FindMember(StaticClassSymbol owner, string name, SourceLocation location, bool report)
     {
         var symbol = owner.Members.GetValueOrDefault(name);
-        bool visible = owner == _owner || symbol is MethodSymbol { IsPublic: true } or ConstantSymbol { IsPublic: true };
+        bool visible = owner == _owner || symbol is MethodSymbol { IsPublic: true } or ConstantSymbol { IsPublic: true } or StaticFieldSymbol { IsPublic: true } or PropertySymbol;
         if (symbol is null || visible)
             return symbol;
         if (report)
@@ -396,20 +472,26 @@ internal sealed partial class Binder
             BinarySyntax binary => ProbeArithmetic(binary, depth),
             ConditionalSyntax conditional => Probe(conditional.WhenTrue, depth + 1) ?? Probe(conditional.WhenFalse, depth + 1),
             MemberSyntax member => ProbeMember(member, depth),
-            InvocationSyntax { Callee: var callee } when Unwrap(callee) is MemberSyntax member &&
-                Unwrap(member.Receiver) is NameSyntax name => ProbeCall(Text(name.Name), Text(member.Name)),
+            InvocationSyntax invocation => ProbeInvocation(invocation, depth),
             _ => null,
         };
         _probed.Add(syntax, type);
         return type;
     }
 
-    private PrimitiveType? ProbeCall(string qualifier, string member)
+    private PrimitiveType? ProbeInvocation(InvocationSyntax syntax, int depth)
     {
-        if (_types.Find(qualifier) is { } type)
-            return type;
-        return (_module.GetValueOrDefault(qualifier) as StaticClassSymbol)?.Members.GetValueOrDefault(member)
-            is MethodSymbol method ? method.Result : null;
+        if (Unwrap(syntax.Callee) is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax name)
+        {
+            string qualifier = Text(name.Name);
+            string operation = Text(member.Name);
+            if (_types.Find(qualifier) is { } type)
+                return operation == "canCast" ? Boolean : type;
+            if ((_module.GetValueOrDefault(qualifier) as StaticClassSymbol)?.Members.GetValueOrDefault(operation)
+                is MethodSymbol method)
+                return method.Result;
+        }
+        return Probe(syntax.Callee, depth + 1)?.Signature?.Result;
     }
 
     private PrimitiveType? ProbeArithmetic(BinarySyntax syntax, int depth)
@@ -428,10 +510,19 @@ internal sealed partial class Binder
             var name = Text(qualifier.Name);
             if (_types.Find(name) is { } type)
                 return TryPrimitiveMember(type, Text(member.Name))?.Type;
-            if (_module.GetValueOrDefault(name) is StaticClassSymbol owner &&
-                owner.Members.GetValueOrDefault(Text(member.Name)) is ConstantSymbol constant)
-                return constant.ResolvedType;
+            if (_module.GetValueOrDefault(name) is StaticClassSymbol owner)
+                return owner.Members.GetValueOrDefault(Text(member.Name)) switch
+                {
+                    ConstantSymbol constant => constant.ResolvedType,
+                    StaticFieldSymbol field => field.Type,
+                    PropertySymbol property => VisibleAccessor(property.Getter)?.Result,
+                    MethodSymbol method => MethodReferenceType(method),
+                    _ => null,
+                };
         }
+        if (Unwrap(member.Receiver) is TypeQualifierSyntax { Type: CallableTypeSyntax } &&
+            Text(member.Name) is "SIZE" or "ALIGNMENT")
+            return _types["usize"];
         if (Probe(member.Receiver, depth + 1) == _types["PanicInfo"])
         {
             return Text(member.Name) switch

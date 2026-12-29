@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Vyr.Compiler.CodeGen;
 using Vyr.Compiler.Lowering;
 using Vyr.Compiler.Semantics;
@@ -36,14 +37,16 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
 
         var lowered = SemanticLowering.Lower(semantics);
         var ir = LlvmEmission.Emit(lowered);
-        var native = await BuildIrCoreAsync(ir, generated: true, cancellationToken);
+        var requiredInlining = lowered.Methods.Where(method => method.Symbol.Inline)
+            .Select(method => method.Symbol.LinkName).ToArray();
+        var native = await BuildIrCoreAsync(ir, generated: true, requiredInlining, cancellationToken);
         return new(semantics, lowered, native);
     }
 
     public Task<IrBuildResult> BuildIrAsync(string ir, CancellationToken cancellationToken = default) =>
-        BuildIrCoreAsync(ir, generated: false, cancellationToken);
+        BuildIrCoreAsync(ir, generated: false, [], cancellationToken);
 
-    private async Task<IrBuildResult> BuildIrCoreAsync(string ir, bool generated, CancellationToken cancellationToken)
+    private async Task<IrBuildResult> BuildIrCoreAsync(string ir, bool generated, IReadOnlyList<string> requiredInlining, CancellationToken cancellationToken)
     {
         if (configuration.Output == OutputKind.Firmware &&
             (string.IsNullOrWhiteSpace(configuration.LinkerScript) ||
@@ -132,6 +135,24 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
                     Category = DiagnosticCategory.Internal,
                     Message = $"Generated IR verification failed. {verifier.Message}",
                 };
+            }
+            if (verified && requiredInlining.Count > 0)
+            {
+                var inlined = Path.Combine(workspace, "inlined.ll");
+                verified = await Run("opt", "-passes=always-inline,verify", "-S", input, "-o", inlined);
+                if (verified)
+                {
+                    input = inlined;
+                    ir = await File.ReadAllTextAsync(inlined, cancellationToken);
+                    foreach (var symbol in requiredInlining)
+                    {
+                        if (!Regex.IsMatch(ir, $@"\b(?:call|invoke|callbr)\b[^\r\n]*@{Regex.Escape(symbol)}\s*\("))
+                            continue;
+                        diagnostics.Add(new("VYR2402", DiagnosticSeverity.Error, DiagnosticCategory.Toolchain,
+                            $"Required inlining left a direct call to '{symbol}'.", inlined));
+                        verified = false;
+                    }
+                }
             }
             if (verified && configuration.Output is OutputKind.Object or OutputKind.Firmware)
             {

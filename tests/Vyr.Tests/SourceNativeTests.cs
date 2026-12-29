@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Vyr.Tests;
 
-public sealed class SourceNativeTests : IDisposable
+public sealed partial class SourceNativeTests : IDisposable
 {
     private const string SkipReason = "Set VYR_TEST_TOOLCHAIN=1 with the pinned LLVM and ARM libgcc installed.";
     private readonly DirectoryInfo _workspace = Directory.CreateTempSubdirectory("vyr-native-source-");

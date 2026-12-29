@@ -23,6 +23,7 @@ internal sealed partial class Binder
     private readonly Dictionary<string, Symbol> _module = new(StringComparer.Ordinal);
     private readonly List<(ConstantSymbol Symbol, ConstantSyntax Syntax, StaticClassSymbol? Owner)> _constantDeclarations = [];
     private readonly List<(MethodSymbol Symbol, FunctionSyntax Syntax)> _methods = [];
+    private readonly List<(StaticFieldSymbol Symbol, FieldSyntax Syntax)> _fields = [];
     private readonly List<(AssertionSyntax Syntax, StaticClassSymbol? Owner)> _assertions = [];
     private readonly List<ConstantSymbol> _localConstants = [];
     private Scope _scope = new(null);
@@ -84,6 +85,22 @@ internal sealed partial class Binder
             _constantPosition = declaration.Span.Start;
             BindConstant(symbol, declaration);
         }
+        foreach (var (field, declaration) in _fields)
+        {
+            _owner = field.Owner;
+            _constantPosition = declaration.Span.Start;
+            if (declaration.Value is not { } initializer || initializer is MarkerSyntax)
+            {
+                Unsupported(declaration, "Static storage without an explicit initialized value");
+                continue;
+            }
+            if (field.Type == Error)
+                continue;
+            var value = BindExpression(initializer, field.Type);
+            field.Initializer = value.Constant;
+            if (value.Type != Error && value.Constant is null)
+                Report(initializer.Location, "Static field initialization requires a constant value.");
+        }
         _constantPosition = null;
 
         foreach (var (assertion, owner) in _assertions)
@@ -106,6 +123,8 @@ internal sealed partial class Binder
             bodies.Add(new(method, body));
         }
 
+        CheckInlineCycles(bodies);
+
         if (_executable)
         {
             if (_entry is null)
@@ -115,7 +134,8 @@ internal sealed partial class Binder
         }
 
         return new(_tree, new(_types, bodies.ToImmutable(),
-            [.. _constantDeclarations.Select(item => item.Symbol), .. _localConstants], _entry, _panic),
+            [.. _constantDeclarations.Select(item => item.Symbol), .. _localConstants], _entry, _panic)
+            { Fields = [.. _fields.Select(item => item.Symbol)] },
             [.. _tree.Diagnostics, .. _diagnostics.OrderBy(error => error.Location?.Span.Start)]);
     }
 
@@ -159,14 +179,62 @@ internal sealed partial class Binder
                     break;
                 case FunctionSyntax function when function.Body is not null && function.Assembly is null:
                     var method = CollectMethod(owner, function, visible);
-                    if (DeclareMember(owner, method))
+                    if (method.Accessor is not null ? AddAccessor(owner, method) : DeclareMember(owner, method))
                         _methods.Add((method, function));
+                    break;
+                case FieldSyntax field:
+                    if (field.Parameters is { Items.IsEmpty: false } ||
+                        field.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword))
+                        Unsupported(field, "This static field configuration");
+                    var fieldType = field.Type is { } explicitType ? ResolveType(explicitType) : Error;
+                    var slot = new StaticFieldSymbol(Text(field.Name), field.Location, fieldType,
+                        !field.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword), owner, visible);
+                    if (DeclareMember(owner, slot))
+                        _fields.Add((slot, field));
                     break;
                 default:
                     Unsupported(member.Declaration, "This static class member");
                     break;
             }
         }
+    }
+
+    private bool AddAccessor(StaticClassSymbol owner, MethodSymbol method)
+    {
+        bool getter = method.Accessor == "get";
+        if (getter ? method.Parameters.Length != 0 || method.Result.Kind is PrimitiveKind.Void or PrimitiveKind.Never
+                   : method.Parameters.Length != 1 || method.Result != Void)
+        {
+            Report(method.Location, "Invalid static accessor signature.");
+            return false;
+        }
+
+        var valueType = getter ? method.Result : method.Parameters[0].Type;
+        if (valueType.Kind == PrimitiveKind.Callable)
+        {
+            Report(method.Location, "Callable-valued properties are outside the C-005 subset.", "VYR2302");
+            return false;
+        }
+
+        if (!owner.Members.TryGetValue(method.Name, out var existing))
+        {
+            existing = new PropertySymbol(method.Name, method.Location);
+            if (!DeclareMember(owner, existing))
+                return false;
+        }
+        if (existing is not PropertySymbol property || (getter ? property.Getter : property.Setter) is not null)
+        {
+            Report(method.Location, $"Duplicate member or accessor '{method.Name}'.");
+            return false;
+        }
+        var other = getter ? property.Setter : property.Getter;
+        if (other is not null && (getter ? method.Result != other.Parameters[0].Type : method.Parameters[0].Type != other.Result))
+            Report(method.Location, "Getter and setter types must match exactly.");
+        if (getter)
+            property.Getter = method;
+        else
+            property.Setter = method;
+        return true;
     }
 
     private bool DeclareMember(StaticClassSymbol owner, Symbol symbol)
@@ -191,7 +259,7 @@ internal sealed partial class Binder
                 var name = Text(flag.Name);
                 if (name == "static")
                     Report(flag.Location, "Members of a static class are implicitly static.");
-                else if (name is not ("entry" or "panic"))
+                else if (name is not ("entry" or "panic" or "inline" or "noinline" or "get" or "set"))
                     Unsupported(flag, $"Method flag '{name}'");
             }
         }
@@ -204,7 +272,9 @@ internal sealed partial class Binder
             var type = ResolveType(parameter.Type, panicInfo: panic);
             parameters.Add(new(Text(parameter.Name!), parameter.Location, type, false));
         }
-        var method = new MethodSymbol(Text(function.Name), function.Location, owner, result, parameters.ToImmutable(), visible, entry, panic);
+        var method = new MethodSymbol(Text(function.Name), function.Location, owner, result, parameters.ToImmutable(), visible, entry, panic,
+            HasFlag(function.Parameters, "inline"), HasFlag(function.Parameters, "noinline"),
+            HasFlag(function.Parameters, "get") ? "get" : HasFlag(function.Parameters, "set") ? "set" : null);
         if (entry)
         {
             if (_entry is not null)
@@ -228,6 +298,21 @@ internal sealed partial class Binder
 
     private PrimitiveType ResolveType(TypeSyntax syntax, bool returnType = false, bool panicInfo = false)
     {
+        if (syntax is CallableTypeSyntax callable)
+        {
+            if (callable.Parameters is { Items.IsEmpty: false } || callable.Arguments.Any(parameter => parameter.Voidable is not null))
+                Unsupported(callable, "Qualified callable contracts");
+            var result = ResolveType(callable.ReturnType, returnType: true);
+            var parameters = callable.Arguments.Select(parameter => ResolveType(parameter.Type)).ToImmutableArray();
+            if (result == Error || parameters.Contains(Error))
+                return Error;
+            if (result.Kind == PrimitiveKind.Callable || parameters.Any(type => type.Kind == PrimitiveKind.Callable))
+            {
+                Unsupported(callable, "Nested callable signatures");
+                return Error;
+            }
+            return _types.Callable(result, parameters);
+        }
         var type = syntax switch
         {
             PrimitiveTypeSyntax primitive => _types.Find(Text(primitive.Keyword)),
@@ -334,7 +419,23 @@ internal sealed partial class Binder
                         Report(target.Location, "Assignment requires a mutable local variable.");
                     return new BoundAssign(assignment.Location, slot, BindExpression(assignment.Value, slot.Type));
                 }
-                Report(target.Location, "Assignment requires a mutable local variable in C-004.");
+                if (target is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax qualifier &&
+                    _module.GetValueOrDefault(Text(qualifier.Name)) is StaticClassSymbol owner)
+                {
+                    var selected = FindMember(owner, Text(member.Name), member.Location, report: true);
+                    if (selected is StaticFieldSymbol field)
+                    {
+                        if (!field.IsMutable)
+                            Report(target.Location, "Assignment requires a mutable static field.");
+                        return new BoundAssign(assignment.Location, field, BindExpression(assignment.Value, field.Type));
+                    }
+                    if (selected is PropertySymbol property && VisibleAccessor(property.Setter) is { } setter)
+                    {
+                        var value = BindExpression(assignment.Value, setter.Parameters[0].Type);
+                        return new BoundExpressionStatement(assignment.Location, new BoundCall(assignment.Location, setter, [value]));
+                    }
+                }
+                Report(target.Location, "Assignment requires a mutable variable or an accessible setter.");
                 BindExpression(assignment.Value);
                 break;
             case TransferSyntax { Keyword.Kind: TokenKind.ReturnKeyword } transfer:
@@ -357,51 +458,21 @@ internal sealed partial class Binder
                 return new BoundIf(conditional.Location, BindExpression(conditional.Condition, Boolean),
                     BindBlock(conditional.Then), conditional.Else is { } alternative ? BindStatement(alternative) : null);
             case WhileSyntax loop:
-                return new BoundWhile(loop.Location, BindExpression(loop.Condition, Boolean), BindBlock(loop.Body));
+                var condition = BindExpression(loop.Condition, Boolean);
+                return new BoundWhile(loop.Location, condition, BindLoopBody(loop.Body));
+            case ForSyntax loop:
+                return BindFor(loop);
+            case SwitchSyntax selection:
+                return BindSwitch(selection);
+            case TransferSyntax { Keyword.Kind: TokenKind.BreakKeyword or TokenKind.ContinueKeyword } transfer:
+                if (_loops == 0)
+                    Report(transfer.Location, "Break and continue require an enclosing loop body.");
+                return new BoundLoopTransfer(transfer.Location, transfer.Keyword.Kind == TokenKind.ContinueKeyword);
             default:
                 Unsupported(syntax, "This statement");
                 break;
         }
         return new BoundCompileTimeStatement(syntax.Location);
-    }
-
-    private void CheckReturns(MethodSymbol method, BoundBlock body)
-    {
-        bool returned = false;
-        bool fallsThrough = Flow(body);
-        if (method.Result.Kind == PrimitiveKind.Never && (fallsThrough || returned))
-            Report(method.Location, "A never method cannot return or fall through.");
-        else if (method.Result.Kind is not (PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.Error) &&
-                 (fallsThrough || !returned))
-            Report(method.Location, "A value-returning method needs a reachable return and cannot fall through.");
-
-        bool Flow(BoundStatement statement)
-        {
-            switch (statement)
-            {
-                case BoundBlock block:
-                    return block.Statements.All(Flow);
-                case BoundReturn { Value.Type.Kind: PrimitiveKind.Never }:
-                case BoundExpressionStatement { Expression.Type.Kind: PrimitiveKind.Never }:
-                    return false;
-                case BoundReturn:
-                    returned = true;
-                    return false;
-                case BoundWhile loop:
-                    if (loop.Condition.Constant is { Boolean: false })
-                        return true;
-                    Flow(loop.Body);
-                    return loop.Condition.Constant is not { Boolean: true };
-                case BoundIf branch:
-                    if (branch.Condition.Constant is { } constant)
-                        return constant.Boolean ? Flow(branch.Then) : branch.Else is null || Flow(branch.Else);
-                    bool then = Flow(branch.Then);
-                    bool otherwise = branch.Else is null || Flow(branch.Else);
-                    return then || otherwise;
-                default:
-                    return true;
-            }
-        }
     }
 
     // Track definitely unwritten slots. Intersect facts at joins and discard
@@ -446,6 +517,24 @@ internal sealed partial class Binder
                     unwritten.UnionWith(then);
                 }
                 return thenContinues || elseContinues;
+            case BoundLoopTransfer:
+                return false;
+            case BoundFor loop:
+                WarnOnUninitializedReads(loop.Initializer, unwritten);
+                Visit(loop.Condition);
+                if (loop.Condition.Constant is not { Boolean: false })
+                {
+                    WarnOnUninitializedReads(loop.Body, new HashSet<VariableSymbol>(unwritten));
+                    unwritten.Clear();
+                }
+                return AnalyzeFlow(loop).HasFlag(Flow.Next);
+            case BoundSwitch selection:
+                Visit(selection.Value);
+                for (int index = 0; index < selection.Arms.Length; index++)
+                    if (selection.KnownArm is null || selection.KnownArm == index)
+                        WarnOnUninitializedReads(selection.Arms[index].Body, new HashSet<VariableSymbol>(unwritten));
+                unwritten.Clear();
+                return AnalyzeFlow(selection).HasFlag(Flow.Next);
             case BoundWhile loop:
                 Visit(loop.Condition);
                 if (loop.Condition.Constant is not { Boolean: false })
@@ -453,7 +542,7 @@ internal sealed partial class Binder
                     WarnOnUninitializedReads(loop.Body, new HashSet<VariableSymbol>(unwritten));
                     unwritten.Clear();
                 }
-                return loop.Condition.Constant is not { Boolean: true };
+                return AnalyzeFlow(loop).HasFlag(Flow.Next);
         }
         return true;
 
@@ -480,6 +569,14 @@ internal sealed partial class Binder
                         Visit(conditional.WhenTrue);
                     if (conditional.Condition.Constant is not { Boolean: true })
                         Visit(conditional.WhenFalse);
+                    break;
+                case BoundCanCast test: Visit(test.Operand); break;
+                case BoundFma fma:
+                    foreach (var argument in fma.Arguments) Visit(argument);
+                    break;
+                case BoundIndirectCall indirect:
+                    Visit(indirect.Callee);
+                    foreach (var argument in indirect.Arguments) Visit(argument);
                     break;
                 case BoundCall call:
                     foreach (var argument in call.Arguments)

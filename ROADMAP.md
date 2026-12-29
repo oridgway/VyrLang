@@ -19,7 +19,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-002 | Source management, lexer, token/trivia retention and diagnostic foundations | Verified |
 | C-003 | Parser, tooling-ready syntax tree and error recovery | Verified |
 | C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Verified |
-| C-005 | Expressions, control flow, static methods and early native execution | Planned |
+| C-005 | Expressions, control flow, static methods and early native execution | Verified |
 | C-006 | Modules, imports, visibility and participating-module resolution | Planned |
 | C-007 | Composite types, layouts and enums | Planned |
 | C-008 | Native arrays, slices and strings | Planned |
@@ -140,7 +140,27 @@ reported for this run. Full target conformance and representative performance
 verification remain assigned to the later phases.
 
 The [C-004 notes](docs/SEMANTICS.md) record precise scope, conformance
-evidence, the physical result and deferred features. C-005 awaits approval.
+evidence, the physical result and deferred features.
+
+## C-005 — Procedural subset handoff
+
+C-005A–G are implemented and host-verified. The single-module static-class
+subset covers checked cast predicates and explicit FMA, primitive
+expressions, loop transfers and switch return coverage, initialized static
+fields, primitive accessors, recursive methods, required inlining and
+primitive-signature callable references. Uninitialized static fields and
+the later language features remain diagnosed as unsupported.
+
+The clean Release build finished with zero warnings or errors. All 246
+xUnit cases passed with the pinned tools enabled, including the C-004
+source witness. The sandbox blocked the opt-in named pipe, so xUnit ran
+directly. The new O0/O2 procedural source witness passed host-retargeted
+execution, and its ARM object, ELF and HEX builds verified with no
+undefined symbols. The [source notes](docs/SEMANTICS.md) describe the
+subset, architecture and conformance evidence. The [procedural witness
+guide](examples/teensy41-procedural/README.md) contains manual flash steps.
+C-005 physical verification remains pending. The user-confirmed C-004
+hardware result still meets M2. C-006 awaits approval.
 
 ## Phase-level acceptance direction
 

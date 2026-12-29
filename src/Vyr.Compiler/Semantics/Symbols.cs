@@ -4,18 +4,21 @@ using Vyr.Compiler.Targets;
 
 namespace Vyr.Compiler.Semantics;
 
-public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo }
+public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo, Callable }
 
 public sealed class PrimitiveType
 {
     internal PrimitiveType(string name, PrimitiveKind kind) { Name = name; Kind = kind; }
     public string Name { get; }
+    public CallableSignature? Signature { get; internal init; }
     public PrimitiveKind Kind { get; }
     public bool IsInteger => Kind is PrimitiveKind.Signed or PrimitiveKind.Unsigned;
     public bool IsNumeric => IsInteger || Kind == PrimitiveKind.Float;
     public bool IsSigned => Kind == PrimitiveKind.Signed;
     public override string ToString() => Name;
 }
+
+public sealed record CallableSignature(PrimitiveType Result, ImmutableArray<PrimitiveType> Parameters);
 
 public readonly record struct TypeRepresentation(int Size, int Alignment, int ValueBits)
 {
@@ -49,6 +52,22 @@ public sealed class PrimitiveTypes
         Error = new("<error>", PrimitiveKind.Error);
     }
 
+    private readonly List<PrimitiveType> _callables = [];
+
+    internal PrimitiveType Callable(PrimitiveType result, ImmutableArray<PrimitiveType> parameters)
+    {
+        foreach (var candidate in _callables)
+            if (candidate.Signature!.Result == result && candidate.Signature.Parameters.SequenceEqual(parameters))
+                return candidate;
+        var type = new PrimitiveType($"function({string.Join(", ", parameters)}): {result}", PrimitiveKind.Callable)
+        {
+            Signature = new(result, parameters),
+        };
+        _callables.Add(type);
+        _representations.Add(type, new(Target.PointerSize, Target.PointerSize, Target.PointerSize * 8));
+        return type;
+    }
+
     public TargetProfile Target { get; }
     public PrimitiveType Error { get; }
     public PrimitiveType this[string name] => _names[name];
@@ -77,7 +96,7 @@ public sealed class StaticClassSymbol(string name, SourceLocation location) : Sy
 
 public sealed class MethodSymbol(
     string name, SourceLocation location, StaticClassSymbol owner, PrimitiveType result,
-    ImmutableArray<VariableSymbol> parameters, bool isPublic, bool isEntry, bool isPanic) : Symbol(name, location)
+    ImmutableArray<VariableSymbol> parameters, bool isPublic, bool isEntry, bool isPanic, bool inline, bool noInline, string? accessor) : Symbol(name, location)
 {
     public StaticClassSymbol Owner { get; } = owner;
     public PrimitiveType Result { get; } = result;
@@ -85,10 +104,13 @@ public sealed class MethodSymbol(
     public bool IsPublic { get; } = isPublic;
     public bool IsEntry { get; } = isEntry;
     public bool IsPanic { get; } = isPanic;
-    internal string LinkName => $"vyr.{Owner.Name}.{Name}";
+    public bool Inline { get; } = inline;
+    public bool NoInline { get; } = noInline;
+    public string? Accessor { get; } = accessor;
+    internal string LinkName => Accessor is null ? $"vyr.{Owner.Name}.{Name}" : $"vyr.{Owner.Name}.{Name}.{Accessor}";
 }
 
-public sealed class VariableSymbol(
+public class VariableSymbol(
     string name, SourceLocation location, PrimitiveType type, bool isMutable) : Symbol(name, location)
 {
     public PrimitiveType Type { get; } = type;
@@ -100,4 +122,19 @@ public sealed class ConstantSymbol(string name, SourceLocation location, bool is
     public bool IsPublic { get; } = isPublic;
     public ConstantValue? Value { get; internal set; }
     internal PrimitiveType? ResolvedType { get; set; }
+}
+
+public sealed class StaticFieldSymbol(string name, SourceLocation location, PrimitiveType type,
+    bool mutable, StaticClassSymbol owner, bool isPublic) : VariableSymbol(name, location, type, mutable)
+{
+    public StaticClassSymbol Owner { get; } = owner;
+    public bool IsPublic { get; } = isPublic;
+    public ConstantValue? Initializer { get; internal set; }
+    internal string LinkName => $"vyr.{Owner.Name}.{Name}";
+}
+
+internal sealed class PropertySymbol(string name, SourceLocation location) : Symbol(name, location)
+{
+    internal MethodSymbol? Getter { get; set; }
+    internal MethodSymbol? Setter { get; set; }
 }

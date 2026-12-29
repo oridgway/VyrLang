@@ -1,4 +1,4 @@
-# C-004 source compilation
+# Source compilation through C-005
 
 ## Build the source witness
 
@@ -30,8 +30,10 @@ hardware result applies to the separate handwritten IR image.
 ## Supported semantics
 
 The single-module path supports static classes, primitive module and class
-constants, ordinary methods of static classes, qualified direct calls,
-and primitive parameter, local and return types. Parameters and readonly
+constants, initialized static fields, primitive getter/setter properties,
+and ordinary methods of static classes with direct and indirect calls.
+Locals, parameters and returns support primitives and callable references
+with primitive signatures. Parameters and readonly
 locals cannot be assigned. Mutable locals can be explicitly uninitialized.
 The binder warns for provable unwritten reads without making the source
 invalid. Lexical declarations take effect after their initializer, nested
@@ -44,7 +46,8 @@ qualification.
 Supported expressions include primitive literals and representation queries,
 integer and floating arithmetic, boolean short circuit, comparisons,
 conditional expressions, byte-address arithmetic, checked primitive casts,
-numeric `reinterpret` and narrowing integer `truncate`. Character literals
+numeric `reinterpret`, narrowing integer `truncate`, non-panicking
+`canCast`, and explicit `f32.fma` and `f64.fma`. Character literals
 require exactly one Unicode scalar. Storage and value representations share
 one target service. In particular, boolean has an i1 value and canonical
 i8 storage, and `usize`, `isize`, `address` and fixed-width integers have
@@ -52,21 +55,60 @@ different nominal identities. The compiler-provided `PanicInfo` parameter
 and fields support the native panic boundary.
 
 Statements include local declarations, assignment, invocation, discard,
-returns, static assertion, if/else and while without loop transfers.
+returns, static assertion, if/else, while, for, break, continue, and
+integer and character switches without fallthrough.
 Return coverage uses structural reachability and only prunes a condition
 that is fully evaluable under the source constant rules. Binding and
 mandatory diagnostics still run in statically skipped and unreachable
 subexpressions. Expression and statement nesting are bounded for recovery.
 
-Excluded features produce diagnostics. These include imports, ordinary
-object classes, static or instance fields, aggregates and collections,
-general storage access and volatile storage, callable references,
-voidable/failable operations, accessors, ordinary native symbol declarations,
-inlining directives, loop transfers and other control-flow forms, general
-defer, and assembly and atomic lowering. `canCast`, explicit FMA, and
-relocatable constant evaluation are deferred. The only text values supported
-are character literals and diagnostic text at static assertions and
-`Panic.raise`.
+Excluded features produce diagnostics. These include imports, object and
+instance members, general aggregates and collections, volatile storage,
+general bindings, explicitly uninitialized static fields, nonempty static
+field definition-parameter lists, callable-valued properties, nested
+callable signatures, voidable/failable operations, general native
+interop, general defer, and assembly and atomic lowering. Configuration
+supports strict floating-point defaults and rejects unsupported keys.
+Text use is limited to char and diagnostic literals.
+
+## C-005 procedural semantics
+
+Primitive static fields have one linked storage slot. Their initialization
+must be fully evaluable or a supported callable reference relocation. A
+readonly field still denotes storage. Getter and setter methods share a
+logical property name, with independent accessibility and no synthesized
+backing storage. Assignment calls the setter without reading the getter.
+Static fields that request uninitialized storage are rejected in this
+phase because the compiler does not establish its startup placement
+contract.
+
+Callable references are non-nullable target pointers. On Cortex-M7 their
+size and alignment are both four bytes. LLVM's ARM function relocations
+preserve the Thumb bit in stored addresses. Callable signatures are
+canonicalized by result and ordered parameter type identity. Calls through
+storage capture the callee before evaluating the arguments. Relocatable
+method references may initialize supported constants and static fields;
+general linker-address constant evaluation remains deferred.
+
+The binder computes structural loop and switch outcomes, including reachable
+break, continue, return and fallthrough. A for-loop continue targets the
+update block; break and return bypass it. Switch evaluates the discriminator
+once, compares unique case constants, and has no arm fallthrough. Exhaustive
+domains and known selectors determine which paths count toward return
+coverage. Break and continue always target enclosing loops, including
+when written inside switch arms.
+
+For `inline`, the binder rejects cycles in statically selected calls that
+contain an inline method. Ordinary recursion remains valid. The driver
+runs LLVM's mandatory always-inliner before selecting O0 or O2, verifies
+the resulting IR, and fails the build if a direct call to a required
+inline method remains. `noinline` is carried on the function. The witness
+tests the direct call removal in both IR and the linked ARM instructions.
+Explicit FMA uses the precision-specific operation in constant evaluation
+and LLVM's fused intrinsic at runtime. The ordinary arithmetic pipeline
+uses no automatic contraction, reassociation or flush-to-zero flags.
+`canCast` evaluates the operand once and shares the checked cast predicates
+without branching to panic for an invalid result.
 
 ## Representation and checking
 
@@ -113,7 +155,9 @@ a later executable link.
 | Primitive conversions, char validity, strict precision and representation queries | §§4.6–4.9, 13.2–13.4 and L-002.13, .15–16, .20–23, .28, HW-FP-01 |
 | Constant order, lifecycle of local names and static assertions | §§7.2–7.4, 13.1–13.5 and L-003.8, CT-34 |
 | Invalid integer-literal member | AUD-08.005 semantic rejection |
-| Reachability, short-circuit and returns | §§8.3, 8.9, 11.3 and L-007.16, L-006V.2 |
+| Reachability, short-circuit, loops, switch and returns | §§8.3, 8.7–8.9, 11.3 and L-007.10–16, L-006V.2 |
+| Cast predicates and single-rounding FMA | §§4.6–4.9, 13.2–13.4 and L-002.24–25, CT-05, HW-FP-01 |
+| Static storage, accessors and callable references | §§4.1, 7.3–7.4, 9.2–9.3, 11.2 and L-011.35, L-006 callable cases |
 | Source entry/panic IR, ARM ELF and helper linkage | §§11.2, 11.6, 14.6, 14.8–14.10 and L-006.20, FR-PAN-01–03 (layout and generated boundary portions) |
 
 The O0/O2 tests verify and inspect ARM objects, ELF/HEX, native boundary
@@ -123,6 +167,17 @@ division/remainder, shifts, short-circuit and conversion edge cases with
 a test panic stub at O0/O2. This host execution covers scalar lowering
 semantics. Physical ARM smoke execution is recorded separately below;
 full native ABI conformance remains outstanding.
+
+The C-005 Release build finished with zero warnings or errors. The full
+xUnit suite passed all 246 cases with the pinned tools, including the C-004
+witness. The sandbox blocked the opt-in `dotnet test` named pipe, so the
+built xUnit executable ran directly. At O0 and O2 the [procedural witness
+guide](../examples/teensy41-procedural/README.md) builds ARM objects and
+ELF/HEX images. Tests inspect the Thumb callable target, indirect branch,
+mandatory inline call removal, f32/f64 FMA instructions and absence of
+undefined symbols. The same source also returns success in host-retargeted
+execution at both levels. Physical execution of the C-005 images remains
+pending.
 
 ## Hardware acceptance — M2
 

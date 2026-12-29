@@ -172,7 +172,6 @@ public sealed class SemanticTests
     [InlineData("var x: u32 = 0; if (x == 0) { return 1; }", "fall through")]
     [InlineData("var x: u32 = 0; assert[static](x == 0); return 1;", "fully evaluable")]
     [InlineData("assert[static](true || C.g() == 0); return 1;", "fully evaluable")]
-    [InlineData("for (var i: u32 = 0; i < 2; i = i + 1) {} return 1;", "outside")]
     public void RejectsInvalidScopeFlowAndUnsupportedStatements(string body, string expected)
     {
         var result = Bind($"class[static] C {{ public function f(param: u32): u32 {{ {body} }} private function g(): u32 {{ return 1; }} }}");

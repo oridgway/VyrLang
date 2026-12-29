@@ -21,6 +21,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private int _scratch;
     private bool _implicitPanic;
     private bool _explicitPanic;
+    private readonly HashSet<int> _fmaWidths = [];
 
     internal string Emit()
     {
@@ -29,10 +30,21 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         Line($"target triple = \"{target.Triple}\"");
         Line("%vyr.panicinfo = type { i32, i32, i32, i32 }");
         Line();
+        foreach (var field in program.Fields)
+        {
+            var initializer = field.Initializer ?? throw new InvalidOperationException("Expected a static initializer.");
+            string storage = field.IsMutable ? "global" : "constant";
+            Line($"@{field.LinkName} = hidden {storage} {StorageType(field.Type)} {Literal(initializer)}, align {Align(field.Type)}");
+        }
         foreach (var method in program.Methods)
             EmitMethod(method);
         EmitBoundaries();
         EmitMessages();
+        foreach (var width in _fmaWidths.Order())
+        {
+            string type = width == 32 ? "float" : "double";
+            Line($"declare {type} @llvm.fma.f{width}({type}, {type}, {type})");
+        }
         return _ir.ToString();
     }
 
@@ -41,7 +53,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         var symbol = method.Symbol;
         var arguments = string.Join(", ", symbol.Parameters.Select((parameter, index) => $"{Type(parameter.Type)} %p{index}"));
         string never = symbol.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
-        Line($"define hidden {Type(symbol.Result)} @{symbol.LinkName}({arguments}) nounwind{never} {{");
+        string inline = symbol.Inline ? " alwaysinline" : symbol.NoInline ? " noinline" : "";
+        Line($"define hidden {Type(symbol.Result)} @{symbol.LinkName}({arguments}) nounwind{never}{inline} {{");
         _slots.Clear();
         _scratch = 0;
         for (int index = 0; index < method.Slots.Length; index++)
@@ -99,6 +112,21 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
             case Call call:
                 string prefix = call.Result is { } output ? $"{Value(output)} = " : "";
                 Op($"{prefix}call {Type(call.Method.Result)} @{call.Method.LinkName}({string.Join(", ", call.Arguments.Select(Typed))})");
+                break;
+            case IndirectCall indirect:
+                var signature = indirect.Callee.Type.Signature!;
+                string destination = indirect.Result is { } targetValue ? $"{Value(targetValue)} = " : "";
+                string returns = signature.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
+                Op($"{destination}call {Type(signature.Result)} {Value(indirect.Callee)}({string.Join(", ", indirect.Arguments.Select(Typed))}){returns}");
+                break;
+            case FusedMultiplyAdd fused:
+                int width = program.Types.Bits(fused.Result.Type);
+                _fmaWidths.Add(width);
+                Op($"{Value(fused.Result)} = call {Type(fused.Result.Type)} @llvm.fma.f{width}({string.Join(", ", fused.Arguments.Select(Typed))})");
+                break;
+            case TestConversion test:
+                var valid = EmitCheck(test.Check, test.Value, test.Target);
+                Op($"{Value(test.Result)} = or i1 {valid}, false");
                 break;
             case ExtractField field:
                 Op($"{Value(field.Result)} = extractvalue {Typed(field.Receiver)}, {field.Index}");
@@ -197,8 +225,14 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 Op($"br {Typed(branch.Condition)}, label %b{branch.WhenTrue}, label %b{branch.WhenFalse}");
                 break;
             case Guard guard:
-                string valid = EmitCheck(guard);
+                string valid = EmitCheck(guard.Check, guard.Value, guard.Target);
                 Op($"br i1 {valid}, label %b{guard.Valid}, label %b{guard.Invalid}");
+                break;
+            case SwitchDispatch selection:
+                Op($"switch {Typed(selection.Value)}, label %b{selection.Default} [");
+                foreach (var item in selection.Cases)
+                    Op($"  {Type(item.Value.Type)} {Literal(item.Value)}, label %b{item.Target}");
+                Op("]");
                 break;
             case Return ret:
                 Op(ret.Value is { } value ? $"ret {Typed(value)}" : "ret void");
@@ -225,11 +259,10 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         }
     }
 
-    private string EmitCheck(Guard guard)
+    private string EmitCheck(CheckKind check, Operand value, PrimitiveType target)
     {
-        string typed = Typed(guard.Value);
-        var source = guard.Value.Type;
-        var target = guard.Target;
+        string typed = Typed(value);
+        var source = value.Type;
 
         string Test(string comparison)
         {
@@ -240,7 +273,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
 
         string And(string left, string right) => left == "true" ? right : right == "true" ? left : Test($"and i1 {left}, {right}");
 
-        switch (guard.Check)
+        switch (check)
         {
             case CheckKind.Nonzero:
                 return Test($"icmp ne {typed}, 0");
@@ -286,6 +319,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
 
     private string Literal(ConstantValue value)
     {
+        if (value.Reference is { } reference)
+            return $"@{reference.LinkName}";
         string bits = value.Bits.ToString(CultureInfo.InvariantCulture);
         return value.Type.Kind == PrimitiveKind.Float
             ? $"bitcast (i{program.Types.Bits(value.Type)} {bits} to {Type(value.Type)})" : bits;
@@ -295,6 +330,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     {
         PrimitiveKind.Void or PrimitiveKind.Never => "void",
         PrimitiveKind.Float => program.Types.Bits(type) == 32 ? "float" : "double",
+        PrimitiveKind.Callable => "ptr",
         PrimitiveKind.PanicInfo => "%vyr.panicinfo",
         _ => $"i{program.Types.Bits(type)}",
     };
@@ -303,7 +339,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private int Align(PrimitiveType type) => program.Types.Representation(type).Alignment;
     private string Value(Operand value) => value.Immediate is { } literal ? Literal(literal) : $"%t{value.Temporary}";
     private string Typed(Operand value) => $"{Type(value.Type)} {Value(value)}";
-    private string Slot(VariableSymbol value) => $"%s{_slots[value]}";
+    private string Slot(VariableSymbol value) => value is StaticFieldSymbol field ? $"@{field.LinkName}" : $"%s{_slots[value]}";
     private string Scratch() => $"%x{_scratch++}";
     private static string Number(BigInteger value) => value.ToString(CultureInfo.InvariantCulture);
     private void Op(string text) => Line($"  {text}");

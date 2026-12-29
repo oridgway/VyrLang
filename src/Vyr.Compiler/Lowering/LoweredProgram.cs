@@ -6,7 +6,10 @@ using Vyr.Compiler.Source;
 namespace Vyr.Compiler.Lowering;
 
 public sealed record LoweredProgram(
-    PrimitiveTypes Types, ImmutableArray<LoweredMethod> Methods, MethodSymbol? Entry, MethodSymbol? Panic);
+    PrimitiveTypes Types, ImmutableArray<LoweredMethod> Methods, MethodSymbol? Entry, MethodSymbol? Panic)
+{
+    public ImmutableArray<StaticFieldSymbol> Fields { get; init; } = [];
+}
 
 public sealed record LoweredMethod(
     MethodSymbol Symbol, ImmutableArray<VariableSymbol> Slots, ImmutableArray<BasicBlock> Blocks);
@@ -37,3 +40,12 @@ public sealed record Panic(SourceLocation Location, uint Reason, string? Message
 public enum CheckKind { Nonzero, ShiftCount, IntegerConversion, FloatConversion, UnicodeScalar }
 public sealed record Guard(
     SourceLocation Location, CheckKind Check, Operand Value, PrimitiveType Target, int Valid, int Invalid) : Terminator(Location);
+
+public sealed record IndirectCall(SourceLocation Location, Operand? Result, Operand Callee,
+    ImmutableArray<Operand> Arguments) : Instruction(Location);
+public sealed record FusedMultiplyAdd(SourceLocation Location, Operand Result,
+    ImmutableArray<Operand> Arguments) : Instruction(Location);
+public sealed record TestConversion(SourceLocation Location, Operand Result, CheckKind Check,
+    Operand Value, PrimitiveType Target) : Instruction(Location);
+public sealed record SwitchDispatch(SourceLocation Location, Operand Value, int Default,
+    ImmutableArray<(ConstantValue Value, int Target)> Cases) : Terminator(Location);
