@@ -1,0 +1,8 @@
+{
+  "target": "teensy41",
+  "optimization": "O2",
+  "output": "Firmware",
+  "linkerScript": "smoke.ld",
+  "nativeInputs": ["boot.S", "startup.S"],
+  "artifactDirectory": "../../build/teensy41"
+}

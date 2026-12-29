@@ -8,10 +8,11 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args is ["--help"] or ["-h"] or ["doctor", "--help"])
+        if (args.Length == 0 || args is ["--help"] or ["-h"] or ["doctor", "--help"] or ["build-ir", "--help"])
         {
             Console.WriteLine("vyrc — Vyr compiler");
             Console.WriteLine("Usage: vyrc [--help | --version | doctor [--config PATH] [--llvm-dir PATH] [--runtime-archive PATH]]");
+            Console.WriteLine("       vyrc build-ir INPUT [--config PATH]");
             Console.WriteLine("Source compilation is not implemented yet.");
             return 0;
         }
@@ -25,8 +26,47 @@ internal static class Program
         if (args[0] == "doctor")
             return await DoctorAsync(args[1..]);
 
-        Console.Error.WriteLine("Unknown command. Use --help.");
+        if (args is ["build-ir", var input])
+            return await BuildIrAsync(input, File.Exists(ProjectConfiguration.FileName) ? ProjectConfiguration.FileName : null);
+        if (args is ["build-ir", var configuredInput, "--config", var manifest])
+            return await BuildIrAsync(configuredInput, manifest);
+
+        Console.Error.WriteLine("Unknown command or invalid arguments. Use --help.");
         return 2;
+    }
+
+    private static async Task<int> BuildIrAsync(string input, string? manifest)
+    {
+        var configuration = new CompilationConfiguration();
+        if (manifest is not null)
+        {
+            var result = ProjectConfiguration.Load(manifest);
+            if (result.Diagnostic is { } diagnostic)
+            {
+                PrintDiagnostic(diagnostic);
+                return 2;
+            }
+            configuration = result.Configuration!;
+        }
+
+        configuration = configuration with { ArtifactDirectory = configuration.ArtifactDirectory ?? "build/driver" };
+        string ir;
+        try
+        {
+            ir = await File.ReadAllTextAsync(input);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            PrintDiagnostic(new("VYR1001", DiagnosticSeverity.Error, DiagnosticCategory.Configuration, error.Message, input));
+            return 2;
+        }
+
+        var build = await new CompilationDriver(configuration).BuildIrAsync(ir);
+        if (build.ArtifactDirectory is { } directory)
+            Console.WriteLine(directory);
+        foreach (var diagnostic in build.Diagnostics)
+            PrintDiagnostic(diagnostic);
+        return build.Success ? 0 : 1;
     }
 
     private static async Task<int> DoctorAsync(string[] args)

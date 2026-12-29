@@ -6,8 +6,11 @@ namespace Vyr.Compiler;
 public sealed record IrBuildResult(
     string? Ir, byte[]? ObjectCode, string? ArtifactDirectory, IReadOnlyList<DriverDiagnostic> Diagnostics)
 {
+    public FirmwareImage? Firmware { get; init; }
     public bool Success => Diagnostics.Count == 0;
 }
+
+public sealed record FirmwareImage(byte[] Elf, string Hex);
 
 // The IR entry point exercises the backend boundary before the Vyr frontend exists.
 public sealed class CompilationDriver(CompilationConfiguration configuration)
@@ -17,6 +20,14 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
 
     public async Task<IrBuildResult> BuildIrAsync(string ir, CancellationToken cancellationToken = default)
     {
+        if (configuration.Output == OutputKind.Firmware &&
+            (string.IsNullOrWhiteSpace(configuration.LinkerScript) ||
+             configuration.NativeInputs.Any(input => !ProjectConfiguration.IsNativeInput(input))))
+        {
+            return new(null, null, null, [new("VYR1001", DiagnosticSeverity.Error, DiagnosticCategory.Configuration,
+                "Firmware requires a linker script and accepts .S, .s, .o and .a native inputs.")]);
+        }
+
         var toolchain = await InspectToolchainAsync(cancellationToken);
         if (!toolchain.Success)
             return new(null, null, null, toolchain.Diagnostics);
@@ -24,6 +35,7 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
         string? workspace = null;
         string? retained = null;
         byte[]? objectCode = null;
+        FirmwareImage? firmware = null;
         var diagnostics = new List<DriverDiagnostic>();
         try
         {
@@ -46,18 +58,58 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
                 return result.Diagnostic is null;
             }
 
+            async Task<FirmwareImage?> LinkFirmwareAsync(string obj)
+            {
+                var inputs = new List<string> { obj };
+                foreach (var nativeInput in configuration.NativeInputs)
+                {
+                    var path = Path.GetFullPath(nativeInput);
+                    var extension = Path.GetExtension(path);
+                    if (extension is ".S" or ".s")
+                    {
+                        var assembled = Path.Combine(workspace, $"native-{inputs.Count}.o");
+                        if (!await Run("clang", [.. configuration.Target.ClangFlags,
+                            "-x", extension == ".S" ? "assembler-with-cpp" : "assembler",
+                            "-c", path, "-o", assembled]))
+                            return null;
+                        inputs.Add(assembled);
+                    }
+                    else
+                    {
+                        inputs.Add(path);
+                    }
+                }
+
+                var elf = Path.Combine(workspace, "firmware.elf");
+                var hex = Path.Combine(workspace, "firmware.hex");
+                string[] map = retained is null ? [] : ["-Map", Path.Combine(workspace, "firmware.map")];
+                if (!await Run("ld.lld", ["-static", "--no-undefined", "--fatal-warnings", "-T",
+                    Path.GetFullPath(configuration.LinkerScript!), .. map, "-o", elf,
+                    .. inputs, toolchain.Runtime.Archive!]))
+                    return null;
+
+                if (!await Run("llvm-objcopy", "-O", "ihex", elf, hex))
+                    return null;
+
+                return new(await File.ReadAllBytesAsync(elf, cancellationToken),
+                    await File.ReadAllTextAsync(hex, cancellationToken));
+            }
+
             var input = Path.Combine(workspace, "raw.ll");
             await File.WriteAllTextAsync(input, ir, cancellationToken);
             var verified = await Run("opt", "-passes=verify", "-disable-output", input);
-            if (verified && configuration.Output == OutputKind.Object)
+            if (verified && configuration.Output is OutputKind.Object or OutputKind.Firmware)
             {
                 var opt = $"-{configuration.Optimization}";
                 var output = Path.Combine(workspace, "output.o");
                 var flags = configuration.Target.ClangFlags;
                 if (await Run("clang", [.. flags, opt, "-x", "ir", "-c", input, "-o", output]))
                 {
-                    objectCode = await File.ReadAllBytesAsync(output, cancellationToken);
-                    if (retained is not null &&
+                    if (configuration.Output == OutputKind.Object)
+                        objectCode = await File.ReadAllBytesAsync(output, cancellationToken);
+                    else
+                        firmware = await LinkFirmwareAsync(output);
+                    if (diagnostics.Count == 0 && retained is not null &&
                         await Run("clang", [.. flags, opt, "-x", "ir", "-S", "-emit-llvm", input,
                             "-o", Path.Combine(workspace, "optimized.ll")]))
                     {
@@ -88,7 +140,10 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
 
         var success = diagnostics.Count == 0;
         return new(success && configuration.Output == OutputKind.Ir ? ir : null,
-            success ? objectCode : null, retained, diagnostics.AsReadOnly());
+            success ? objectCode : null, retained, diagnostics.AsReadOnly())
+        {
+            Firmware = success ? firmware : null,
+        };
     }
 
     private static DriverDiagnostic ArtifactError(Exception error, string? path) =>

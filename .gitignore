@@ -24,6 +24,7 @@ TestResults/
 !tests/fixtures/**/*.ll
 !tests/fixtures/**/*.bc
 !tests/fixtures/**/*.o
+!platforms/teensy41/smoke.ll
 
 # Editors and IDEs
 .vs/

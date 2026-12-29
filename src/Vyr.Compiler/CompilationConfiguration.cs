@@ -8,7 +8,7 @@ using Vyr.Compiler.Toolchain;
 namespace Vyr.Compiler;
 
 public enum OptimizationLevel { O0, O1, O2, O3, Os, Oz }
-public enum OutputKind { Check, Ir, Object }
+public enum OutputKind { Check, Ir, Object, Firmware }
 
 public sealed record CompilationConfiguration
 {
@@ -16,6 +16,8 @@ public sealed record CompilationConfiguration
     public IReadOnlyList<string> Sources { get; init; } = [];
     public OptimizationLevel Optimization { get; init; } = OptimizationLevel.O0;
     public OutputKind Output { get; init; } = OutputKind.Object;
+    public string? LinkerScript { get; init; }
+    public IReadOnlyList<string> NativeInputs { get; init; } = [];
     public string? ArtifactDirectory { get; init; }
     public string? LlvmDirectory { get; init; }
     public IReadOnlyDictionary<string, string> ToolPaths { get; init; } =
@@ -61,11 +63,20 @@ public static class ProjectConfiguration
                 tools.Add(name, Resolve(value, $"tools.{name}"));
             }
 
+            var output = ParseOption<OutputKind>(manifest.Output, "output");
+            if (output == OutputKind.Firmware && manifest.LinkerScript is null)
+                throw new FormatException("'linkerScript' is required for Firmware output.");
+            var nativeInputs = manifest.NativeInputs.Select(input => Resolve(input, "nativeInputs")).ToArray();
+            if (nativeInputs.Any(input => !IsNativeInput(input)))
+                throw new FormatException("'nativeInputs' accepts .S, .s, .o and .a files.");
+
             return new(new CompilationConfiguration
             {
                 Sources = Array.AsReadOnly(manifest.Sources.Select(source => Resolve(source, "sources")).ToArray()),
                 Optimization = ParseOption<OptimizationLevel>(manifest.Optimization, "optimization"),
-                Output = ParseOption<OutputKind>(manifest.Output, "output"),
+                Output = output,
+                LinkerScript = manifest.LinkerScript is null ? null : Resolve(manifest.LinkerScript, "linkerScript"),
+                NativeInputs = Array.AsReadOnly(nativeInputs),
                 ArtifactDirectory = manifest.ArtifactDirectory is null ? null : Resolve(manifest.ArtifactDirectory, "artifactDirectory"),
                 LlvmDirectory = manifest.LlvmDirectory is null ? null : Resolve(manifest.LlvmDirectory, "llvmDirectory"),
                 RuntimeArchive = manifest.RuntimeArchive is null ? null : Resolve(manifest.RuntimeArchive, "runtimeArchive"),
@@ -82,6 +93,8 @@ public static class ProjectConfiguration
             return new(null, new("VYR1001", DiagnosticSeverity.Error, DiagnosticCategory.Configuration, error.Message, path));
         }
     }
+
+    internal static bool IsNativeInput(string path) => Path.GetExtension(path) is ".S" or ".s" or ".o" or ".a";
 
     private static T ParseOption<T>(string value, string property) where T : struct, Enum
     {
@@ -100,6 +113,8 @@ public static class ProjectConfiguration
         public string[] Sources { get; init; } = [];
         public string Optimization { get; init; } = "O0";
         public string Output { get; init; } = "Object";
+        public string? LinkerScript { get; init; }
+        public string[] NativeInputs { get; init; } = [];
         public string? ArtifactDirectory { get; init; }
         public string? LlvmDirectory { get; init; }
         public string? RuntimeArchive { get; init; }

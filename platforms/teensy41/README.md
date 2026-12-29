@@ -1,0 +1,71 @@
+# Teensy 4.1 smoke harness
+
+This standalone image exercises the Vyr compiler driver's handwritten LLVM IR
+route on a standard Teensy 4.1 with an unsigned firmware configuration. It
+targets the 8 MiB Winbond flash layout. Secured boards that require EHEX need a
+separate signing workflow. [PJRC Teensy code security](https://www.pjrc.com/teensy/td_code_security.html)
+
+## Build and flash manually
+
+From the repository root with LLVM 21.1.8 and ARM libgcc 15.2.0 installed:
+
+```sh
+dotnet run --project src/Vyr.Cli --configuration Release -- build-ir \
+  platforms/teensy41/smoke.ll --config platforms/teensy41/vyr.config.json
+```
+
+The command prints a directory below `build/teensy41` containing
+`firmware.hex`, `firmware.elf`, `firmware.map`, and the intermediate files.
+The manifest builds at O2.
+
+1. On a Teensy 4.1 whose current firmware you intend to replace, connect USB
+   and open `firmware.hex` in Teensy Loader.
+2. Turn off Automatic mode if it is enabled. Press the board's Program button,
+   then select **Program** and **Reboot** in Teensy Loader.
+3. Watch the orange user LED on digital pin 13.
+
+[Teensy Loader on Linux](https://www.pjrc.com/teensy/loader_linux.html) · [Teensy 4.1 board reference](https://www.pjrc.com/store/teensy41.html)
+
+| LED after reboot | Interpretation |
+|---|---|
+| Steady on | The smoke entry returned success. |
+| Repeated blinking | A smoke check failed, the panic hook ran, or startup reached the default exception handler. |
+| Off | No result reported. Check the loader and early startup before interpreting a smoke result. |
+
+## Boot and memory layout
+
+- FlexSPI configuration starts at `0x60000000`, the ROM IVT at `0x60001000`,
+  and the Thumb reset entry at `0x60001400` before the Thumb bit. The ELF
+  entry and Intel HEX start record identify the IVT, following Teensy practice.
+  The boot record describes the image through the unsigned CSF placeholder.
+- Startup leaves instructions in external flash and allocates all 16 FlexRAM
+  banks to DTCM. The 4 KiB stack ends at `0x20080000`. Startup copies `.data`
+  from its flash load address and clears only `.bss`. The harness reserves
+  `.vyr.noinit` as NOBITS outside ELF load segments, and the smoke entry stores
+  to it only after the arithmetic and startup checks succeed.
+- The flash Cortex-M vector table has 16 core and 160 external slots with
+  1 KiB alignment. Unused handlers enter the failure loop. The harness leaves
+  interrupts masked, disables SysTick, and uses the boot clock configuration.
+  The LED uses fast GPIO7 bit 3.
+- Reset enables CP10/CP11 and clears FPDSCR and FPSCR for round-to-nearest
+  ties-to-even, preserved subnormals and ordinary NaN handling. The core
+  interrupt and floating-point setup is for the standalone smoke only.
+- The handwritten `__vyr_entry` checks initialized data and zero-initialized
+  storage using volatile 32-bit reads, then checks integer and f32 addition
+  and signed and unsigned 64-bit division. The division operands depend on
+  loaded data. The native `__vyr_panic` stub normalizes the reason and passes
+  a `PanicInfo` with a null, zero-length message to the non-returning test
+  handler. This packet is available at the handler entry in a debugger.
+
+References for the layout and register settings are the
+[NXP RT1060 reference manual with PJRC annotations](https://www.pjrc.com/teensy/IMXRT1060RM_rev3_annotations.pdf),
+[PJRC boot records](https://github.com/PaulStoffregen/cores/blob/master/teensy4/bootdata.c),
+[Teensy 4.1 linker layout](https://github.com/PaulStoffregen/cores/blob/master/teensy4/imxrt1062_t41.ld),
+[PJRC startup](https://github.com/PaulStoffregen/cores/blob/master/teensy4/startup.c),
+and [PJRC register definitions](https://github.com/PaulStoffregen/cores/blob/master/teensy4/imxrt.h).
+Raenix's documented separation of copied, cleared and retained RAM informed
+the layout. The harness sources were written for this package.
+
+The host regression suite verifies image structure and ARM code properties.
+Physical boot, LED patterns, numerical results on the target, and any
+retention across a particular reset are outstanding hardware checks.

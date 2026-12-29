@@ -67,7 +67,28 @@ probes inform CV-03, CV-52 and CV-59 (AT-05–07 and AT-23), which still require
 source-level and native execution coverage. C-001D owns platform startup,
 final ELF/HEX and the first hardware smoke test. C-015/C-016 own native helper
 execution and closure, atomic lowering and RAM qualification, full ABI and
-hardware conformance. C-001D is pending approval.
+hardware conformance.
+
+### C-001D handoff
+
+C-001D is **Verified (host-side)** on Fedora 43 with .NET SDK 10.0.115, LLVM
+21.1.8 and ARM libgcc 15.2.0. The Teensy 4.1 platform harness includes the
+FlexSPI configuration, ROM IVT and boot data, reset and exception vectors,
+DTCM stack and static storage setup, and the strict floating-point environment.
+The driver links a standalone ELF and converts it to Intel HEX.
+
+The Release build had zero warnings and errors. All 24 xUnit cases passed
+with the pinned-toolchain tests enabled. O0 and O2 builds verified the boot
+records, ELF and HEX load addresses, section types, vector and native boundary
+symbols, linker map and libgcc helper closure. The negative link probe
+verified that an undefined dependency prevents HEX conversion.
+
+Coverage traces to LANGUAGE.md §§4.7, 8 (native entry and panic), 10.4,
+14.6 and 14.8–14.10, and to the related CV-03 native boundary vectors.
+The [platform guide](platforms/teensy41/README.md) records how to build and
+flash manually. Physical Teensy boot, LED results and arithmetic remain
+outstanding. Record those at the C-001E acceptance review when hardware
+results are available. C-001E is pending approval.
 
 C-001 does not implement the full lexer/parser, complete semantics or language server. Keep the smoke harness separate from the eventual Raenix implementation.
 

@@ -154,7 +154,7 @@ When implementing automated probe execution, use generated outputs under build/t
 
 **Outstanding:**
 - C-001C: implemented and verified on the development host. See §7.
-- C-001D: actual minimal platform startup, linker script, entry contract, LLD final executable, HEX conversion and Teensy hardware smoke test.
+- C-001D: startup, linker script, entry/panic stubs, final ELF and HEX implemented and checked on the host. Physical Teensy smoke test remains outstanding. See §8.
 - Later phases: complete ABI/native linkage, actual helper execution, required atomic memory-region eligibility (including RT1062 DTCM/OCRAM), native assembly, floating semantics, sections/retention, optimisation coverage, runtime helper closure, hardware conformance and performance.
 
 Section alignment in a relocatable object does not prove appropriate memory-region placement or cache policy. Native atomic instructions in an object do not prove atomic/exclusive access works in every MCU memory region. No target execution, complete language conformance or all-helper coverage is claimed.
@@ -201,8 +201,8 @@ The library can also accept a configuration directly without a manifest.
 
 Defaults are `teensy41`, an empty source list, `O0`, and `Object`.
 Optimisation accepts `O0`, `O1`, `O2`, `O3`, `Os`, and `Oz`.
-Output accepts `Check`, `Ir`, and `Object`. There are no manifest settings for
-representation, ABI, startup, linker inputs or build scripts.
+Output accepts `Check`, `Ir`, `Object`, and `Firmware`. See §8 for
+firmware linker inputs. Representation and ABI come from the selected target.
 
 ```sh
 dotnet run --project src/Vyr.Cli -- doctor
@@ -248,12 +248,38 @@ explicit opt-in requires the pinned tools and makes missing dependencies a
 failure. It runs the five fixtures from §6 at O0 and O2, checks artifact retention
 and rejection of invalid IR, looks for representative instructions and
 ELF attributes, and resolves the division helpers with `ld.lld -r`. The
-relocatable link is a test probe. Vyr source compilation and firmware linking
-remain future work.
+relocatable link is a test probe. The final link and conversion path is described
+in §8.
 
 The O0 LLVM compare-exchange fixture emits native exclusive access and retry,
 but its comparison-mismatch branch omits the explicit `clrex` observed at O2.
 Review abandoned-reservation handling when choosing Vyr atomic lowering in
 C-015. Hardware behavior, eligible RAM regions, helper execution and full
-native ABI verification remain open. C-001D owns the platform smoke image and
-physical Teensy smoke test.
+native ABI verification remain open. The C-001D image is available for a physical Teensy smoke test.
+
+
+## 8. Final ELF and HEX — C-001D
+
+`vyrc build-ir INPUT [--config PATH]` invokes the library driver with a
+handwritten IR module. It uses a manifest in the working directory if present
+and prints its artifact directory. The CLI defaults to retaining outputs
+under `build/driver` when no artifact directory is configured.
+
+The new `Firmware` output requires a `linkerScript`. Optional
+`nativeInputs` lists ordered assembly (`.S`, `.s`), object (`.o`) and static
+archive (`.a`) paths. Both settings resolve relative to the manifest. The
+driver assembles any platform assembly with the target's Clang flags, invokes
+`ld.lld -static --no-undefined --fatal-warnings` with the IR object, native
+inputs and validated libgcc archive, and runs `llvm-objcopy -O ihex` after a
+successful link. Firmware builds return ELF bytes and HEX text. Retention adds
+`firmware.elf`, `firmware.hex` and `firmware.map` alongside the intermediate
+files. See the [Teensy 4.1 harness guide](../platforms/teensy41/README.md)
+for the platform manifest, memory layout and manual flashing steps.
+
+The same `VYR_TEST_TOOLCHAIN=1` invocation enables final-image checks at O0
+and O2 and an unresolved-native-symbol rejection test. The tests inspect ARM
+ELF types, layout and code, validate Intel HEX record checksums and compare
+the loaded bytes against ELF sections at their flash load addresses.
+On Fedora 43 with the initial pinned tools, all 24 xUnit cases passed.
+The sandbox's named-pipe restriction required running the built xUnit
+test executable directly. The physical board has yet to be tested.

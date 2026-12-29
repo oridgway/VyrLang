@@ -6,7 +6,7 @@ The compiler, `vyrc`, is implemented in C#/.NET 10. It emits textual LLVM IR and
 
 ## Status
 
-Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. The C-001C driver can verify handwritten LLVM IR and generate ARM objects. The `vyrc doctor` command checks the initial target and toolchain. Vyr source compilation is still planned. The tool version is 0.1.0, separate from the language specification version.
+Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. The C-001D driver can build a Teensy 4.1 smoke image from handwritten LLVM IR. The `vyrc doctor` command checks the initial target and toolchain. Vyr source compilation is still planned. The tool version is 0.1.0, separate from the language specification version.
 
 ## Prerequisites
 
@@ -62,4 +62,4 @@ Language semantics may not be changed to simplify implementation. Report specifi
 
 ## Next steps
 
-C-001D covers the platform smoke harness and execution on a physical Teensy 4.1.
+Build and manually flash the [Teensy 4.1 smoke harness](platforms/teensy41/README.md). Physical verification is pending.

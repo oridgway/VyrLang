@@ -17,7 +17,9 @@ public sealed class DriverTests : IDisposable
               "target": "teensy41",
               "sources": ["src/main.vyr", "lib other.vyr"],
               "optimization": "Oz",
-              "output": "Ir",
+              "output": "Firmware",
+              "linkerScript": "platform/link.ld",
+              "nativeInputs": ["platform/reset.S", "lib native.a"],
               "artifactDirectory": "build/probe",
               "llvmDirectory": "llvm/bin",
               "tools": { "clang": "somewhere/clang" },
@@ -27,7 +29,9 @@ public sealed class DriverTests : IDisposable
         Assert.Null(result.Diagnostic);
         var config = Assert.IsType<CompilationConfiguration>(result.Configuration);
         Assert.Equal(OptimizationLevel.Oz, config.Optimization);
-        Assert.Equal(OutputKind.Ir, config.Output);
+        Assert.Equal(OutputKind.Firmware, config.Output);
+        Assert.Equal(At("platform/link.ld"), config.LinkerScript);
+        Assert.Equal([At("platform/reset.S"), At("lib native.a")], config.NativeInputs);
         Assert.Equal([At("src/main.vyr"), At("lib other.vyr")], config.Sources);
         Assert.Equal(At("build/probe"), config.ArtifactDirectory);
         Assert.Equal(At("llvm/bin"), config.LlvmDirectory);
@@ -41,6 +45,8 @@ public sealed class DriverTests : IDisposable
     [InlineData("""{"dataLayout":"host"}""")]
     [InlineData("""{"optimization":"2"}""")]
     [InlineData("""{"output":"Firmware"}""")]
+    [InlineData("""{"output":"Firmware","linkerScript":" "}""")]
+    [InlineData("""{"nativeInputs":["script.sh"]}""")]
     [InlineData("""{"sources":[null]}""")]
     [InlineData("""{"tools":{"clang":" "}}""")]
     [InlineData("""{"tools":{"clang":"one","clang":"two"}}""")]
