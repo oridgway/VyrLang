@@ -6,15 +6,15 @@ The compiler, `vyrc`, is implemented in C#/.NET 10. It emits textual LLVM IR and
 
 ## Status
 
-Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. This repository is an initial C-001A scaffold: the compiler and CLI projects, test project and development configuration exist; source compilation is **not implemented yet**. The scaffold version is 0.1.0, separate from the language specification version.
+Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. The C-001C driver can verify handwritten LLVM IR and generate ARM objects. The `vyrc doctor` command checks the initial target and toolchain. Vyr source compilation is still planned. The tool version is 0.1.0, separate from the language specification version.
 
 ## Prerequisites
 
-- .NET 10 SDK, pinned to 10.0.405 in `global.json`. Install that SDK or deliberately update the pin once a different installed SDK is agreed and verified.
+- .NET 10 SDK, pinned to 10.0.115 in `global.json`. Install that SDK or deliberately update the pin once a different installed SDK is agreed and verified.
 - Git (for version control).
 - Internet access for initial NuGet restore.
 
-LLVM is not required for the initial managed scaffold. Its executable versions, paths and Cortex-M7 toolchain configuration will be selected and validated in C-001B. No LLVMSharp or managed LLVM binding is required.
+The driver and opt-in toolchain tests use external LLVM 21.1.8 and ARM libgcc 15.2.0. See [toolchain setup and configuration](docs/TOOLCHAIN.md#7-driver-foundations--c-001c). The default managed tests run without these external tools.
 
 ## Build and test
 
@@ -27,9 +27,11 @@ dotnet build Vyr.slnx
 dotnet test Vyr.slnx
 dotnet run --project src/Vyr.Cli -- --version
 dotnet run --project src/Vyr.Cli -- --help
+dotnet run --project src/Vyr.Cli -- doctor
+VYR_TEST_TOOLCHAIN=1 dotnet test --solution Vyr.slnx
 ```
 
-At this stage the only tests are compiler-library wiring smoke tests. Successful execution of these tests does not establish Vyr language or target conformance.
+The opt-in host-side probes compile fixtures at O0 and O2, inspect the ARM objects and check relocatable helper resolution.
 
 ## Repository structure
 
@@ -60,4 +62,4 @@ Language semantics may not be changed to simplify implementation. Report specifi
 
 ## Next steps
 
-Complete C-001A by building and running the scaffold on the development host, then validate the pinned external LLVM toolchain and target smoke harness. No compiler feature or hardware verification is claimed yet.
+C-001D covers the platform smoke harness and execution on a physical Teensy 4.1.

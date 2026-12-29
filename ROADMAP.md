@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-This is an initial implementation plan, not a claim of compiler implementation or test coverage. C-000 is complete as a design phase; C-001 onward is planned. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. No compiler, conformance, ABI or hardware tests have been run for this roadmap.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 handoff below records host-side results for the driver and toolchain probes.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -12,10 +12,10 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 
 ## Phases
 
-| Phase | Scope | Initial status |
+| Phase | Scope | Status |
 |---|---|---|
 | C-000 | Architecture, engineering decisions and development policy | Design accepted |
-| C-001 | Repository, SDK, CLI, external LLVM tooling, testing and target smoke harness | Planned |
+| C-001 | Repository, SDK, CLI, external LLVM tooling, testing and target smoke harness | In progress |
 | C-002 | Source management, lexer, token/trivia retention and diagnostic foundations | Planned |
 | C-003 | Parser, tooling-ready syntax tree and error recovery | Planned |
 | C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Planned |
@@ -44,6 +44,30 @@ Proposed initial subpackages (not new language or architecture decisions):
 3. **C-001C — Driver foundations.** Implement small reusable compilation/configuration/toolchain boundaries and basic CLI operations. Decide minimal CLI and vyr.config.json schema within COMPILER.md; report material design uncertainties rather than inventing language semantics. Layout actual directories only as needed.
 4. **C-001D — Target smoke harness.** Establish minimal platform startup, linker configuration, required native entry boundaries and helper linkage sufficient for toolchain tests. Link a minimal ARM ELF and generate a Teensy-compatible HEX. Verify execution on actual hardware when available; separately record the host-side results and outstanding hardware work. Do not claim that handwritten LLVM IR constitutes a Vyr program.
 5. **C-001E — Acceptance.** Build and test reproducibly; record chosen versions, commands, target settings, evidence, regressions and limitations. If actual Teensy or required tooling is unavailable, mark that verification outstanding and determine whether it blocks the current package or a later named milestone.
+
+### C-001C handoff
+
+C-001C is **Verified (host-side)** on Fedora 43 with .NET SDK 10.0.115, LLVM
+21.1.8 and ARM libgcc 15.2.0. The compiler library loads declarative configuration,
+selects the Teensy 4.1 profile, discovers external tools and runtime helpers,
+and drives verification and object generation from handwritten IR. The CLI
+exposes `doctor`.
+
+The Release build completed with zero warnings and errors. All 19 xUnit cases
+passed with the pinned-toolchain probes enabled. The sandbox blocked the
+`dotnet test` named-pipe connection, so the xUnit executable ran directly.
+The suite covers configuration validation, process execution and failure
+diagnostics, artifact retention, and all five toolchain fixtures. The O0/O2
+probes check ARM ELF attributes, representative machine instructions and
+relocatable helper resolution. See [toolchain documentation](docs/TOOLCHAIN.md#7-driver-foundations--c-001c)
+for the commands, baseline and the O0 compare-exchange observation.
+
+The relevant language clauses are §§14.2–14.3 and 14.6–14.10. The fixture
+probes inform CV-03, CV-52 and CV-59 (AT-05–07 and AT-23), which still require
+source-level and native execution coverage. C-001D owns platform startup,
+final ELF/HEX and the first hardware smoke test. C-015/C-016 own native helper
+execution and closure, atomic lowering and RAM qualification, full ABI and
+hardware conformance. C-001D is pending approval.
 
 C-001 does not implement the full lexer/parser, complete semantics or language server. Keep the smoke harness separate from the eventual Raenix implementation.
 

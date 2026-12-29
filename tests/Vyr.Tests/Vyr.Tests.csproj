@@ -13,6 +13,10 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
+        <None Include="../fixtures/toolchain/*" Link="fixtures/toolchain/%(Filename)%(Extension)"
+              CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+    <ItemGroup>
         <ProjectReference Include="../../src/Vyr.Compiler/Vyr.Compiler.csproj" />
     </ItemGroup>
 </Project>
