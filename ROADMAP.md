@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001, C-004 and C-005 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -159,8 +159,28 @@ execution, and its ARM object, ELF and HEX builds verified with no
 undefined symbols. The [source notes](docs/SEMANTICS.md) describe the
 subset, architecture and conformance evidence. The [procedural witness
 guide](examples/teensy41-procedural/README.md) contains manual flash steps.
-C-005 physical verification remains pending. The user-confirmed C-004
-hardware result still meets M2. C-006 awaits approval.
+
+### C-005 physical hardware acceptance
+
+On 29 December 2026, the user confirmed that both the O0 and O2
+procedural witness firmware tests passed on a physical Teensy 4.1.
+The witness exercises nested loop transfers, switch evaluation, static
+storage and accessors, mutual recursion, mandatory inlining, direct and
+indirect calls, callee capture, fused floating-point operations and checked
+conversion predicates. Both images completed the reported smoke test
+successfully.
+
+This is separate user-confirmed target evidence in addition to the 246
+passing automated host and artifact cases recorded above. It establishes
+successful execution of the procedural witness at both optimisation
+levels, not exhaustive instruction-by-instruction, native ABI or
+floating-point conformance. Those remaining checks, and the explicitly
+unsupported features, retain their later-phase assignments.
+
+**C-005 is complete and hardware-verified for its procedural witness.**
+The C-004 hardware result remains the original M2 achievement.
+See the [C-005 hardware acceptance notes](docs/SEMANTICS.md#hardware-acceptance--c-005).
+C-006 awaits approval.
 
 ## Phase-level acceptance direction
 

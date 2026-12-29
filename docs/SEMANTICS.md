@@ -176,8 +176,9 @@ guide](../examples/teensy41-procedural/README.md) builds ARM objects and
 ELF/HEX images. Tests inspect the Thumb callable target, indirect branch,
 mandatory inline call removal, f32/f64 FMA instructions and absence of
 undefined symbols. The same source also returns success in host-retargeted
-execution at both levels. Physical execution of the C-005 images remains
-pending.
+execution at both levels. Physical execution of both C-005 images is
+now user-confirmed; see the [C-005 hardware acceptance record](#hardware-acceptance--c-005)
+below.
 
 ## Hardware acceptance — M2
 
@@ -210,3 +211,39 @@ that all runtime edge cases, native ABI requirements and floating-point
 behaviour conform on hardware. Further target regressions and complete
 conformance verification remain required. No additional automated test
 run is claimed here.
+
+## Hardware acceptance — C-005
+
+**Date:** 29 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witness:** `examples/teensy41-procedural/main.vyr`, built using the
+`vyr.O0.json` and `vyr.O2.json` manifests.
+
+Following the manual hardware test instructions, the user confirmed:
+“OK looks like both tests pass fine.”
+
+| Optimisation | Host-retargeted execution / ARM artifact verification | Physical witness execution |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The witness checks nested loops, break and continue, for-loop update counts,
+switch selector evaluation, static field initialisation and mutation,
+property access counts, mutual recursion, direct and indirect invocation,
+callee capture before argument evaluation, explicit f32/f64 FMA and
+conversion predicates. Startup signals success with the solid orange pin
+13 LED after the source entry returns zero; a nonzero result enters the
+platform failure blink path.
+
+Both reported hardware tests passed. This confirms the procedural witness
+as a whole at both optimisation levels and completes C-005 physical smoke
+acceptance. It does not establish that every operation survived optimisation
+or that all native ABI, floating-point, panic and runtime edge cases are
+fully target-conformant. Exact LED observations and instrumented traces
+were not separately supplied for these runs.
+
+The recorded 246 passing xUnit cases and zero-warning, zero-error Release
+build are unchanged; no further automated test run is claimed. M2 remains
+the original C-004 hardware milestone. Unsupported features, later target
+conformance and performance verification remain assigned to subsequent
+work packages.
