@@ -6,7 +6,7 @@ The compiler, `vyrc`, is implemented in C#/.NET 10. It emits textual LLVM IR and
 
 ## Status
 
-Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. The C-001D driver can build a Teensy 4.1 smoke image from handwritten LLVM IR. The `vyrc doctor` command checks the initial target and toolchain. Vyr source compilation is still planned. The tool version is 0.1.0, separate from the language specification version.
+Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. C-001 is complete. The driver reproducibly builds a Teensy 4.1 smoke image from handwritten LLVM IR, and the user confirmed O2 smoke execution on a physical board. The `vyrc doctor` command checks the initial target and toolchain. Vyr source compilation is still planned. The tool version is 0.1.0, separate from the language specification version.
 
 ## Prerequisites
 
@@ -22,16 +22,16 @@ From the repository root:
 
 ```sh
 dotnet --version
-dotnet restore Vyr.slnx
-dotnet build Vyr.slnx
-dotnet test Vyr.slnx
+dotnet clean Vyr.slnx --configuration Release
+dotnet build Vyr.slnx --configuration Release
+dotnet test --solution Vyr.slnx --configuration Release --no-build
 dotnet run --project src/Vyr.Cli -- --version
 dotnet run --project src/Vyr.Cli -- --help
 dotnet run --project src/Vyr.Cli -- doctor
-VYR_TEST_TOOLCHAIN=1 dotnet test --solution Vyr.slnx
+VYR_TEST_TOOLCHAIN=1 dotnet test --solution Vyr.slnx --configuration Release --no-build
 ```
 
-The opt-in host-side probes compile fixtures at O0 and O2, inspect the ARM objects and check relocatable helper resolution.
+C-001 acceptance passed 18 default managed cases and all 24 cases with the LLVM and firmware probes enabled. The probes cover O0/O2 ARM objects, helper linkage, and final ELF/HEX structure. [Acceptance record](docs/TOOLCHAIN.md#9-acceptance--c-001e)
 
 ## Repository structure
 
@@ -62,4 +62,4 @@ Language semantics may not be changed to simplify implementation. Report specifi
 
 ## Next steps
 
-Build and manually flash the [Teensy 4.1 smoke harness](platforms/teensy41/README.md). Physical verification is pending.
+C-002 covers source management, lexer, and token/trivia retention. The [Teensy 4.1 smoke guide](platforms/teensy41/README.md) records the hardware observation and manual build and flash steps.

@@ -66,6 +66,16 @@ and [PJRC register definitions](https://github.com/PaulStoffregen/cores/blob/mas
 Raenix's documented separation of copied, cleared and retained RAM informed
 the layout. The harness sources were written for this package.
 
-The host regression suite verifies image structure and ARM code properties.
-Physical boot, LED patterns, numerical results on the target, and any
-retention across a particular reset are outstanding hardware checks.
+## Verified smoke result
+
+The user successfully uploaded the O2 image to a physical Teensy 4.1 with
+`teensy_loader_cli --mcu=TEENSY41`. The original success loop entered `wfi`
+and the red bootloader LED repeatedly flashed eight times. Replacing `wfi`
+with a busy-idle loop resolved the observed issue. The orange pin 13 LED
+stayed continuously illuminated and the red bootloader LED stayed off.
+This is the expected success indication for the handwritten IR image.
+The host test inspects the reset handler for `wfi` at O0 and O2.
+
+The failure LED path, panic behaviour, and RAM retention across reset
+still require hardware verification. See the
+[C-001 acceptance record](../../docs/TOOLCHAIN.md#9-acceptance--c-001e).

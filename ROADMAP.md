@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 handoff below records host-side results for the driver and toolchain probes.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 handoff below records host regression results and the user-confirmed physical smoke test.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -15,7 +15,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | Phase | Scope | Status |
 |---|---|---|
 | C-000 | Architecture, engineering decisions and development policy | Design accepted |
-| C-001 | Repository, SDK, CLI, external LLVM tooling, testing and target smoke harness | In progress |
+| C-001 | Repository, SDK, CLI, external LLVM tooling, testing and target smoke harness | Verified |
 | C-002 | Source management, lexer, token/trivia retention and diagnostic foundations | Planned |
 | C-003 | Parser, tooling-ready syntax tree and error recovery | Planned |
 | C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Planned |
@@ -37,7 +37,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 
 Goal: establish a reproducible, buildable repository and prove the external toolchain can generate machine code for the initial target, before substantial compiler implementation.
 
-Proposed initial subpackages (not new language or architecture decisions):
+Work packages:
 
 1. **C-001A — Repository/bootstrap.** Create solution, Vyr.Compiler library, Vyr.Cli executable and Vyr.Tests xUnit project. Establish SDK pin, dependency policy, editor configuration, ignored build outputs, documented build/test commands and basic CI. Include the actual ratified documents in the repository; do not replace LANGUAGE.md/CONFORMANCE.md with summaries.
 2. **C-001B — Toolchain discovery and verification.** Select and pin compatible LLVM tools; confirm versions, invocation, diagnostics and target triple/CPU/FPU/ABI options. Verify handwritten, original minimal LLVM IR, optimise it, emit ARM objects and inspect the ELF attributes/disassembly. Exercise representative section/alignment, linkage, volatile and assembly requirements to identify toolchain limitations early. This is a toolchain smoke test, not proof of Vyr conformance.
@@ -45,52 +45,36 @@ Proposed initial subpackages (not new language or architecture decisions):
 4. **C-001D — Target smoke harness.** Establish minimal platform startup, linker configuration, required native entry boundaries and helper linkage sufficient for toolchain tests. Link a minimal ARM ELF and generate a Teensy-compatible HEX. Verify execution on actual hardware when available; separately record the host-side results and outstanding hardware work. Do not claim that handwritten LLVM IR constitutes a Vyr program.
 5. **C-001E — Acceptance.** Build and test reproducibly; record chosen versions, commands, target settings, evidence, regressions and limitations. If actual Teensy or required tooling is unavailable, mark that verification outstanding and determine whether it blocks the current package or a later named milestone.
 
-### C-001C handoff
+### C-001E acceptance
 
-C-001C is **Verified (host-side)** on Fedora 43 with .NET SDK 10.0.115, LLVM
-21.1.8 and ARM libgcc 15.2.0. The compiler library loads declarative configuration,
-selects the Teensy 4.1 profile, discovers external tools and runtime helpers,
-and drives verification and object generation from handwritten IR. The CLI
-exposes `doctor`.
+**C-001 is complete.** The review covered COMPILER.md §§1–2 and 5–10 and the AGENTS.md handoff requirements.
 
-The Release build completed with zero warnings and errors. All 19 xUnit cases
-passed with the pinned-toolchain probes enabled. The sandbox blocked the
-`dotnet test` named-pipe connection, so the xUnit executable ran directly.
-The suite covers configuration validation, process execution and failure
-diagnostics, artifact retention, and all five toolchain fixtures. The O0/O2
-probes check ARM ELF attributes, representative machine instructions and
-relocatable helper resolution. See [toolchain documentation](docs/TOOLCHAIN.md#7-driver-foundations--c-001c)
-for the commands, baseline and the O0 compare-exchange observation.
+| Package | Acceptance evidence |
+|---|---|
+| C-001A | The compiler library, CLI and xUnit solution build cleanly. SDK and dependencies are pinned, host CI is configured, and generated firmware stays outside version control. |
+| C-001B | LLVM 21.1.8 and ARM libgcc 15.2.0 validate for the Cortex-M7 profile. The toolchain fixtures pass at O0 and O2, including ARM object inspection and relocatable helper resolution. |
+| C-001C | Manifest validation, structured failures, subprocess execution, artifact retention, and handwritten IR verification and object emission pass regressions. |
+| C-001D | O0/O2 ELF and HEX checks pass for boot records, sections, load addresses, symbols, linker maps and helper linkage. An undefined dependency stops HEX conversion. The user confirmed O2 smoke execution on a physical Teensy 4.1. |
 
-The relevant language clauses are §§14.2–14.3 and 14.6–14.10. The fixture
-probes inform CV-03, CV-52 and CV-59 (AT-05–07 and AT-23), which still require
-source-level and native execution coverage. C-001D owns platform startup,
-final ELF/HEX and the first hardware smoke test. C-015/C-016 own native helper
-execution and closure, atomic lowering and RAM qualification, full ABI and
-hardware conformance.
+On Fedora 43 with .NET SDK 10.0.115, the clean Release build had zero warnings
+or errors. The default run passed 18 cases and skipped six opt-in cases.
+The direct xUnit run passed all 24 with `VYR_TEST_TOOLCHAIN=1` after the
+busy-idle fix. Two O2 builds produced byte-identical ELF and HEX files.
+The firmware test now guards the reset handler against reintroducing `wfi`.
+See the [toolchain and hardware record](docs/TOOLCHAIN.md#9-acceptance--c-001e).
 
-### C-001D handoff
+The user uploaded the O2 image using `teensy_loader_cli --mcu=TEENSY41`.
+The original `wfi` loop produced a repeating eight-flash red bootloader
+diagnostic. With busy-idle in its place, the orange pin 13 LED stayed on
+continuously and the red bootloader LED stayed off.
 
-C-001D is **Verified (host-side)** on Fedora 43 with .NET SDK 10.0.115, LLVM
-21.1.8 and ARM libgcc 15.2.0. The Teensy 4.1 platform harness includes the
-FlexSPI configuration, ROM IVT and boot data, reset and exception vectors,
-DTCM stack and static storage setup, and the strict floating-point environment.
-The driver links a standalone ELF and converts it to Intel HEX.
-
-The Release build had zero warnings and errors. All 24 xUnit cases passed
-with the pinned-toolchain tests enabled. O0 and O2 builds verified the boot
-records, ELF and HEX load addresses, section types, vector and native boundary
-symbols, linker map and libgcc helper closure. The negative link probe
-verified that an undefined dependency prevents HEX conversion.
-
-Coverage traces to LANGUAGE.md §§4.7, 8 (native entry and panic), 10.4,
-14.6 and 14.8–14.10, and to the related CV-03 native boundary vectors.
-The [platform guide](platforms/teensy41/README.md) records how to build and
-flash manually. Physical Teensy boot, LED results and arithmetic remain
-outstanding. Record those at the C-001E acceptance review when hardware
-results are available. C-001E is pending approval.
-
-C-001 does not implement the full lexer/parser, complete semantics or language server. Keep the smoke harness separate from the eventual Raenix implementation.
+Coverage relates to LANGUAGE.md §§4.7, 8, 10.4 and 14.2–14.10 and
+CONFORMANCE.md CV-03, CV-52 and CV-59 (AT-05–07 and AT-23). C-015 retains the
+O0 compare-exchange observation (the mismatch path omits the explicit `clrex`
+seen at O2), native atomic lowering and DTCM/OCRAM qualification. C-015/C-016
+retain full ABI/native linkage, helper and hardware conformance tests, and
+performance verification. Vyr source execution remains at M1/M2. C-002 awaits
+approval.
 
 ## Phase-level acceptance direction
 

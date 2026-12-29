@@ -1,6 +1,6 @@
-# Vyr initial target toolchain — C-001B
+# Vyr initial target toolchain — C-001
 
-**Status:** Host-side toolchain probes passed on the Fedora development workstation. This is a record of toolchain discovery and representative code-generation/linkage verification, not a Vyr compiler conformance or hardware certification. No Vyr source compiler or firmware execution was involved.
+**Status:** C-001 is complete. Sections 1–6 record the C-001B host probes. Section 9 records acceptance and the user-confirmed O2 hardware smoke result.
 
 Follow LANGUAGE.md for required semantics and COMPILER.md for the accepted architecture. The probes use handwritten LLVM IR and Clang-generated reference IR.
 
@@ -79,7 +79,7 @@ Clang can handle both IR optimisation and machine-code generation. Separate opti
 opt -passes='default<O2>' -S input.ll -o input-opt.ll
 ```
 
-Avoid assuming optimised IR implies optimised machine code: invoking Clang without a native optimisation level initially produced verbose exclusive-access loops and stack spills. With Clang -O2, the emitted loops were compact. Select the requested optimisation setting consistently. The precise driver pass pipeline (including whether to emit a separate optimised IR artifact) will be settled during C-001C.
+Avoid assuming optimised IR implies optimised machine code: invoking Clang without a native optimisation level initially produced verbose exclusive-access loops and stack spills. With Clang -O2, the emitted loops were compact. Select the requested optimisation setting consistently. See §7 for the driver pipeline and retained inspection artifacts.
 
 The emitter must use semantic attributes only where justified. For ordinary non-unwinding probes, explicit nounwind plus the appropriate code generation configuration removed the previously observed unresolved __aeabi_unwind_cpp_pr0 dependency. Do not assume C-style overflow, aliasing, progress or floating-point guarantees. LLVM may infer valid attributes itself. The Vyr compiler must preserve source-level checks (including division error and overflow rules) ahead of any operations/helpers whose underlying semantics differ.
 
@@ -152,12 +152,9 @@ The original probe sources were created in the ignored build/toolchain directory
 
 When implementing automated probe execution, use generated outputs under build/toolchain or an equivalent temporary directory.
 
-**Outstanding:**
-- C-001C: implemented and verified on the development host. See §7.
-- C-001D: startup, linker script, entry/panic stubs, final ELF and HEX implemented and checked on the host. Physical Teensy smoke test remains outstanding. See §8.
-- Later phases: complete ABI/native linkage, actual helper execution, required atomic memory-region eligibility (including RT1062 DTCM/OCRAM), native assembly, floating semantics, sections/retention, optimisation coverage, runtime helper closure, hardware conformance and performance.
+See §§7–9 for the driver, firmware path, and remaining verification.
 
-Section alignment in a relocatable object does not prove appropriate memory-region placement or cache policy. Native atomic instructions in an object do not prove atomic/exclusive access works in every MCU memory region. No target execution, complete language conformance or all-helper coverage is claimed.
+Section alignment in a relocatable object does not prove appropriate memory-region placement or cache policy. Native atomic instructions in an object do not prove atomic/exclusive access works in every MCU memory region. The C-001B evidence is limited to host toolchain probes.
 
 **C-001B disposition:** representative initial toolchain discovery, IR/object probes and native helper symbol linkage verified; full target and language verification remain planned.
 
@@ -255,7 +252,7 @@ The O0 LLVM compare-exchange fixture emits native exclusive access and retry,
 but its comparison-mismatch branch omits the explicit `clrex` observed at O2.
 Review abandoned-reservation handling when choosing Vyr atomic lowering in
 C-015. Hardware behavior, eligible RAM regions, helper execution and full
-native ABI verification remain open. The C-001D image is available for a physical Teensy smoke test.
+native ABI verification remain open.
 
 
 ## 8. Final ELF and HEX — C-001D
@@ -280,6 +277,39 @@ The same `VYR_TEST_TOOLCHAIN=1` invocation enables final-image checks at O0
 and O2 and an unresolved-native-symbol rejection test. The tests inspect ARM
 ELF types, layout and code, validate Intel HEX record checksums and compare
 the loaded bytes against ELF sections at their flash load addresses.
-On Fedora 43 with the initial pinned tools, all 24 xUnit cases passed.
-The sandbox's named-pipe restriction required running the built xUnit
-test executable directly. The physical board has yet to be tested.
+
+## 9. Acceptance — C-001E
+
+The clean Release build on Fedora 43 with .NET SDK 10.0.115, LLVM 21.1.8,
+and ARM libgcc 15.2.0 finished with zero warnings and errors. The default
+`dotnet test` run passed 18 cases and skipped six opt-in probes.
+After the busy-idle fix, all 24 cases passed with the probes enabled.
+The sandbox blocked the opt-in `dotnet test` named pipe, so the built xUnit
+executable ran directly.
+
+```sh
+dotnet clean Vyr.slnx --configuration Release
+dotnet build Vyr.slnx --configuration Release
+dotnet test --solution Vyr.slnx --configuration Release --no-build
+VYR_TEST_TOOLCHAIN=1 dotnet tests/Vyr.Tests/bin/Release/net10.0/Vyr.Tests.dll
+```
+
+The CLI help, version and `doctor` checks passed. Two O2 builds using the
+[platform guide command](../platforms/teensy41/README.md#build-and-flash-manually)
+produced byte-identical ELF and HEX files in independent artifact directories.
+The acceptance HEX SHA-256 was
+`bc5b42e353e19f19f747d539194a350b23d2c86153e304d0ed0fe1ffe78f66c0`.
+
+The user confirmed an O2 upload to a physical Teensy 4.1 with
+`teensy_loader_cli --mcu=TEENSY41`. The original `wfi` success loop produced
+a repeating eight-flash red bootloader diagnostic. Busy-idle resolved the
+observed issue. The orange pin 13 LED stayed continuously on and the red
+bootloader LED stayed off. The reset-handler disassembly check guards
+against reintroducing `wfi`.
+
+The evidence covers the handwritten IR smoke path. C-015 retains the O0
+compare-exchange observation, atomic lowering and DTCM/OCRAM eligibility
+checks. C-015/C-016 retain full native ABI and helper coverage, hardware
+section and retention checks, floating-point and assembly conformance,
+broader optimisation checks, and hardware performance. Vyr source execution
+remains a separate milestone.

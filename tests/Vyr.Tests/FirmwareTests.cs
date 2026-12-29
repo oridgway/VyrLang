@@ -49,6 +49,10 @@ public sealed class FirmwareTests : IDisposable
             .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             .ToDictionary(fields => fields[0], fields => ParseHex(fields[2]));
         var disassembly = await Run("llvm-objdump", "-d", "--mcpu=cortex-m7", "--mattr=+fp-armv8d16", elf);
+        // WFI in the success loop produced an eight-flash diagnostic on the Teensy 4.1.
+        var resetBody = await Run("llvm-objdump", "-d", "--disassemble-symbols=reset_handler", elf);
+        Assert.Contains("<reset_handler>:", resetBody);
+        Assert.DoesNotMatch(@"\bwfi\b", resetBody);
         Assert.Matches(@"\bvmsr\s+fpscr", disassembly);
         Assert.Matches(@"\bvadd\.f32\b", disassembly);
         foreach (var symbol in new[] { "__vyr_entry", "__vyr_panic", "__aeabi_ldivmod", "__aeabi_uldivmod" })
