@@ -1,0 +1,9 @@
+<Solution>
+    <Folder Name="/src/">
+        <Project Path="src/Vyr.Compiler/Vyr.Compiler.csproj" />
+        <Project Path="src/Vyr.Cli/Vyr.Cli.csproj" />
+    </Folder>
+    <Folder Name="/tests/">
+        <Project Path="tests/Vyr.Tests/Vyr.Tests.csproj" />
+    </Folder>
+</Solution>

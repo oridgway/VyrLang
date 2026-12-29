@@ -1,0 +1,46 @@
+# .NET build outputs
+**/bin/
+**/obj/
+artifacts/
+TestResults/
+**/TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Vyr generated build outputs
+/build/
+/out/
+*.o
+*.elf
+*.hex
+*.ll
+*.bc
+*.map
+*.lst
+*.d
+
+# Preserve intentionally curated IR and native fixtures.
+!tests/fixtures/**/*.ll
+!tests/fixtures/**/*.bc
+!tests/fixtures/**/*.o
+
+# Editors and IDEs
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.rsuser
+*.userprefs
+*.DotSettings.user
+
+# Local environment and temporary files
+.env
+.env.*
+!.env.example
+*.tmp
+*.swp
+*~
+.DS_Store
+Thumbs.db
