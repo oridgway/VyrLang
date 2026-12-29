@@ -23,8 +23,9 @@ to accept handwritten LLVM IR.
 The source witness uses typed runtime method parameters for 64-bit division
 and f32 arithmetic. Startup turns the orange LED on when the Vyr entry
 returns zero. Its source-authored panic handler busy-loops on failure.
-Physical execution of this source image is pending. The C-001 hardware
-result applies to the separate handwritten IR image.
+Physical execution of this source image is now user-confirmed; see the
+[hardware acceptance record](#hardware-acceptance--m2) below. The C-001
+hardware result applies to the separate handwritten IR image.
 
 ## Supported semantics
 
@@ -120,4 +121,37 @@ symbols, division helper resolution and absence of undefined dependencies
 in the linked witness. A separate host-retargeted IR test runs wrapping
 division/remainder, shifts, short-circuit and conversion edge cases with
 a test panic stub at O0/O2. This host execution covers scalar lowering
-semantics. ARM execution and full native ABI conformance remain separate.
+semantics. Physical ARM smoke execution is recorded separately below;
+full native ABI conformance remains outstanding.
+
+## Hardware acceptance — M2
+
+**Date:** 29 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witness:** `examples/teensy41-first/main.vyr` with its accompanying
+`vyr.config.json` (O2 selected by the manifest).
+
+The user reported: “Orange pin 13 LED — Solid ON” following the
+source-authored firmware smoke test.
+
+The existing platform startup configures the floating-point environment,
+calls the generated `__vyr_entry(): i32` adapter, checks its return
+value and turns on the orange success LED only after a zero result. The
+Vyr witness checks the results of a signed 64-bit division and an f32
+addition, and invokes its source-authored non-returning panic handler if
+the checks fail. On success it returns zero. Startup then remains in
+the busy-idle loop established during C-001.
+
+The observed success LED confirms that the source-authored witness executed
+through the entry boundary and completed successfully on the physical
+target. **M1 (native compilation) and M2 (first source-authored Vyr
+execution on hardware) are met.**
+
+This is a user-confirmed observation, not an instrumented target test.
+The red bootloader LED state was not separately reported. The smoke
+result does not independently establish which arithmetic instructions
+survived optimisation, that every helper or panic path executed, or
+that all runtime edge cases, native ABI requirements and floating-point
+behaviour conform on hardware. Further target regressions and complete
+conformance verification remain required. No additional automated test
+run is claimed here.

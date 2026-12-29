@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 handoff below records host regression results and the user-confirmed physical smoke test.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -73,7 +73,7 @@ CONFORMANCE.md CV-03, CV-52 and CV-59 (AT-05–07 and AT-23). C-015 retains the
 O0 compare-exchange observation (the mismatch path omits the explicit `clrex`
 seen at O2), native atomic lowering and DTCM/OCRAM qualification. C-015/C-016
 retain full ABI/native linkage, helper and hardware conformance tests, and
-performance verification. Vyr source execution remains at M1/M2.
+performance verification. Source-authored Vyr execution is recorded separately in the C-004 handoff.
 
 ## C-002 — Lexical analysis handoff
 
@@ -121,10 +121,26 @@ cases passed with the pinned LLVM and firmware probes enabled, including
 the `dotnet test` named pipe, so xUnit ran directly. The
 [source witness](examples/teensy41-first/main.vyr) produced verified ARM
 objects and a linked ELF and HEX with resolved ARM libgcc helpers. **M1
-is met.** No source-authored firmware has been uploaded or executed on
-physical hardware. M2 remains pending. The [C-004 notes](docs/SEMANTICS.md)
-record precise scope, conformance evidence and deferred features. C-005
-awaits approval.
+is met.**
+
+### C-004 physical hardware acceptance — M2
+
+On 29 December 2026, the user reported a continuously illuminated orange
+pin 13 LED after the source-authored firmware smoke test on a physical
+Teensy 4.1. The witness manifest selects O2 and the existing board startup
+turns the success LED on only after `__vyr_entry()` returns zero. This
+confirms successful execution of the source-authored witness through the
+entry boundary and meets **M2**. The C-001 handwritten LLVM IR test remains
+a separate earlier result.
+
+The observed success indicator is end-to-end smoke evidence, not proof of
+every individual instruction, helper, panic path, floating-point edge case
+or native ABI property. The red bootloader LED state was not separately
+reported for this run. Full target conformance and representative performance
+verification remain assigned to the later phases.
+
+The [C-004 notes](docs/SEMANTICS.md) record precise scope, conformance
+evidence, the physical result and deferred features. C-005 awaits approval.
 
 ## Phase-level acceptance direction
 
@@ -142,7 +158,7 @@ awaits approval.
 | Milestone | Acceptance goal |
 |---|---|
 | M1 | Met in C-004. Source-authored Vyr produced verified native ARM code and linked Teensy firmware. |
-| M2 | First native Vyr program runs on actual Teensy 4.1 (as early as practical after M1) |
+| M2 | Met in C-004 on 29 December 2026. The user confirmed the solid orange success LED after running source-authored Vyr firmware on a physical Teensy 4.1. |
 | M3 | Core structured data, collections, methods, modules and memory operations operational |
 | M4 | Object model, dispatch and explicit allocation operational |
 | M5 | All required V1 language features implemented; remaining verification explicitly identified |
