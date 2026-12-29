@@ -1,7 +1,7 @@
 namespace Vyr.Compiler.Diagnostics;
 
 public enum DiagnosticSeverity { Error, Warning, Info }
-public enum DiagnosticCategory { Configuration, Toolchain, Artifact }
+public enum DiagnosticCategory { Configuration, Toolchain, Artifact, Source, Lexical }
 
 public sealed record DriverDiagnostic(
     string Code,

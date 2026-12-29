@@ -13,6 +13,8 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
+        <None Include="../fixtures/lexical/*.vyr" Link="fixtures/lexical/%(Filename)%(Extension)"
+              CopyToOutputDirectory="PreserveNewest" />
         <None Include="../fixtures/toolchain/*" Link="fixtures/toolchain/%(Filename)%(Extension)"
               CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../platforms/teensy41/*" Link="platforms/teensy41/%(Filename)%(Extension)"

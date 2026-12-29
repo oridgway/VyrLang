@@ -16,7 +16,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 |---|---|---|
 | C-000 | Architecture, engineering decisions and development policy | Design accepted |
 | C-001 | Repository, SDK, CLI, external LLVM tooling, testing and target smoke harness | Verified |
-| C-002 | Source management, lexer, token/trivia retention and diagnostic foundations | Planned |
+| C-002 | Source management, lexer, token/trivia retention and diagnostic foundations | Verified |
 | C-003 | Parser, tooling-ready syntax tree and error recovery | Planned |
 | C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Planned |
 | C-005 | Expressions, control flow, static methods and early native execution | Planned |
@@ -73,8 +73,26 @@ CONFORMANCE.md CV-03, CV-52 and CV-59 (AT-05–07 and AT-23). C-015 retains the
 O0 compare-exchange observation (the mismatch path omits the explicit `clrex`
 seen at O2), native atomic lowering and DTCM/OCRAM qualification. C-015/C-016
 retain full ABI/native linkage, helper and hardware conformance tests, and
-performance verification. Vyr source execution remains at M1/M2. C-002 awaits
-approval.
+performance verification. Vyr source execution remains at M1/M2.
+
+## C-002 — Lexical analysis handoff
+
+C-002A–E are implemented and host-verified. The compiler library now has
+immutable UTF-8 source snapshots and UTF-16 coordinates (A), lossless
+tokens and trivia (B), the ordinary Vyr lexer (C), an explicit raw assembly
+cursor and source-located recovery diagnostics (D), and xUnit regressions
+traced to the normative clauses and conformance vectors (E).
+
+The Release build passed with zero warnings or errors. All 104 cases passed
+with the pinned LLVM and firmware probes enabled, including 80 source/lexer
+cases. The sandbox blocked the `dotnet test` named pipe, so the built xUnit
+executable was run directly. C-002 involved host verification only.
+
+The [lexer implementation notes](docs/LEXING.md) record the coordinate
+conventions, parser integration contract and the AUD-08.005 discrepancy
+for `1._5`. Type-argument shift splitting, raw operand-name resolution and
+literal typing remain for the appropriate parser/binding phases. C-003
+awaits approval.
 
 ## Phase-level acceptance direction
 

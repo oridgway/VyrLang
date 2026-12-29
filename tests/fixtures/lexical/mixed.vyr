@@ -1,0 +1,13 @@
+/** Documentation with /* nested trivia */ and café. */
+import { Sample as Alias, } from "example";
+
+class[static] Example {
+    public function[inline] inline(): u32 {
+        var sample: u32 = 0xAB_CD;
+        var result: u32 = sample >> 2;
+        return result;
+    }
+}
+
+// Text and numeric forms are exercised lexically.
+const caption: String[12] = "A\0B\u{1F600}";

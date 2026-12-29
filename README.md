@@ -6,7 +6,7 @@ The compiler, `vyrc`, is implemented in C#/.NET 10. It emits textual LLVM IR and
 
 ## Status
 
-Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. C-001 is complete. The driver reproducibly builds a Teensy 4.1 smoke image from handwritten LLVM IR, and the user confirmed O2 smoke execution on a physical board. The `vyrc doctor` command checks the initial target and toolchain. Vyr source compilation is still planned. The tool version is 0.1.0, separate from the language specification version.
+Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. C-001 is complete. The driver reproducibly builds a Teensy 4.1 smoke image from handwritten LLVM IR, and the user confirmed O2 smoke execution on a physical board. The `vyrc doctor` command checks the initial target and toolchain. C-002 adds source decoding and lexical analysis in the compiler library. Vyr source compilation is still planned. The tool version is 0.1.0, separate from the language specification version.
 
 ## Prerequisites
 
@@ -62,4 +62,4 @@ Language semantics may not be changed to simplify implementation. Report specifi
 
 ## Next steps
 
-C-002 covers source management, lexer, and token/trivia retention. The [Teensy 4.1 smoke guide](platforms/teensy41/README.md) records the hardware observation and manual build and flash steps.
+C-003 covers parsing and error recovery. The [C-002 lexer notes](docs/LEXING.md) document the source and token APIs. The [Teensy 4.1 smoke guide](platforms/teensy41/README.md) records the hardware observation and manual build and flash steps.
