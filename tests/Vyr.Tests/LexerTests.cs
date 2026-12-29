@@ -68,7 +68,7 @@ public sealed class LexerTests
         ];
         var result = Lex(text);
         Assert.Equal(expected, WithoutEof(result).Select(token => token.Kind));
-        Assert.Equal(Enum.GetValues<TokenKind>().Count(kind => !kind.ToString().EndsWith("Keyword", StringComparison.Ordinal)) - 6,
+        Assert.Equal(Enum.GetValues<TokenKind>().Count(kind => !kind.ToString().EndsWith("Keyword", StringComparison.Ordinal)) - 7,
             expected.Length);
         // L-003.14–15. These remain distinct malformed tokens under longest match.
         Assert.Equal(12, result.Diagnostics.Length);

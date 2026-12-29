@@ -12,7 +12,8 @@ public sealed record SyntaxToken(
     ImmutableArray<SyntaxTrivia> LeadingTrivia,
     ContextualKeyword Contextual = ContextualKeyword.None,
     string? DecodedText = null,
-    bool IsMalformed = false);
+    bool IsMalformed = false,
+    bool IsMissing = false);
 
 public sealed record LexResult(
     SourceText Source,

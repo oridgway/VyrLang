@@ -17,7 +17,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-000 | Architecture, engineering decisions and development policy | Design accepted |
 | C-001 | Repository, SDK, CLI, external LLVM tooling, testing and target smoke harness | Verified |
 | C-002 | Source management, lexer, token/trivia retention and diagnostic foundations | Verified |
-| C-003 | Parser, tooling-ready syntax tree and error recovery | Planned |
+| C-003 | Parser, tooling-ready syntax tree and error recovery | Verified |
 | C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Planned |
 | C-005 | Expressions, control flow, static methods and early native execution | Planned |
 | C-006 | Modules, imports, visibility and participating-module resolution | Planned |
@@ -89,10 +89,23 @@ cases. The sandbox blocked the `dotnet test` named pipe, so the built xUnit
 executable was run directly. C-002 involved host verification only.
 
 The [lexer implementation notes](docs/LEXING.md) record the coordinate
-conventions, parser integration contract and the AUD-08.005 discrepancy
-for `1._5`. Type-argument shift splitting, raw operand-name resolution and
-literal typing remain for the appropriate parser/binding phases. C-003
-awaits approval.
+conventions, parser integration contract and the AUD-08.005 token boundary for `1._5`. C-003 covers type closers and raw operand syntax. Literal typing remains for binding.
+
+## C-003 — Syntax analysis handoff
+
+C-003A–H are implemented and host-verified. The library exposes a typed,
+immutable module AST (A), a recursive-descent parser over the lexer cursor
+(B), declarations and types (C), expressions (D), statements (E), special
+grammar and assembly integration (F), bounded recovery with source
+diagnostics (G), and syntax regression tests (H).
+
+The Release build had zero warnings or errors. All 148 xUnit cases passed
+with the pinned LLVM and firmware probes enabled, including 44 new parser
+cases. The [parser notes](docs/PARSING.md) document grammar coverage,
+conformance traceability and the binding contract. The AUD-08.005 test
+establishes the member-access tree for `1._5`; semantic rejection stays
+in the vector. No hardware verification was performed in C-003.
+C-004 awaits approval.
 
 ## Phase-level acceptance direction
 

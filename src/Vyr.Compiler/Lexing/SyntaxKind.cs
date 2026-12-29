@@ -108,6 +108,7 @@ public enum TokenKind
     Less,
     Greater,
     Equals,
+    RawAssemblyText,
 }
 
 public enum ContextualKeyword

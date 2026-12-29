@@ -1,0 +1,41 @@
+class Main {
+    public function[static] run(): void {
+        var values: Array<u32>[4] = [1, 2, 3, 4];
+        readonly var viewOf: view Slice<u32> = view values[1..];
+        var copy: String[8] = "text";
+        var[voidable] ref: Thing = void;
+        var fn: function[voidable](voidable Thing): Thing = uninitialized;
+        var pair: SamplePair = { left: 1, right: 2 };
+        var mapped = writable volatile Slice<u32> at Start + 4 length Count + 1;
+        var raw: Storage[Count] on Pool failed (issue) { return void; };
+        var obj = new[section: "objects"] Thing() on Memory.static;
+        var acquired = new Thing(1) on (choosePool() void { yield Pool; }) failed (issue) { yield obj; };
+        var qualified = (function(u32): void).SIZE;
+        var sliceSize = (writable Slice<u32>).SIZE;
+        defer release acquired on Pool;
+        defer Counter.raw();
+        (writable DeviceRegisters at Start).ready = 1;
+        values.forEach((index, writable value) { value = index; });
+        copy.forEach((symbol) { discard symbol; });
+        if (void == ref || ref != void) {
+            discard fn(void) void { yield obj; };
+        } else if (false) {
+            discard values[..];
+        } else {
+            Atomic<u32>.store(values[0], 5, MemoryOrder.release);
+        }
+        switch (values[0]) {
+            case 1, 2: { discard Atomic<u32>.load(values[0]); }
+            default: { Atomic.fence(); }
+        }
+        while (true) { break; }
+        for (var i: usize = 0; i < Count; i = i + 1) { continue; }
+        asm input(source = pair.left) output(destination = pair.right) clobber("r4", "flags") {
+            @ } ${ignored}
+            mov ${destination}, ${source}
+            push {r4, lr}
+        }
+        assert[static](Count > 0);
+        return void;
+    }
+}

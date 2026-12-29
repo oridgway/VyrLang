@@ -10,6 +10,14 @@ public sealed partial class Lexer(SourceText source)
     private readonly ImmutableArray<SourceDiagnostic>.Builder _diagnostics = ImmutableArray.CreateBuilder<SourceDiagnostic>();
     private int _position;
 
+    internal (int Offset, int DiagnosticCount) SavePosition() => (_position, _diagnostics.Count);
+
+    internal void RestorePosition((int Offset, int DiagnosticCount) checkpoint)
+    {
+        _position = checkpoint.Offset;
+        _diagnostics.Count = checkpoint.DiagnosticCount;
+    }
+
     public int Position => _position;
     public ImmutableArray<SourceDiagnostic> Diagnostics => _diagnostics.ToImmutable();
 

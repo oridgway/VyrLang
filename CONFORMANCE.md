@@ -1987,7 +1987,7 @@ These expected outcomes assume otherwise valid surrounding declarations and the 
 | AUD-08.002 | Reject malformed UTF-8 inside a comment. |
 | AUD-08.003 | Reject `1as u32`, `0b102`, `0xFFu8`. Accept `1/*x*/as u32`. |
 | AUD-08.004 | Tokenise `returnValue` as one identifier. |
-| AUD-08.005 | Lex `1.2_5e+1_0`. Reject `1e_2` and `1._5`. |
+| AUD-08.005 | Lex `1.2_5e+1_0` as a floating literal and lexically reject `1e_2`. Tokenise `1._5` as `1`, `.`, and `_5`, then parse member access on the integer literal. Reject that member access during semantic analysis. |
 | AUD-08.006 | Accept an empty class list. Reject empty signal and assertion lists. |
 | AUD-08.007 | Reject a repeated name even with different values. |
 | AUD-08.008 | Accept an instance getter. Reject a property in place of `allocate`. |

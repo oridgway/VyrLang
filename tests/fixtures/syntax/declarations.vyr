@@ -1,0 +1,50 @@
+import { Board as Device, Sample, } from "Core/Device.vyr";
+
+assert[static](u32.SIZE == 4, "width");
+const[extern: "_start"] Start: address;
+export const Count: usize = 4;
+export enum Mode: u32 { idle = 0, active = 1 }
+error Fault { Generic, Other = 4, }
+type SamplePair {
+    readonly left: u32 = 0;
+    right: u32;
+    const Mask = 255;
+}
+layout DeviceRegisters {
+    padding 4;
+    volatile ready: u32;
+}
+interface Reader {
+    function[get] value(): u32;
+    function[failable: Fault] begin(): void;
+}
+allocator[static] Pool {
+    public var memory: Storage[16];
+    public function allocate(size: usize, alignment: usize): address { return Start; }
+    public function deallocate(base: address): void { return void; }
+}
+aspect Trace(count: u32) {
+    const Base = 0;
+    before(): u32 { return count; }
+    after(saved: u32): void {}
+}
+class[abstract] Base implements Reader {
+    public constructor() {}
+    public function[abstract, get] value(): u32;
+}
+export class[final] Counter extends Base implements Reader {
+    private readonly var[alignment: 4] counter: u32 = 0;
+    private var[embedded] sample: Sample;
+    private signal[capacity: 2] changed(value: u32);
+    public constructor() { super(); construct this.sample(); }
+    public function[override, get] value(): u32 { return this.counter; }
+    public function[failable: Fault] begin(): void { fail Fault.Other; }
+    public function[static, native: "count", aspect: [Trace(4)]] measure(): u32 {
+        return Counter.value;
+    }
+    public function[static, extern: "read"] read(): u32;
+    public function[static, asm] raw(): void {
+        @ } source remains assembler text
+        bx lr
+    }
+}

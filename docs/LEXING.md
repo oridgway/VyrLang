@@ -66,9 +66,8 @@ literals and double quotes delimit assembler strings. These rules apply only in
 raw mode. [Arm integrated assembler comment syntax](https://documentation-service.arm.com/static/63ea82fb8e13d11599a929ff#page=196)
 
 Inline references require a non-reserved ASCII identifier. The lexer preserves
-the spelling and reports malformed substitutions. Operand declaration, duplicate
-and unknown-name checks need the surrounding grammar and belong to parser or
-binding integration. Standalone mode preserves substitution-like text verbatim.
+the spelling and reports malformed substitutions. The parser checks duplicate operand declarations and unknown inline references
+using the reference spans returned by the lexer. Standalone mode preserves substitution-like text verbatim.
 Instruction and directive validity remain the target assembler's responsibility.
 
 ## Conformance traceability
@@ -81,12 +80,12 @@ Instruction and directive validity remain the target assembler's responsibility.
 | CV-03 L-001.1, AUD-01.09/.18 | Contextual names stay identifiers, ASCII identifier spellings are accepted, and non-ASCII identifiers produce lexical errors. Intrinsic-name protection belongs to binding. |
 | CV-01 L-002.17a, L-008.26 and L-009.5 | Embedded NUL, Unicode scalar escapes, invalid escapes and rejection of single-quoted Vyr text. Literal type and capacity checks belong to binding. |
 | L-003.14–15 | Prohibited compound assignments and increment/decrement retained and diagnosed. |
-| AUD-08.082, HW-ASM-01 | Malformed substitutions and unbalanced braces, quoted and commented text retention, and standalone substitution shielding. Operand resolution remains open. |
+| AUD-08.082, HW-ASM-01 | Malformed substitutions and unbalanced braces, quoted and commented text retention, and standalone substitution shielding. The parser checks references against the declared inline operands. |
 
-**AUD-08.005 discrepancy.** The vector requests rejection of `1._5`.
-LANGUAGE.md §4.4 and Appendix A.0 require a decimal digit after the point
-for it to join a floating token. Section 2.2 allows a separate dot delimiter
-and `_5` matches the identifier production. The lexer yields `1`, `.`, and
-`_5`; it does not diagnose them as a malformed float. The vector's
-whole-expression rejection is pending grammar/semantic verification or formal
-clarification of the intended lexical rule.
+**AUD-08.005 boundary.** LANGUAGE.md §4.4 and Appendix A.0 require a
+decimal digit after the point for it to join a floating token. The lexer
+yields `1`, `.`, and `_5`, and the parser builds member access on the integer
+literal. The conformance vector records the remaining semantic rejection.
+
+See the [parser notes](PARSING.md) for mixed Vyr/assembly token retention
+and context-sensitive type closers.
