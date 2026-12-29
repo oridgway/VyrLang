@@ -1,3 +1,8 @@
+using Vyr.Compiler.CodeGen;
+using Vyr.Compiler.Lowering;
+using Vyr.Compiler.Semantics;
+using Vyr.Compiler.Source;
+using Vyr.Compiler.Syntax;
 using Vyr.Compiler.Diagnostics;
 using Vyr.Compiler.Toolchain;
 
@@ -12,13 +17,33 @@ public sealed record IrBuildResult(
 
 public sealed record FirmwareImage(byte[] Elf, string Hex);
 
-// The IR entry point exercises the backend boundary before the Vyr frontend exists.
+public sealed record SourceBuildResult(SemanticResult Semantics, LoweredProgram? Lowered, IrBuildResult? Native)
+{
+    public bool Success => Semantics.Success && (Native?.Success ?? true);
+}
 public sealed class CompilationDriver(CompilationConfiguration configuration)
 {
     public Task<ToolchainReport> InspectToolchainAsync(CancellationToken cancellationToken = default) =>
         ToolchainDiscovery.InspectAsync(configuration, cancellationToken);
 
-    public async Task<IrBuildResult> BuildIrAsync(string ir, CancellationToken cancellationToken = default)
+    public async Task<SourceBuildResult> BuildSourceAsync(SourceText source, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var semantics = SemanticAnalysis.Bind(SyntaxTree.Parse(source), configuration.Target,
+            executable: configuration.Output == OutputKind.Firmware);
+        if (!semantics.Success || configuration.Output == OutputKind.Check)
+            return new(semantics, null, null);
+
+        var lowered = SemanticLowering.Lower(semantics);
+        var ir = LlvmEmission.Emit(lowered);
+        var native = await BuildIrCoreAsync(ir, generated: true, cancellationToken);
+        return new(semantics, lowered, native);
+    }
+
+    public Task<IrBuildResult> BuildIrAsync(string ir, CancellationToken cancellationToken = default) =>
+        BuildIrCoreAsync(ir, generated: false, cancellationToken);
+
+    private async Task<IrBuildResult> BuildIrCoreAsync(string ir, bool generated, CancellationToken cancellationToken)
     {
         if (configuration.Output == OutputKind.Firmware &&
             (string.IsNullOrWhiteSpace(configuration.LinkerScript) ||
@@ -98,6 +123,16 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
             var input = Path.Combine(workspace, "raw.ll");
             await File.WriteAllTextAsync(input, ir, cancellationToken);
             var verified = await Run("opt", "-passes=verify", "-disable-output", input);
+            if (!verified && generated && diagnostics.Count != 0)
+            {
+                var verifier = diagnostics[^1];
+                diagnostics[^1] = verifier with
+                {
+                    Code = "VYR2401",
+                    Category = DiagnosticCategory.Internal,
+                    Message = $"Generated IR verification failed. {verifier.Message}",
+                };
+            }
             if (verified && configuration.Output is OutputKind.Object or OutputKind.Firmware)
             {
                 var opt = $"-{configuration.Optimization}";

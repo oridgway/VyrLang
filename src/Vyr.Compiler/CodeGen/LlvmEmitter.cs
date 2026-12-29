@@ -1,0 +1,311 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using Vyr.Compiler.Lexing;
+using Vyr.Compiler.Lowering;
+using Vyr.Compiler.Semantics;
+
+namespace Vyr.Compiler.CodeGen;
+
+public static class LlvmEmission
+{
+    public static string Emit(LoweredProgram program) => new LlvmEmitter(program).Emit();
+}
+
+internal sealed partial class LlvmEmitter(LoweredProgram program)
+{
+    private readonly StringBuilder _ir = new();
+    private readonly List<byte[]> _messages = [];
+    private readonly Dictionary<VariableSymbol, int> _slots = [];
+    private readonly ConstantEvaluator _integers = new(program.Types);
+    private int _scratch;
+    private bool _implicitPanic;
+    private bool _explicitPanic;
+
+    internal string Emit()
+    {
+        var target = program.Types.Target;
+        Line($"target datalayout = \"{target.DataLayout}\"");
+        Line($"target triple = \"{target.Triple}\"");
+        Line("%vyr.panicinfo = type { i32, i32, i32, i32 }");
+        Line();
+        foreach (var method in program.Methods)
+            EmitMethod(method);
+        EmitBoundaries();
+        EmitMessages();
+        return _ir.ToString();
+    }
+
+    private void EmitMethod(LoweredMethod method)
+    {
+        var symbol = method.Symbol;
+        var arguments = string.Join(", ", symbol.Parameters.Select((parameter, index) => $"{Type(parameter.Type)} %p{index}"));
+        string never = symbol.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
+        Line($"define hidden {Type(symbol.Result)} @{symbol.LinkName}({arguments}) nounwind{never} {{");
+        _slots.Clear();
+        _scratch = 0;
+        for (int index = 0; index < method.Slots.Length; index++)
+            _slots.Add(method.Slots[index], index);
+        foreach (var block in method.Blocks)
+        {
+            Line($"b{block.Id}:");
+            if (block.Id == 0)
+            {
+                foreach (var slot in method.Slots)
+                    Op($"{Slot(slot)} = alloca {StorageType(slot.Type)}, align {Align(slot.Type)}");
+                for (int index = 0; index < symbol.Parameters.Length; index++)
+                    WriteSlot(symbol.Parameters[index], $"%p{index}");
+            }
+            foreach (var instruction in block.Instructions)
+                EmitInstruction(instruction);
+            EmitTerminator(block.Exit);
+        }
+        Line("}");
+        Line();
+    }
+
+    private void EmitInstruction(Instruction instruction)
+    {
+        switch (instruction)
+        {
+            case Load load:
+                string target = load.Slot.Type.Kind == PrimitiveKind.Boolean ? Scratch() : Value(load.Result);
+                Op($"{target} = load {StorageType(load.Slot.Type)}, ptr {Slot(load.Slot)}, align {Align(load.Slot.Type)}");
+                if (load.Slot.Type.Kind == PrimitiveKind.Boolean)
+                    Op($"{Value(load.Result)} = trunc i8 {target} to i1");
+                break;
+            case Store store:
+                WriteSlot(store.Slot, Value(store.Value));
+                break;
+            case Unary unary:
+                string unaryType = Type(unary.Value.Type);
+                string value = Value(unary.Value);
+                string expression = unary.Operator switch
+                {
+                    TokenKind.Plus => $"select i1 true, {unaryType} {value}, {unaryType} {value}",
+                    TokenKind.Minus when unary.Value.Type.Kind == PrimitiveKind.Float => $"fneg {unaryType} {value}",
+                    TokenKind.Minus => $"sub {unaryType} 0, {value}",
+                    TokenKind.Bang or TokenKind.Tilde => $"xor {unaryType} {value}, -1",
+                    _ => throw new InvalidOperationException("Unexpected lowered unary operator."),
+                };
+                Op($"{Value(unary.Result)} = {expression}");
+                break;
+            case Binary binary:
+                EmitBinary(binary);
+                break;
+            case ConvertValue conversion:
+                EmitConversion(conversion);
+                break;
+            case Call call:
+                string prefix = call.Result is { } output ? $"{Value(output)} = " : "";
+                Op($"{prefix}call {Type(call.Method.Result)} @{call.Method.LinkName}({string.Join(", ", call.Arguments.Select(Typed))})");
+                break;
+            case ExtractField field:
+                Op($"{Value(field.Result)} = extractvalue {Typed(field.Receiver)}, {field.Index}");
+                break;
+            case Merge merge:
+                Op($"{Value(merge.Result)} = phi {Type(merge.Result.Type)} [ {Value(merge.First)}, %b{merge.FirstBlock} ], [ {Value(merge.Second)}, %b{merge.SecondBlock} ]");
+                break;
+        }
+    }
+
+    private void WriteSlot(VariableSymbol slot, string value)
+    {
+        if (slot.Type.Kind == PrimitiveKind.Boolean)
+        {
+            string widened = Scratch();
+            Op($"{widened} = zext i1 {value} to i8");
+            value = widened;
+        }
+        Op($"store {StorageType(slot.Type)} {value}, ptr {Slot(slot)}, align {Align(slot.Type)}");
+    }
+
+    private void EmitBinary(Binary binary)
+    {
+        var type = binary.Left.Type;
+        string llvm = Type(type);
+        string left = Value(binary.Left), right = Value(binary.Right);
+        if (type.IsSigned && binary.Operator is TokenKind.Slash or TokenKind.Percent)
+        {
+            // Signed minimum / -1 is defined by Vyr. On that one input pair a
+            // divisor of 1 gives both specified results without an invalid LLVM op.
+            string isMinimum = Scratch(), isMinusOne = Scratch(), overflow = Scratch(), safe = Scratch();
+            Op($"{isMinimum} = icmp eq {llvm} {left}, {Number(_integers.Minimum(type))}");
+            Op($"{isMinusOne} = icmp eq {llvm} {right}, -1");
+            Op($"{overflow} = and i1 {isMinimum}, {isMinusOne}");
+            Op($"{safe} = select i1 {overflow}, {llvm} 1, {llvm} {right}");
+            right = safe;
+        }
+
+        string instruction = type.Kind == PrimitiveKind.Float
+            ? binary.Operator switch
+            {
+                TokenKind.Plus => "fadd", TokenKind.Minus => "fsub", TokenKind.Star => "fmul", TokenKind.Slash => "fdiv",
+                TokenKind.EqualsEquals => "fcmp oeq", TokenKind.BangEquals => "fcmp une",
+                TokenKind.Less => "fcmp olt", TokenKind.LessEquals => "fcmp ole",
+                TokenKind.Greater => "fcmp ogt", TokenKind.GreaterEquals => "fcmp oge",
+                _ => throw new InvalidOperationException("Unexpected lowered float operator."),
+            }
+            : binary.Operator switch
+            {
+                TokenKind.Plus => "add", TokenKind.Minus => "sub", TokenKind.Star => "mul",
+                TokenKind.Slash => type.IsSigned ? "sdiv" : "udiv",
+                TokenKind.Percent => type.IsSigned ? "srem" : "urem",
+                TokenKind.ShiftLeft => "shl", TokenKind.ShiftRight => type.IsSigned ? "ashr" : "lshr",
+                TokenKind.Ampersand => "and", TokenKind.Pipe => "or", TokenKind.Caret => "xor",
+                TokenKind.EqualsEquals => "icmp eq", TokenKind.BangEquals => "icmp ne",
+                TokenKind.Less => type.IsSigned ? "icmp slt" : "icmp ult",
+                TokenKind.LessEquals => type.IsSigned ? "icmp sle" : "icmp ule",
+                TokenKind.Greater => type.IsSigned ? "icmp sgt" : "icmp ugt",
+                TokenKind.GreaterEquals => type.IsSigned ? "icmp sge" : "icmp uge",
+                _ => throw new InvalidOperationException("Unexpected lowered integer operator."),
+            };
+        Op($"{Value(binary.Result)} = {instruction} {llvm} {left}, {right}");
+    }
+
+    private void EmitConversion(ConvertValue conversion)
+    {
+        var from = conversion.Value.Type;
+        var to = conversion.Result.Type;
+        string input = Type(from), output = Type(to), value = Value(conversion.Value);
+        if (input == output)
+        {
+            Op($"{Value(conversion.Result)} = select i1 true, {input} {value}, {input} {value}");
+            return;
+        }
+        string op = conversion.Conversion switch
+        {
+            ConversionKind.Integer or ConversionKind.Truncate or ConversionKind.ToChar =>
+                program.Types.Bits(from) > program.Types.Bits(to) ? "trunc" : from.IsSigned ? "sext" : "zext",
+            ConversionKind.IntToFloat => from.IsSigned ? "sitofp" : "uitofp",
+            ConversionKind.FloatToInt => to.IsSigned ? "fptosi" : "fptoui",
+            ConversionKind.Float => program.Types.Bits(from) > program.Types.Bits(to) ? "fptrunc" : "fpext",
+            ConversionKind.Reinterpret => "bitcast",
+            _ => throw new InvalidOperationException("Unexpected lowered conversion."),
+        };
+        Op($"{Value(conversion.Result)} = {op} {input} {value} to {output}");
+    }
+
+    private void EmitTerminator(Terminator terminator)
+    {
+        switch (terminator)
+        {
+            case Jump jump:
+                Op($"br label %b{jump.Target}");
+                break;
+            case Branch branch:
+                Op($"br {Typed(branch.Condition)}, label %b{branch.WhenTrue}, label %b{branch.WhenFalse}");
+                break;
+            case Guard guard:
+                string valid = EmitCheck(guard);
+                Op($"br i1 {valid}, label %b{guard.Valid}, label %b{guard.Invalid}");
+                break;
+            case Return ret:
+                Op(ret.Value is { } value ? $"ret {Typed(value)}" : "ret void");
+                break;
+            case Unreachable:
+                Op("unreachable");
+                break;
+            case Panic panic:
+                if (panic.Message is { } message)
+                {
+                    _explicitPanic = true;
+                    var bytes = Encoding.UTF8.GetBytes(message);
+                    int index = _messages.Count;
+                    _messages.Add(bytes);
+                    Op($"call void @__vyr_raise(i32 ptrtoint (ptr @.vyr.message.{index} to i32), i32 {bytes.Length})");
+                }
+                else
+                {
+                    _implicitPanic = true;
+                    Op($"call void @__vyr_panic(i32 {panic.Reason}, i32 0)");
+                }
+                Op("unreachable");
+                break;
+        }
+    }
+
+    private string EmitCheck(Guard guard)
+    {
+        string typed = Typed(guard.Value);
+        var source = guard.Value.Type;
+        var target = guard.Target;
+
+        string Test(string comparison)
+        {
+            string temporary = Scratch();
+            Op($"{temporary} = {comparison}");
+            return temporary;
+        }
+
+        string And(string left, string right) => left == "true" ? right : right == "true" ? left : Test($"and i1 {left}, {right}");
+
+        switch (guard.Check)
+        {
+            case CheckKind.Nonzero:
+                return Test($"icmp ne {typed}, 0");
+            case CheckKind.ShiftCount:
+                return Test($"icmp ult {typed}, {program.Types.Bits(target)}");
+            case CheckKind.IntegerConversion:
+                var minimum = _integers.Minimum(target);
+                var maximum = _integers.Maximum(target);
+                string signed = source.IsSigned ? "s" : "u";
+                string lower = minimum > _integers.Minimum(source) ? Test($"icmp {signed}ge {typed}, {Number(minimum)}") : "true";
+                string upper = maximum < _integers.Maximum(source) ? Test($"icmp {signed}le {typed}, {Number(maximum)}") : "true";
+                return And(lower, upper);
+            case CheckKind.UnicodeScalar:
+                // Unsigned range checking rejects negative signed values too.
+                int width = program.Types.Bits(source);
+                if (width < 16)
+                    return source.IsSigned ? Test($"icmp sge {typed}, 0") : "true";
+                string above = width > 16 ? Test($"icmp ule {typed}, 1114111") : "true";
+                string belowSurrogates = Test($"icmp ult {typed}, 55296");
+                string aboveSurrogates = Test($"icmp ugt {typed}, 57343");
+                string nonnegative = source.IsSigned ? Test($"icmp sge {typed}, 0") : "true";
+                return And(And(above, nonnegative), Test($"or i1 {belowSurrogates}, {aboveSurrogates}"));
+            case CheckKind.FloatConversion:
+                double min = (double)_integers.Minimum(target);
+                double exclusiveLower = min - 1;
+                double exclusiveUpper = Math.ScaleB(1, program.Types.Bits(target) - (target.IsSigned ? 1 : 0));
+                if (program.Types.Bits(source) == 32)
+                    exclusiveLower = (float)exclusiveLower;
+                // If min-1 rounded to min, there is no source value between the
+                // mathematical cutoff and min. Test inclusion of min instead.
+                string predicate = exclusiveLower == min ? "oge" : "ogt";
+                var lo = Test($"fcmp {predicate} {typed}, {FloatConstant(source, exclusiveLower)}");
+                var hi = Test($"fcmp olt {typed}, {FloatConstant(source, exclusiveUpper)}");
+                return And(lo, hi);
+            default:
+                throw new InvalidOperationException("Unexpected check.");
+        }
+    }
+
+    private string FloatConstant(PrimitiveType type, double value) =>
+        Literal(new(type, program.Types.Bits(type) == 32
+            ? BitConverter.SingleToUInt32Bits((float)value) : BitConverter.DoubleToUInt64Bits(value)));
+
+    private string Literal(ConstantValue value)
+    {
+        string bits = value.Bits.ToString(CultureInfo.InvariantCulture);
+        return value.Type.Kind == PrimitiveKind.Float
+            ? $"bitcast (i{program.Types.Bits(value.Type)} {bits} to {Type(value.Type)})" : bits;
+    }
+
+    private string Type(PrimitiveType type) => type.Kind switch
+    {
+        PrimitiveKind.Void or PrimitiveKind.Never => "void",
+        PrimitiveKind.Float => program.Types.Bits(type) == 32 ? "float" : "double",
+        PrimitiveKind.PanicInfo => "%vyr.panicinfo",
+        _ => $"i{program.Types.Bits(type)}",
+    };
+
+    private string StorageType(PrimitiveType type) => type.Kind == PrimitiveKind.Boolean ? "i8" : Type(type);
+    private int Align(PrimitiveType type) => program.Types.Representation(type).Alignment;
+    private string Value(Operand value) => value.Immediate is { } literal ? Literal(literal) : $"%t{value.Temporary}";
+    private string Typed(Operand value) => $"{Type(value.Type)} {Value(value)}";
+    private string Slot(VariableSymbol value) => $"%s{_slots[value]}";
+    private string Scratch() => $"%x{_scratch++}";
+    private static string Number(BigInteger value) => value.ToString(CultureInfo.InvariantCulture);
+    private void Op(string text) => Line($"  {text}");
+    private void Line(string text = "") => _ir.Append(text).Append('\n');
+}

@@ -18,7 +18,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-001 | Repository, SDK, CLI, external LLVM tooling, testing and target smoke harness | Verified |
 | C-002 | Source management, lexer, token/trivia retention and diagnostic foundations | Verified |
 | C-003 | Parser, tooling-ready syntax tree and error recovery | Verified |
-| C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Planned |
+| C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Verified |
 | C-005 | Expressions, control flow, static methods and early native execution | Planned |
 | C-006 | Modules, imports, visibility and participating-module resolution | Planned |
 | C-007 | Composite types, layouts and enums | Planned |
@@ -105,7 +105,26 @@ cases. The [parser notes](docs/PARSING.md) document grammar coverage,
 conformance traceability and the binding contract. The AUD-08.005 test
 establishes the member-access tree for `1._5`; semantic rejection stays
 in the vector. No hardware verification was performed in C-003.
-C-004 awaits approval.
+
+## C-004 — First source compilation handoff
+
+C-004A–H are implemented and host-verified for the supported single-module
+primitive subset. Per-compilation symbols and target representation (A–B)
+feed the bound tree and source constant evaluator (C–D). Guarded lowering
+and textual IR (E–F) feed the existing driver and source-authored entry and
+panic adapters (G). Unit tests, host executions of scalar checks and O0/O2
+ARM artifact regressions cover the path (H).
+
+The Release build passed with zero warnings or errors. All 215 xUnit
+cases passed with the pinned LLVM and firmware probes enabled, including
+67 new semantic, lowering and native verification cases. The sandbox blocked
+the `dotnet test` named pipe, so xUnit ran directly. The
+[source witness](examples/teensy41-first/main.vyr) produced verified ARM
+objects and a linked ELF and HEX with resolved ARM libgcc helpers. **M1
+is met.** No source-authored firmware has been uploaded or executed on
+physical hardware. M2 remains pending. The [C-004 notes](docs/SEMANTICS.md)
+record precise scope, conformance evidence and deferred features. C-005
+awaits approval.
 
 ## Phase-level acceptance direction
 
@@ -122,7 +141,7 @@ C-004 awaits approval.
 
 | Milestone | Acceptance goal |
 |---|---|
-| M1 | First source-authored Vyr program produces valid native ARM code (C-004/005; not merely C-001 IR smoke) |
+| M1 | Met in C-004. Source-authored Vyr produced verified native ARM code and linked Teensy firmware. |
 | M2 | First native Vyr program runs on actual Teensy 4.1 (as early as practical after M1) |
 | M3 | Core structured data, collections, methods, modules and memory operations operational |
 | M4 | Object model, dispatch and explicit allocation operational |

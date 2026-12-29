@@ -1,0 +1,28 @@
+// C-004 source witness. Board startup initializes the FPU and signals the result.
+assert[static](boolean.SIZE == (1 as usize));
+assert[static](PanicInfo.SIZE == (16 as usize));
+
+class[static] Main {
+    private function divide(value: i64, by: i64): i64 {
+        return value / by;
+    }
+
+    private function add(value: f32, delta: f32): f32 {
+        return value + delta;
+    }
+
+    public function[entry] run(): i32 {
+        var divisor: i64 = 3;
+        var value: i64 = 30000000003;
+        var input: f32 = 1.5;
+        var fraction: f32 = 2.5;
+        if (Main.divide(value, divisor) != 10000000001 || Main.add(input, fraction) != 4.0) {
+            Panic.raise("C-004 smoke check failed");
+        }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never {
+        while (true) {}
+    }
+}

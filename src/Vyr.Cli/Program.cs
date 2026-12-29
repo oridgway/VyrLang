@@ -1,5 +1,6 @@
 using Vyr.Compiler;
 using Vyr.Compiler.Diagnostics;
+using Vyr.Compiler.Source;
 using Vyr.Compiler.Toolchain;
 
 namespace Vyr.Cli;
@@ -8,12 +9,13 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
-        if (args.Length == 0 || args is ["--help"] or ["-h"] or ["doctor", "--help"] or ["build-ir", "--help"])
+        if (args.Length == 0 || args is ["--help"] or ["-h"] or ["doctor", "--help"] or ["build-ir", "--help"] or ["build", "--help"] or ["emit-ir", "--help"])
         {
             Console.WriteLine("vyrc — Vyr compiler");
             Console.WriteLine("Usage: vyrc [--help | --version | doctor [--config PATH] [--llvm-dir PATH] [--runtime-archive PATH]]");
             Console.WriteLine("       vyrc build-ir INPUT [--config PATH]");
-            Console.WriteLine("Source compilation is not implemented yet.");
+            Console.WriteLine("       vyrc build [INPUT] [--config PATH]");
+            Console.WriteLine("       vyrc emit-ir [INPUT] [--config PATH]");
             return 0;
         }
 
@@ -31,8 +33,89 @@ internal static class Program
         if (args is ["build-ir", var configuredInput, "--config", var manifest])
             return await BuildIrAsync(configuredInput, manifest);
 
+        if (args[0] is "build" or "emit-ir")
+        {
+            bool emit = args[0] == "emit-ir";
+            var fallbackManifest = File.Exists(ProjectConfiguration.FileName) ? ProjectConfiguration.FileName : null;
+            return args[1..] switch
+            {
+                [] => await BuildSourceAsync(null, fallbackManifest, emit),
+                ["--config", var sourceManifest] => await BuildSourceAsync(null, sourceManifest, emit),
+                [var sourceInput] => await BuildSourceAsync(sourceInput, fallbackManifest, emit),
+                [var sourceInput, "--config", var sourceManifest] => await BuildSourceAsync(sourceInput, sourceManifest, emit),
+                _ => InvalidCommand(),
+            };
+        }
+
+        return InvalidCommand();
+    }
+
+    private static int InvalidCommand()
+    {
         Console.Error.WriteLine("Unknown command or invalid arguments. Use --help.");
         return 2;
+    }
+
+    private static async Task<int> BuildSourceAsync(string? input, string? manifest, bool emit)
+    {
+        var configuration = new CompilationConfiguration();
+        if (manifest is not null)
+        {
+            var loaded = ProjectConfiguration.Load(manifest);
+            if (loaded.Diagnostic is { } error)
+            {
+                PrintDiagnostic(error);
+                return 2;
+            }
+            configuration = loaded.Configuration!;
+        }
+        if (configuration.Sources.Count > 1 || (input is null && configuration.Sources.Count == 0))
+        {
+            Console.Error.WriteLine("C-004 source compilation requires a single .vyr input.");
+            return 2;
+        }
+
+        var path = input ?? configuration.Sources[0];
+        if (Path.GetExtension(path) != ".vyr")
+        {
+            Console.Error.WriteLine("Source input must have the .vyr extension.");
+            return 2;
+        }
+        var decoded = SourceText.ReadFile(path);
+        if (decoded.Diagnostic is { } diagnostic)
+        {
+            PrintDiagnostic(diagnostic);
+            return 1;
+        }
+
+        configuration = configuration with
+        {
+            Output = emit ? OutputKind.Ir : configuration.Output,
+            ArtifactDirectory = emit ? null : configuration.ArtifactDirectory ?? "build/driver",
+        };
+        var result = await new CompilationDriver(configuration).BuildSourceAsync(decoded.Source!);
+        foreach (var error in result.Semantics.Diagnostics)
+            PrintDiagnostic(error);
+        if (result.Native is { } native)
+        {
+            foreach (var error in native.Diagnostics)
+                PrintDiagnostic(error);
+            if (native.ArtifactDirectory is { } directory)
+                Console.WriteLine(directory);
+            if (emit && native.Ir is { } ir)
+                Console.Write(ir);
+        }
+        return result.Success ? 0 : 1;
+    }
+
+    private static void PrintDiagnostic(SourceDiagnostic diagnostic)
+    {
+        var path = diagnostic.Identity.Path;
+        if (diagnostic.Location is { } location)
+            path = $"{path}:{location.Start.Line + 1}:{location.Start.Column + 1}";
+        else if (diagnostic.ByteOffset is { } offset)
+            path = $"{path} (byte {offset})";
+        Console.Error.WriteLine($"{path} {diagnostic.Code} {diagnostic.Category} {diagnostic.Severity}: {diagnostic.Message}");
     }
 
     private static async Task<int> BuildIrAsync(string input, string? manifest)
@@ -57,7 +140,7 @@ internal static class Program
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            PrintDiagnostic(new("VYR1001", DiagnosticSeverity.Error, DiagnosticCategory.Configuration, error.Message, input));
+            PrintDiagnostic(new DriverDiagnostic("VYR1001", DiagnosticSeverity.Error, DiagnosticCategory.Configuration, error.Message, input));
             return 2;
         }
 
@@ -111,7 +194,7 @@ internal static class Program
         }
         catch (ArgumentException error)
         {
-            PrintDiagnostic(new("VYR1001", DiagnosticSeverity.Error, DiagnosticCategory.Configuration, error.Message));
+            PrintDiagnostic(new DriverDiagnostic("VYR1001", DiagnosticSeverity.Error, DiagnosticCategory.Configuration, error.Message));
             return 2;
         }
 

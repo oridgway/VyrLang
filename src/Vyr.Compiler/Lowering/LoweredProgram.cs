@@ -1,0 +1,39 @@
+using System.Collections.Immutable;
+using Vyr.Compiler.Lexing;
+using Vyr.Compiler.Semantics;
+using Vyr.Compiler.Source;
+
+namespace Vyr.Compiler.Lowering;
+
+public sealed record LoweredProgram(
+    PrimitiveTypes Types, ImmutableArray<LoweredMethod> Methods, MethodSymbol? Entry, MethodSymbol? Panic);
+
+public sealed record LoweredMethod(
+    MethodSymbol Symbol, ImmutableArray<VariableSymbol> Slots, ImmutableArray<BasicBlock> Blocks);
+
+public sealed record BasicBlock(int Id, ImmutableArray<Instruction> Instructions, Terminator Exit);
+
+public readonly record struct Operand(PrimitiveType Type, int Temporary, ConstantValue? Immediate)
+{
+    internal static Operand From(ConstantValue value) => new(value.Type, -1, value);
+}
+
+public abstract record Instruction(SourceLocation Location);
+public sealed record Load(SourceLocation Location, Operand Result, VariableSymbol Slot) : Instruction(Location);
+public sealed record Store(SourceLocation Location, VariableSymbol Slot, Operand Value) : Instruction(Location);
+public sealed record Unary(SourceLocation Location, Operand Result, TokenKind Operator, Operand Value) : Instruction(Location);
+public sealed record Binary(SourceLocation Location, Operand Result, TokenKind Operator, Operand Left, Operand Right) : Instruction(Location);
+public sealed record ConvertValue(SourceLocation Location, Operand Result, ConversionKind Conversion, Operand Value) : Instruction(Location);
+public sealed record Call(SourceLocation Location, Operand? Result, MethodSymbol Method, ImmutableArray<Operand> Arguments) : Instruction(Location);
+public sealed record ExtractField(SourceLocation Location, Operand Result, Operand Receiver, int Index) : Instruction(Location);
+public sealed record Merge(SourceLocation Location, Operand Result, Operand First, int FirstBlock, Operand Second, int SecondBlock) : Instruction(Location);
+
+public abstract record Terminator(SourceLocation Location);
+public sealed record Jump(SourceLocation Location, int Target) : Terminator(Location);
+public sealed record Branch(SourceLocation Location, Operand Condition, int WhenTrue, int WhenFalse) : Terminator(Location);
+public sealed record Return(SourceLocation Location, Operand? Value) : Terminator(Location);
+public sealed record Unreachable(SourceLocation Location) : Terminator(Location);
+public sealed record Panic(SourceLocation Location, uint Reason, string? Message = null) : Terminator(Location);
+public enum CheckKind { Nonzero, ShiftCount, IntegerConversion, FloatConversion, UnicodeScalar }
+public sealed record Guard(
+    SourceLocation Location, CheckKind Check, Operand Value, PrimitiveType Target, int Valid, int Invalid) : Terminator(Location);

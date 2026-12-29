@@ -1,0 +1,48 @@
+using System.Collections.Immutable;
+using Vyr.Compiler.Diagnostics;
+using Vyr.Compiler.Lexing;
+using Vyr.Compiler.Source;
+using Vyr.Compiler.Syntax;
+
+namespace Vyr.Compiler.Semantics;
+
+public sealed record SemanticResult(
+    SyntaxTree Syntax, BoundProgram Program, ImmutableArray<SourceDiagnostic> Diagnostics)
+{
+    public bool Success => Diagnostics.All(diagnostic => diagnostic.Severity != DiagnosticSeverity.Error);
+}
+
+public sealed record BoundProgram(
+    PrimitiveTypes Types, ImmutableArray<BoundMethod> Methods, ImmutableArray<ConstantSymbol> Constants,
+    MethodSymbol? Entry, MethodSymbol? Panic);
+
+public sealed record BoundMethod(MethodSymbol Symbol, BoundBlock Body);
+
+public abstract record BoundExpression(SourceLocation Location, PrimitiveType Type)
+{
+    public ConstantValue? Constant { get; internal set; }
+}
+
+public sealed record BoundError(SourceLocation Location, PrimitiveType Type) : BoundExpression(Location, Type);
+public sealed record BoundLiteral(SourceLocation Location, ConstantValue Value) : BoundExpression(Location, Value.Type);
+public sealed record BoundConstant(SourceLocation Location, ConstantSymbol Symbol, PrimitiveType Type) : BoundExpression(Location, Type);
+public sealed record BoundRead(SourceLocation Location, VariableSymbol Variable) : BoundExpression(Location, Variable.Type);
+public sealed record BoundUnary(SourceLocation Location, PrimitiveType Type, TokenKind Operator, BoundExpression Operand) : BoundExpression(Location, Type);
+public sealed record BoundBinary(SourceLocation Location, PrimitiveType Type, TokenKind Operator, BoundExpression Left, BoundExpression Right) : BoundExpression(Location, Type);
+public sealed record BoundConditional(SourceLocation Location, PrimitiveType Type, BoundExpression Condition, BoundExpression WhenTrue, BoundExpression WhenFalse) : BoundExpression(Location, Type);
+public sealed record BoundConversion(SourceLocation Location, PrimitiveType Type, BoundExpression Operand, ConversionKind Conversion) : BoundExpression(Location, Type);
+public sealed record BoundCall(SourceLocation Location, MethodSymbol Method, ImmutableArray<BoundExpression> Arguments) : BoundExpression(Location, Method.Result);
+public sealed record BoundPanic(SourceLocation Location, PrimitiveType Type, string Message) : BoundExpression(Location, Type);
+public sealed record BoundPanicField(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver, int Index) : BoundExpression(Location, Type);
+
+public enum ConversionKind { Identity, Integer, IntToFloat, FloatToInt, Float, ToChar, Reinterpret, Truncate }
+
+public abstract record BoundStatement(SourceLocation Location);
+public sealed record BoundBlock(SourceLocation Location, ImmutableArray<BoundStatement> Statements) : BoundStatement(Location);
+public sealed record BoundLocal(SourceLocation Location, VariableSymbol Variable, BoundExpression? Initializer) : BoundStatement(Location);
+public sealed record BoundAssign(SourceLocation Location, VariableSymbol Variable, BoundExpression Value) : BoundStatement(Location);
+public sealed record BoundReturn(SourceLocation Location, BoundExpression? Value) : BoundStatement(Location);
+public sealed record BoundExpressionStatement(SourceLocation Location, BoundExpression Expression) : BoundStatement(Location);
+public sealed record BoundIf(SourceLocation Location, BoundExpression Condition, BoundBlock Then, BoundStatement? Else) : BoundStatement(Location);
+public sealed record BoundWhile(SourceLocation Location, BoundExpression Condition, BoundBlock Body) : BoundStatement(Location);
+public sealed record BoundCompileTimeStatement(SourceLocation Location) : BoundStatement(Location);

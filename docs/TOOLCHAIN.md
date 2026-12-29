@@ -313,3 +313,12 @@ checks. C-015/C-016 retain full native ABI and helper coverage, hardware
 section and retention checks, floating-point and assembly conformance,
 broader optimisation checks, and hardware performance. Vyr source execution
 remains a separate milestone.
+
+
+## 10. Source compilation — C-004
+
+The source driver binds and lowers Vyr before invoking the same verified IR,
+object, link and HEX stages. `vyrc build` selects source input and `emit-ir`
+prints verified generated IR. See the [source compilation guide](SEMANTICS.md)
+for the source-authored witness, the exact build commands, and the
+distinction between the C-001 board run and C-004 host evidence.
