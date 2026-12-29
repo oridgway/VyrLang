@@ -32,9 +32,11 @@ internal sealed partial class Binder
     private BoundSwitch BindSwitch(SwitchSyntax syntax)
     {
         var value = BindExpression(syntax.Value);
-        bool domain = value.Type.IsInteger || value.Type.Kind == PrimitiveKind.Char;
+        bool domain = value.Type.IsInteger || value.Type.Kind is PrimitiveKind.Char or PrimitiveKind.Enum;
         if (!domain && value.Type != Error)
-            Report(syntax.Value.Location, "C-005 switch requires an integer or char operand.");
+            Report(syntax.Value.Location, "Switch requires an integer or char operand, or a nominal enum.");
+        if (value.Type.Kind == PrimitiveKind.Enum)
+            EnsureEnumValues(value.Type.Nominal!, syntax.Location);
         var seen = new HashSet<ulong>();
         var arms = ImmutableArray.CreateBuilder<BoundSwitchArm>();
         int fallback = -1;
@@ -64,9 +66,12 @@ internal sealed partial class Binder
             arms.Add(new(arm.Location, labels.ToImmutable(), isDefault, BindBlock(arm.Body)));
         }
 
-        bool coversDomain = domain && (value.Type.Kind == PrimitiveKind.Char
-            ? seen.Count == 0x110000 - 0x800
-            : _types.Bits(value.Type) < 31 && seen.Count == 1 << _types.Bits(value.Type));
+        bool coversDomain = domain && (value.Type.Kind switch
+        {
+            PrimitiveKind.Char => seen.Count == 0x110000 - 0x800,
+            PrimitiveKind.Enum => seen.Count == value.Type.Nominal!.EnumValues.Length,
+            _ => _types.Bits(value.Type) < 31 && seen.Count == 1 << _types.Bits(value.Type),
+        });
         return new(syntax.Location, value, arms.ToImmutable(), coversDomain, selected == -1 ? fallback : selected);
     }
 
@@ -176,6 +181,8 @@ internal sealed partial class Binder
                 case BoundBlock block: foreach (var statement in block.Statements) pending.Push(statement); break;
                 case BoundLocal { Initializer: { } value }: pending.Push(value); break;
                 case BoundAssign assignment: pending.Push(assignment.Value); break;
+                case BoundAssignField fieldAssignment:
+                    pending.Push(fieldAssignment.Target); pending.Push(fieldAssignment.Value); break;
                 case BoundReturn { Value: { } value }: pending.Push(value); break;
                 case BoundExpressionStatement expression: pending.Push(expression.Expression); break;
                 case BoundIf branch:
@@ -198,6 +205,10 @@ internal sealed partial class Binder
                 case BoundConversion conversion: pending.Push(conversion.Operand); break;
                 case BoundCanCast test: pending.Push(test.Operand); break;
                 case BoundPanicField field: pending.Push(field.Receiver); break;
+                case BoundCompositeField field: pending.Push(field.Receiver); break;
+                case BoundCompositeLiteral literal:
+                    foreach (var initializer in literal.Initializers) pending.Push(initializer.Value);
+                    break;
                 case BoundFma fma: foreach (var argument in fma.Arguments) pending.Push(argument); break;
                 case BoundCall call:
                     yield return call.Method;

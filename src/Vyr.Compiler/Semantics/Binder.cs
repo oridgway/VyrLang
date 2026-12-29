@@ -73,7 +73,23 @@ internal sealed partial class Binder
                 CollectModule();
         }
         BindImports();
+        foreach (var (owner, declaration, module) in _classes)
+        {
+            _current = module;
+            CollectClass(owner, declaration);
+        }
+        CollectNominalMembers();
+        PrepareConstantResolution();
+        foreach (var declaration in _nominals.Values)
+        {
+            EnsureRepresentation(declaration.Symbol, declaration.Syntax.Location);
+            if (declaration.Symbol.Type.Kind == PrimitiveKind.Enum)
+                EnsureEnumValues(declaration.Symbol, declaration.Syntax.Location);
+        }
         BindModuleConstants();
+        foreach (var field in _defaults.Keys)
+            EnsureDefault(field, field.Location);
+        CheckVisibleContracts();
 
         foreach (var (field, declaration, module) in _fields)
         {
@@ -146,7 +162,14 @@ internal sealed partial class Binder
                     HasFlag(aggregate.Parameters, "static") && aggregate.BaseType is null && aggregate.Interfaces.IsEmpty:
                     var type = new StaticClassSymbol(Text(aggregate.Name), aggregate.Location) { LinkPrefix = _current.LinkPrefix };
                     if (DeclareModule(type, exported))
-                        CollectClass(type, aggregate);
+                        _classes.Add((type, aggregate, _current));
+                    break;
+                case AggregateSyntax composite when composite.Keyword.Kind is TokenKind.TypeKeyword or TokenKind.LayoutKeyword:
+                    DeclareNominal(composite.Name, composite, exported, PrimitiveKind.Composite,
+                        composite.Keyword.Kind == TokenKind.LayoutKeyword);
+                    break;
+                case EnumSyntax enumeration when enumeration.Underlying is not null:
+                    DeclareNominal(enumeration.Name, enumeration, exported, PrimitiveKind.Enum, false);
                     break;
                 case ConstantSyntax constant:
                     var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, exported);
@@ -345,7 +368,8 @@ internal sealed partial class Binder
         {
             PrimitiveTypeSyntax primitive => _types.Find(Text(primitive.Keyword)),
             ReturnMarkerTypeSyntax marker when returnType => _types.Find(Text(marker.Keyword)),
-            NamedTypeSyntax { Id: null } named => _types.Find(Text(named.Name)),
+            NamedTypeSyntax { Id: null } named => _types.Find(Text(named.Name)) ??
+                (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type,
             _ => null,
         };
         if (type is not null && (type.Kind != PrimitiveKind.PanicInfo || panicInfo))
@@ -368,7 +392,7 @@ internal sealed partial class Binder
         symbol.ResolvedType = value.Type;
         symbol.Value = value.Constant;
         if (value.Constant is null && _diagnostics.Count == errors)
-            Report(syntax.Value.Location, "A constant initializer must be a fully evaluable primitive expression.");
+            Report(syntax.Value.Location, "A constant initializer must be a fully evaluable expression.");
     }
 
     private void BindAssertion(AssertionSyntax syntax)
@@ -422,7 +446,7 @@ internal sealed partial class Binder
                 bool writable = !variable.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword);
                 var expected = variable.Type is null ? null : ResolveType(variable.Type);
                 bool uninitialized = variable.Initializer is MarkerSyntax { Token.Kind: TokenKind.UninitializedKeyword };
-                if (uninitialized && (expected is null || !writable))
+                if (uninitialized && (expected is null || !writable || expected.Nominal?.ContainsReadonly == true))
                     Report(variable.Location, "Uninitialized storage requires a mutable, explicitly typed variable.");
                 var initial = variable.Initializer is null || uninitialized ? null : BindExpression(variable.Initializer, expected);
                 var local = new VariableSymbol(Text(variable.Name), variable.Location, expected ?? initial?.Type ?? Error, writable);
@@ -443,8 +467,8 @@ internal sealed partial class Binder
                 var target = Unwrap(assignment.Target);
                 if (target is NameSyntax name && _scope.Find(Text(name.Name)) is VariableSymbol slot)
                 {
-                    if (!slot.IsMutable)
-                        Report(target.Location, "Assignment requires a mutable local variable.");
+                    if (!slot.IsMutable || slot.Type.Nominal?.ContainsReadonly == true)
+                        Report(target.Location, "Assignment requires a mutable local variable without readonly constituents.");
                     return new BoundAssign(assignment.Location, slot, BindExpression(assignment.Value, slot.Type));
                 }
                 if (target is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax qualifier &&
@@ -453,8 +477,8 @@ internal sealed partial class Binder
                     var selected = FindMember(owner, Text(member.Name), member.Location, report: true);
                     if (selected is StaticFieldSymbol field)
                     {
-                        if (!field.IsMutable)
-                            Report(target.Location, "Assignment requires a mutable static field.");
+                        if (!field.IsMutable || field.Type.Nominal?.ContainsReadonly == true)
+                            Report(target.Location, "Assignment requires a mutable static field without readonly constituents.");
                         return new BoundAssign(assignment.Location, field, BindExpression(assignment.Value, field.Type));
                     }
                     if (selected is PropertySymbol property && VisibleAccessor(property.Setter) is { } setter)
@@ -462,6 +486,14 @@ internal sealed partial class Binder
                         var value = BindExpression(assignment.Value, setter.Parameters[0].Type);
                         return new BoundExpressionStatement(assignment.Location, new BoundCall(assignment.Location, setter, [value]));
                     }
+                }
+                if (target is MemberSyntax && BindExpression(target, storagePath: true) is BoundCompositeField destination)
+                {
+                    if (!destination.Addressable || destination.ReadonlyPath || destination.Type.Nominal?.ContainsReadonly == true)
+                        Report(target.Location, "Assignment requires a mutable stored field without readonly constituents.");
+                    if (destination.VolatilePath || destination.Type.Nominal?.ContainsVolatile == true)
+                        Unsupported(target, "Volatile field assignment");
+                    return new BoundAssignField(assignment.Location, destination, BindExpression(assignment.Value, destination.Type));
                 }
                 Report(target.Location, "Assignment requires a mutable variable or an accessible setter.");
                 BindExpression(assignment.Value);
@@ -516,6 +548,13 @@ internal sealed partial class Binder
                 break;
             case BoundLocal { Initializer: { } initializer }:
                 Visit(initializer);
+                break;
+            case BoundAssignField fieldAssignment:
+                Visit(fieldAssignment.Value);
+                // A partial write invalidates the simple wholly-unwritten fact.
+                // Per-field definite initialization is a separate analysis.
+                if (RootSlot(fieldAssignment.Target) is { } written)
+                    unwritten.Remove(written);
                 break;
             case BoundAssign assignment:
                 Visit(assignment.Value);
@@ -574,6 +613,14 @@ internal sealed partial class Binder
         }
         return true;
 
+        static VariableSymbol? RootSlot(BoundCompositeField field)
+        {
+            BoundExpression receiver = field.Receiver;
+            while (receiver is BoundCompositeField parent)
+                receiver = parent.Receiver;
+            return receiver is BoundRead read ? read.Variable : null;
+        }
+
         void Visit(BoundExpression expression)
         {
             switch (expression)
@@ -581,6 +628,10 @@ internal sealed partial class Binder
                 case BoundRead read when unwritten.Contains(read.Variable):
                     _diagnostics.Add(new("VYR2310", DiagnosticSeverity.Warning, DiagnosticCategory.Semantic,
                         $"'{read.Variable.Name}' is read before initialization on this path.", read.Location.Source.Identity, read.Location));
+                    break;
+                case BoundCompositeField field: Visit(field.Receiver); break;
+                case BoundCompositeLiteral literal:
+                    foreach (var initializer in literal.Initializers) Visit(initializer.Value);
                     break;
                 case BoundUnary unary: Visit(unary.Operand); break;
                 case BoundConversion conversion: Visit(conversion.Operand); break;
@@ -616,7 +667,7 @@ internal sealed partial class Binder
 
     private void DeclareLocal(Symbol symbol)
     {
-        if (IsProtected(symbol.Name) || _module.GetValueOrDefault(symbol.Name) is StaticClassSymbol)
+        if (IsProtected(symbol.Name) || _module.GetValueOrDefault(symbol.Name) is StaticClassSymbol or NominalTypeSymbol)
             Report(symbol.Location, $"'{symbol.Name}' is a protected or accessible type qualifier.");
         else if (_scope.Find(symbol.Name) is not null || _module.GetValueOrDefault(symbol.Name) is ConstantSymbol)
             Report(symbol.Location, $"Duplicate or shadowing declaration '{symbol.Name}'.");

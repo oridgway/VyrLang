@@ -40,7 +40,7 @@ public sealed record BoundCall(SourceLocation Location, MethodSymbol Method, Imm
 public sealed record BoundPanic(SourceLocation Location, PrimitiveType Type, string Message) : BoundExpression(Location, Type);
 public sealed record BoundPanicField(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver, int Index) : BoundExpression(Location, Type);
 
-public enum ConversionKind { Identity, Integer, IntToFloat, FloatToInt, Float, ToChar, Reinterpret, Truncate }
+public enum ConversionKind { Identity, Integer, IntToFloat, FloatToInt, Float, ToChar, Reinterpret, Truncate, EnumFromInteger }
 
 public abstract record BoundStatement(SourceLocation Location);
 public sealed record BoundBlock(SourceLocation Location, ImmutableArray<BoundStatement> Statements) : BoundStatement(Location);
@@ -67,3 +67,15 @@ public sealed record BoundSwitch(SourceLocation Location, BoundExpression Value,
 {
     public bool Exhaustive => CoversDomain || Arms.Any(arm => arm.Default);
 }
+
+public sealed record BoundCompositeField(SourceLocation Location, BoundExpression Receiver,
+    CompositeField Field, bool LayoutPath, bool Addressable, bool ReadonlyPath, bool VolatilePath)
+    : BoundExpression(Location, Field.Type);
+
+public sealed record BoundFieldInitializer(CompositeField Field, BoundExpression Value);
+
+public sealed record BoundCompositeLiteral(SourceLocation Location, PrimitiveType Type,
+    ImmutableArray<BoundFieldInitializer> Initializers) : BoundExpression(Location, Type);
+
+public sealed record BoundAssignField(SourceLocation Location, BoundCompositeField Target,
+    BoundExpression Value) : BoundStatement(Location);

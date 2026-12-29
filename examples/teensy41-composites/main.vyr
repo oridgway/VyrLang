@@ -1,0 +1,99 @@
+enum Mode: i16 {
+    Ready = -2,
+    Busy = (Mode.Ready as i16) + 5
+}
+
+layout Wire {
+    tag: u8 = 9;
+    word: u32;
+    padding 3;
+    mode: Mode = Mode.Ready;
+}
+
+type Frame {
+    const DefaultSerial: u32 = 42;
+    prefix: u8;
+    wire: Wire;
+    serial: u32 = Frame.DefaultSerial;
+    assert[static](Frame.offsetOf(serial) == (12 as usize));
+}
+
+layout EmptyBytes {
+    padding 0;
+    padding 4;
+}
+
+const Template: Frame = { wire: { word: 0xAABBCCDD }, prefix: 7 };
+const Bytes: EmptyBytes = {};
+assert[static](Wire.SIZE == (10 as usize));
+assert[static](Wire.ALIGNMENT == (1 as usize));
+assert[static](Wire.offsetOf(word) == (1 as usize));
+assert[static](Wire.offsetOf(mode) == (8 as usize));
+assert[static](Frame.SIZE == (16 as usize));
+assert[static](Frame.ALIGNMENT == (4 as usize));
+assert[static](EmptyBytes.SIZE == (4 as usize));
+assert[static](Template.wire.word == 0xAABBCCDD);
+assert[static](!Mode.canCast(65534 as u32));
+assert[static](!u32.canCast(Mode.Ready));
+
+class[static] Main {
+    private var stored: Frame = Template;
+    private var callback: function(Frame): Frame = Main.clone;
+    private var trace: u32 = 0;
+
+    private function[get] current(): Frame { return Main.stored; }
+    private function[set] current(value: Frame): void { Main.stored = value; }
+
+    private function[noinline] clone(value: Frame): Frame {
+        var copy = value;
+        copy.wire.word = copy.wire.word + 1;
+        return copy;
+    }
+
+    public function[noinline] copyWire(value: Wire): Wire { return value; }
+
+    private function[noinline] convert(value: i32): Mode {
+        return value as Mode;
+    }
+
+    private function[noinline] fits(value: u32): boolean {
+        return Mode.canCast(value);
+    }
+
+    private function label(value: Mode): u32 {
+        switch (value) {
+            case Mode.Ready: { return 100; }
+            case Mode.Busy: { return 200; }
+        }
+    }
+
+    private function[noinline] mark(value: u32): u32 {
+        Main.trace = Main.trace * 10 + value;
+        return value;
+    }
+
+    private function[noinline] make(): Frame {
+        var result: Frame = { serial: Main.mark(1), wire: { word: Main.mark(2) }, prefix: Main.mark(3) as u8 };
+        return result;
+    }
+
+    public function[entry] run(): i32 {
+        var original = Main.current;
+        var updated = Main.callback(original);
+        if (original.wire.word != 0xAABBCCDD || updated.wire.word != 0xAABBCCDE) { return 1; }
+        Main.current = updated;
+        if (Main.current.wire.tag != 9 || Main.current.serial != 42) { return 2; }
+
+        var manual: Wire = uninitialized;
+        manual.tag = 5;
+        manual.word = 17;
+        manual.mode = Main.convert(3);
+        if (Main.label(manual.mode) != 200 || Main.fits(65534) || !Main.fits(3)) { return 3; }
+
+        var made = Main.make();
+        if (made.serial != 1 || made.wire.word != 2 || made.prefix != 3 || Main.trace != 123) { return 4; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

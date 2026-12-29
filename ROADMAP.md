@@ -21,7 +21,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Verified |
 | C-005 | Expressions, control flow, static methods and early native execution | Verified |
 | C-006 | Modules, imports, visibility and participating-module resolution | Verified |
-| C-007 | Composite types, layouts and enums | Planned |
+| C-007 | Composite types, layouts and enums | Implemented and verified on host; board witness pending |
 | C-008 | Native arrays, slices and strings | Planned |
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Planned |
 | C-010 | Classes, constructors and embedded composition | Planned |
@@ -218,7 +218,17 @@ later phases.
 
 **C-006 is complete and hardware-verified for its multi-module witness.**
 See the [C-006 hardware acceptance record](docs/SEMANTICS.md#hardware-acceptance--c-006).
-C-007 awaits approval.
+### C-007 — Composite types, layouts and enums
+
+C-007A–H implement nominal values, target representations, initialisation
+and copying, checked enum conversions, and aggregate lowering and code
+generation. The Release build passed with zero warnings and errors. All
+349 tests passed with opt-in toolchain checks. The O0 and O2 composite
+witnesses passed host execution and ARM artifact checks. Physical execution
+on Teensy 4.1 is pending. See [composite implementation and test coverage](docs/COMPOSITES.md)
+and the [witness build and flashing guide](examples/teensy41-composites/README.md).
+
+C-008 awaits approval.
 
 ## Phase-level acceptance direction
 

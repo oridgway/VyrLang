@@ -4,7 +4,7 @@ using Vyr.Compiler.Lexing;
 
 namespace Vyr.Compiler.Semantics;
 
-public readonly record struct ConstantValue(PrimitiveType Type, ulong Bits, MethodSymbol? Reference = null)
+public readonly record struct ConstantValue(PrimitiveType Type, ulong Bits, MethodSymbol? Reference = null, System.Collections.Immutable.ImmutableArray<ConstantValue> Fields = default)
 {
     public bool Boolean => Bits != 0;
 }
@@ -165,6 +165,9 @@ internal sealed class ConstantEvaluator(PrimitiveTypes types)
                 return new(to, value.Bits);
             case ConversionKind.Truncate:
                 return Integer(to, value.Bits);
+            case ConversionKind.EnumFromInteger:
+                var member = MathematicalInteger(value);
+                return to.Nominal!.EnumValues.Any(candidate => MathematicalInteger(candidate) == member) ? Integer(to, member) : null;
             case ConversionKind.Integer:
                 var integer = MathematicalInteger(value);
                 return Fits(to, integer) ? Integer(to, integer) : null;

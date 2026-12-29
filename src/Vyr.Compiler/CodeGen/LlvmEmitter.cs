@@ -19,6 +19,10 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private readonly Dictionary<VariableSymbol, int> _slots = [];
     private readonly ConstantEvaluator _integers = new(program.Types);
     private int _scratch;
+    private PrimitiveType _returnType = null!;
+    private bool _needsCopy;
+    private bool _needsClear;
+    private readonly Dictionary<ConstantValue, string> _aggregateConstants = [];
     private bool _implicitPanic;
     private bool _explicitPanic;
     private readonly HashSet<int> _fmaWidths = [];
@@ -34,12 +38,14 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         {
             var initializer = field.Initializer ?? throw new InvalidOperationException("Expected a static initializer.");
             string storage = field.IsMutable ? "global" : "constant";
-            Line($"@{field.LinkName} = hidden {storage} {StorageType(field.Type)} {Literal(initializer)}, align {Align(field.Type)}");
+            var (type, value) = field.Type.IsComposite ? AggregateConstant(initializer) : (StorageType(field.Type), Literal(initializer));
+            Line($"@{field.LinkName} = hidden {storage} {type} {value}, align {Align(field.Type)}");
         }
         foreach (var method in program.Methods)
             EmitMethod(method);
         EmitBoundaries();
         EmitMessages();
+        EmitAggregateHelpers();
         foreach (var width in _fmaWidths.Order())
         {
             string type = width == 32 ? "float" : "double";
@@ -51,10 +57,12 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private void EmitMethod(LoweredMethod method)
     {
         var symbol = method.Symbol;
-        var arguments = string.Join(", ", symbol.Parameters.Select((parameter, index) => $"{Type(parameter.Type)} %p{index}"));
+        _returnType = symbol.Result;
+        var parameters = symbol.Parameters.Select((parameter, index) => $"{Type(parameter.Type)} %p{index}");
+        var arguments = string.Join(", ", symbol.Result.IsComposite ? parameters.Prepend("ptr %out") : parameters);
         string never = symbol.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
         string inline = symbol.Inline ? " alwaysinline" : symbol.NoInline ? " noinline" : "";
-        Line($"define hidden {Type(symbol.Result)} @{symbol.LinkName}({arguments}) nounwind{never}{inline} {{");
+        Line($"define hidden {ResultType(symbol.Result)} @{symbol.LinkName}({arguments}) nounwind{never}{inline} {{");
         _slots.Clear();
         _scratch = 0;
         for (int index = 0; index < method.Slots.Length; index++)
@@ -64,6 +72,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
             Line($"b{block.Id}:");
             if (block.Id == 0)
             {
+                foreach (var temporary in method.AggregateTemporaries)
+                    Op($"{Value(temporary)} = alloca {StorageType(temporary.Type)}, align {Align(temporary.Type)}");
                 foreach (var slot in method.Slots)
                     Op($"{Slot(slot)} = alloca {StorageType(slot.Type)}, align {Align(slot.Type)}");
                 for (int index = 0; index < symbol.Parameters.Length; index++)
@@ -82,13 +92,21 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         switch (instruction)
         {
             case Load load:
-                string target = load.Slot.Type.Kind == PrimitiveKind.Boolean ? Scratch() : Value(load.Result);
-                Op($"{target} = load {StorageType(load.Slot.Type)}, ptr {Slot(load.Slot)}, align {Align(load.Slot.Type)}");
-                if (load.Slot.Type.Kind == PrimitiveKind.Boolean)
-                    Op($"{Value(load.Result)} = trunc i8 {target} to i1");
+                ReadStorage(load.Result, Slot(load.Slot), Align(load.Slot.Type));
                 break;
             case Store store:
                 WriteSlot(store.Slot, Value(store.Value));
+                break;
+            case ReadPlace read:
+                ReadStorage(read.Result, Address(read.Place), read.Place.Alignment);
+                break;
+            case WritePlace write:
+                WriteStorage(write.Value.Type, Value(write.Value), Address(write.Place), write.Place.Alignment);
+                break;
+            case ClearPadding clear:
+                var padding = Address(clear.Place);
+                _needsClear = true;
+                Op($"call void @vyr.clear.padding(ptr {padding}, i32 {clear.Count})");
                 break;
             case Unary unary:
                 string unaryType = Type(unary.Value.Type);
@@ -110,14 +128,10 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 EmitConversion(conversion);
                 break;
             case Call call:
-                string prefix = call.Result is { } output ? $"{Value(output)} = " : "";
-                Op($"{prefix}call {Type(call.Method.Result)} @{call.Method.LinkName}({string.Join(", ", call.Arguments.Select(Typed))})");
+                EmitCall(call.Method.Result, call.Result, $"@{call.Method.LinkName}", call.Arguments);
                 break;
             case IndirectCall indirect:
-                var signature = indirect.Callee.Type.Signature!;
-                string destination = indirect.Result is { } targetValue ? $"{Value(targetValue)} = " : "";
-                string returns = signature.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
-                Op($"{destination}call {Type(signature.Result)} {Value(indirect.Callee)}({string.Join(", ", indirect.Arguments.Select(Typed))}){returns}");
+                EmitCall(indirect.Callee.Type.Signature!.Result, indirect.Result, Value(indirect.Callee), indirect.Arguments);
                 break;
             case FusedMultiplyAdd fused:
                 int width = program.Types.Bits(fused.Result.Type);
@@ -137,16 +151,65 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         }
     }
 
-    private void WriteSlot(VariableSymbol slot, string value)
+    private void WriteSlot(VariableSymbol slot, string value) =>
+        WriteStorage(slot.Type, value, Slot(slot), Align(slot.Type));
+
+    private void ReadStorage(Operand result, string address, int align)
     {
-        if (slot.Type.Kind == PrimitiveKind.Boolean)
+        if (result.Type.IsComposite)
+        {
+            Copy(Value(result), address, result.Type);
+            return;
+        }
+        bool boolean = result.Type.Kind == PrimitiveKind.Boolean;
+        string target = boolean ? Scratch() : Value(result);
+        Op($"{target} = load {StorageType(result.Type)}, ptr {address}, align {align}");
+        if (boolean)
+            Op($"{Value(result)} = trunc i8 {target} to i1");
+    }
+
+    private void WriteStorage(PrimitiveType type, string value, string address, int align)
+    {
+        if (type.IsComposite)
+        {
+            Copy(address, value, type);
+            return;
+        }
+        if (type.Kind == PrimitiveKind.Boolean)
         {
             string widened = Scratch();
             Op($"{widened} = zext i1 {value} to i8");
             value = widened;
         }
-        Op($"store {StorageType(slot.Type)} {value}, ptr {Slot(slot)}, align {Align(slot.Type)}");
+        Op($"store {StorageType(type)} {value}, ptr {address}, align {align}");
     }
+
+    private string Address(MemoryPlace place)
+    {
+        string pointer = place.Slot is { } slot ? Slot(slot) : Value(place.Snapshot!.Value);
+        if (place.Offset == 0)
+            return pointer;
+        string displaced = Scratch();
+        Op($"{displaced} = getelementptr i8, ptr {pointer}, i32 {place.Offset}");
+        return displaced;
+    }
+
+    private void EmitCall(PrimitiveType type, Operand? result, string callee, IEnumerable<Operand> arguments)
+    {
+        var typed = arguments.Select(Typed);
+        string assignment = "";
+        if (result is { } target)
+        {
+            if (type.IsComposite)
+                typed = typed.Prepend($"ptr {Value(target)}");
+            else
+                assignment = $"{Value(target)} = ";
+        }
+        var never = type.Kind == PrimitiveKind.Never ? " noreturn" : "";
+        Op($"{assignment}call {ResultType(type)} {callee}({string.Join(", ", typed)}){never}");
+    }
+
+    private string ResultType(PrimitiveType type) => type.IsComposite ? "void" : Type(type);
 
     private void EmitBinary(Binary binary)
     {
@@ -203,7 +266,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         }
         string op = conversion.Conversion switch
         {
-            ConversionKind.Integer or ConversionKind.Truncate or ConversionKind.ToChar =>
+            ConversionKind.Integer or ConversionKind.Truncate or ConversionKind.ToChar or ConversionKind.EnumFromInteger =>
                 program.Types.Bits(from) > program.Types.Bits(to) ? "trunc" : from.IsSigned ? "sext" : "zext",
             ConversionKind.IntToFloat => from.IsSigned ? "sitofp" : "uitofp",
             ConversionKind.FloatToInt => to.IsSigned ? "fptosi" : "fptoui",
@@ -235,7 +298,13 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 Op("]");
                 break;
             case Return ret:
-                Op(ret.Value is { } value ? $"ret {Typed(value)}" : "ret void");
+                if (ret.Value is { } aggregate && _returnType.IsComposite)
+                {
+                    Copy("%out", Value(aggregate), _returnType);
+                    Op("ret void");
+                }
+                else
+                    Op(ret.Value is { } value ? $"ret {Typed(value)}" : "ret void");
                 break;
             case Unreachable:
                 Op("unreachable");
@@ -308,6 +377,19 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 var lo = Test($"fcmp {predicate} {typed}, {FloatConstant(source, exclusiveLower)}");
                 var hi = Test($"fcmp olt {typed}, {FloatConstant(source, exclusiveUpper)}");
                 return And(lo, hi);
+            case CheckKind.EnumMembership:
+                // Compare at the source width before converting. Members that
+                // cannot be represented in that source domain cannot match.
+                string membership = "false";
+                foreach (var member in target.Nominal!.EnumValues)
+                {
+                    var mathematical = _integers.MathematicalInteger(member);
+                    if (!_integers.Fits(source, mathematical))
+                        continue;
+                    string equal = Test($"icmp eq {typed}, {Number(mathematical)}");
+                    membership = membership == "false" ? equal : Test($"or i1 {membership}, {equal}");
+                }
+                return membership;
             default:
                 throw new InvalidOperationException("Unexpected check.");
         }
@@ -319,6 +401,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
 
     private string Literal(ConstantValue value)
     {
+        if (value.Type.IsComposite)
+            return AggregateAddress(value);
         if (value.Reference is { } reference)
             return $"@{reference.LinkName}";
         string bits = value.Bits.ToString(CultureInfo.InvariantCulture);
@@ -330,12 +414,17 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     {
         PrimitiveKind.Void or PrimitiveKind.Never => "void",
         PrimitiveKind.Float => program.Types.Bits(type) == 32 ? "float" : "double",
-        PrimitiveKind.Callable => "ptr",
+        PrimitiveKind.Callable or PrimitiveKind.Composite => "ptr",
         PrimitiveKind.PanicInfo => "%vyr.panicinfo",
         _ => $"i{program.Types.Bits(type)}",
     };
 
-    private string StorageType(PrimitiveType type) => type.Kind == PrimitiveKind.Boolean ? "i8" : Type(type);
+    private string StorageType(PrimitiveType type) => type.Kind switch
+    {
+        PrimitiveKind.Boolean => "i8",
+        PrimitiveKind.Composite => $"[{program.Types.Representation(type).Size} x i8]",
+        _ => Type(type),
+    };
     private int Align(PrimitiveType type) => program.Types.Representation(type).Alignment;
     private string Value(Operand value) => value.Immediate is { } literal ? Literal(literal) : $"%t{value.Temporary}";
     private string Typed(Operand value) => $"{Type(value.Type)} {Value(value)}";

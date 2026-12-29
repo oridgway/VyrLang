@@ -57,9 +57,8 @@ import aliases. Only the target module's own exports can be imported.
 Aliased names retain the original symbols. An alias is immutable, and
 access through it preserves the original member's permissions. Public
 contracts in this subset resolve to globally available built-in types
-and callable signatures of those types. User-defined nominal, failure
-and aspect contract exposure remains for the phases that implement those
-types.
+and callable signatures of those types. C-007 extends contracts to exported [nominal types](COMPOSITES.md).
+Failure and aspect contracts remain deferred.
 
 The constant pass orders module and class initializers by value dependency,
 including references in statically skipped operands. It rejects cycles and

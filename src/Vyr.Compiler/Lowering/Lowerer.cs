@@ -29,6 +29,7 @@ public static class SemanticLowering
         private readonly List<VariableSymbol> _slots = [.. method.Symbol.Parameters];
         private BlockBuilder _current = null!;
         private int _temporary;
+        private readonly List<Operand> _snapshots = [];
         private readonly Stack<(int Break, int Continue)> _loopTargets = new();
         private readonly ConstantEvaluator _ranges = new(types);
 
@@ -39,7 +40,8 @@ public static class SemanticLowering
             if (_current.Exit is null)
                 End(new Return(method.Body.Location, null));
             return new(method.Symbol, [.. _slots], [.. _blocks.Select(block =>
-                new BasicBlock(block.Id, [.. block.Instructions], block.Exit ?? new Unreachable(method.Body.Location)))]);
+                new BasicBlock(block.Id, [.. block.Instructions], block.Exit ?? new Unreachable(method.Body.Location)))])
+            { AggregateTemporaries = [.. _snapshots] };
         }
 
         private BlockBuilder NewBlock()
@@ -49,7 +51,14 @@ public static class SemanticLowering
             return block;
         }
 
-        private Operand Temp(PrimitiveType type) => new(type, _temporary++, null);
+        private Operand Temp(PrimitiveType type, bool allocate = true)
+        {
+            var operand = new Operand(type, _temporary++, null);
+            if (allocate && type.IsComposite)
+                _snapshots.Add(operand);
+            return operand;
+        }
+
         private void Add(Instruction instruction) => _current.Instructions.Add(instruction);
         private void End(Terminator terminator) => _current.Exit = terminator;
 
@@ -68,11 +77,18 @@ public static class SemanticLowering
                     break;
                 case BoundLocal local:
                     _slots.Add(local.Variable);
-                    if (local.Initializer is { } initializer)
+                    if (local.Initializer is BoundCompositeLiteral literal)
+                        Initialize(literal, Place(local.Variable));
+                    else if (local.Initializer is { } initializer)
                         Add(new Store(local.Location, local.Variable, Value(initializer)));
                     break;
                 case BoundAssign assign:
                     Add(new Store(assign.Location, assign.Variable, Value(assign.Value)));
+                    break;
+                case BoundAssignField field:
+                    var destination = Place(field.Target);
+                    var replacement = Value(field.Value);
+                    Add(new WritePlace(field.Location, destination, replacement));
                     break;
                 case BoundReturn ret:
                     var value = ret.Value is null ? (Operand?)null : Expression(ret.Value);
@@ -211,6 +227,15 @@ public static class SemanticLowering
 
             switch (expression)
             {
+                case BoundCompositeLiteral literal:
+                    var snapshot = Temp(literal.Type);
+                    Initialize(literal, Place(snapshot));
+                    return snapshot;
+                case BoundCompositeField field:
+                    var place = Place(field);
+                    var loaded = Temp(field.Type);
+                    Add(new ReadPlace(field.Location, loaded, place));
+                    return loaded;
                 case BoundRead read:
                     var readResult = Temp(read.Type);
                     Add(new Load(read.Location, readResult, read.Variable));
@@ -308,7 +333,7 @@ public static class SemanticLowering
             firstEnd.Exit = new Jump(location, join.Id);
             secondEnd.Exit = new Jump(location, join.Id);
             _current = join;
-            var merged = Temp(type);
+            var merged = Temp(type, allocate: false);
             Add(new Merge(location, merged, first, firstEnd.Id, second, secondEnd.Id));
             return merged;
         }
@@ -319,8 +344,50 @@ public static class SemanticLowering
                 _ranges.Maximum(from) > _ranges.Maximum(to) => CheckKind.IntegerConversion,
             ConversionKind.FloatToInt => CheckKind.FloatConversion,
             ConversionKind.ToChar => CheckKind.UnicodeScalar,
+            ConversionKind.EnumFromInteger => CheckKind.EnumMembership,
             _ => null,
         };
+
+        private MemoryPlace Place(VariableSymbol slot) =>
+            new(slot, null, slot.Type, 0, types.Representation(slot.Type).Alignment);
+
+        private MemoryPlace Place(Operand snapshot) =>
+            new(null, snapshot, snapshot.Type, 0, types.Representation(snapshot.Type).Alignment);
+
+        private MemoryPlace Place(BoundCompositeField field)
+        {
+            var receiver = field.Receiver switch
+            {
+                BoundRead read => Place(read.Variable),
+                BoundCompositeField parent => Place(parent),
+                _ => Place(Value(field.Receiver)),
+            };
+            return FieldPlace(receiver, field.Field);
+        }
+
+        private MemoryPlace FieldPlace(MemoryPlace receiver, CompositeField field)
+        {
+            int alignment = receiver.Alignment;
+            while (field.Offset % alignment != 0)
+                alignment /= 2;
+            return receiver with { Type = field.Type, Offset = receiver.Offset + field.Offset,
+                Alignment = Math.Min(alignment, types.Representation(field.Type).Alignment) };
+        }
+
+        private void Initialize(BoundCompositeLiteral literal, MemoryPlace destination)
+        {
+            foreach (var item in literal.Initializers)
+            {
+                var field = FieldPlace(destination, item.Field);
+                if (item.Value is BoundCompositeLiteral nested)
+                    Initialize(nested, field);
+                else
+                    Add(new WritePlace(item.Value.Location, field, Value(item.Value)));
+            }
+
+            foreach (var range in literal.Type.Nominal!.Padding)
+                Add(new ClearPadding(literal.Location, destination with { Offset = destination.Offset + range.Offset }, range.Size));
+        }
 
         private void Check(SourceLocation location, CheckKind kind, Operand value, PrimitiveType target, uint reason)
         {

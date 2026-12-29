@@ -4,25 +4,27 @@ using Vyr.Compiler.Targets;
 
 namespace Vyr.Compiler.Semantics;
 
-public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo, Callable }
+public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo, Callable, Composite, Enum }
 
 public sealed class PrimitiveType
 {
     internal PrimitiveType(string name, PrimitiveKind kind) { Name = name; Kind = kind; }
     public string Name { get; }
+    public NominalTypeSymbol? Nominal { get; internal init; }
     public CallableSignature? Signature { get; internal init; }
     public PrimitiveKind Kind { get; }
     public bool IsInteger => Kind is PrimitiveKind.Signed or PrimitiveKind.Unsigned;
     public bool IsNumeric => IsInteger || Kind == PrimitiveKind.Float;
-    public bool IsSigned => Kind == PrimitiveKind.Signed;
+    public bool IsSigned => Kind == PrimitiveKind.Signed || (Kind == PrimitiveKind.Enum && Nominal?.Underlying?.IsSigned == true);
+    public bool IsComposite => Kind == PrimitiveKind.Composite;
     public override string ToString() => Name;
 }
 
 public sealed record CallableSignature(PrimitiveType Result, ImmutableArray<PrimitiveType> Parameters);
 
-public readonly record struct TypeRepresentation(int Size, int Alignment, int ValueBits)
+public readonly record struct TypeRepresentation(long Size, int Alignment, int ValueBits)
 {
-    public int StorageBits => Size * 8;
+    public long StorageBits => Size * 8;
 }
 
 public sealed class PrimitiveTypes
@@ -74,6 +76,11 @@ public sealed class PrimitiveTypes
     public PrimitiveType? Find(string name) => _names.GetValueOrDefault(name);
     public TypeRepresentation Representation(PrimitiveType type) => _representations[type];
     public int Bits(PrimitiveType type) => Representation(type).ValueBits;
+
+    internal bool HasRepresentation(PrimitiveType type) => _representations.ContainsKey(type);
+
+    internal void SetRepresentation(PrimitiveType type, TypeRepresentation representation) =>
+        _representations.Add(type, representation);
 
     private void Add(string name, PrimitiveKind kind, int size, int? valueBits = null, int? alignment = null)
     {
@@ -138,4 +145,39 @@ internal sealed class PropertySymbol(string name, SourceLocation location) : Sym
 {
     internal MethodSymbol? Getter { get; set; }
     internal MethodSymbol? Setter { get; set; }
+}
+
+public sealed class NominalTypeSymbol : Symbol
+{
+    internal NominalTypeSymbol(string name, SourceLocation location, bool exported, PrimitiveKind kind, bool exactLayout)
+        : base(name, location)
+    {
+        Exported = exported;
+        ExactLayout = exactLayout;
+        Type = new(name, kind) { Nominal = this };
+    }
+
+    public PrimitiveType Type { get; }
+    public bool Exported { get; }
+    public bool ExactLayout { get; }
+    public PrimitiveType? Underlying { get; internal set; }
+    public ImmutableArray<CompositeField> Fields { get; internal set; } = [];
+    public ImmutableArray<PaddingRange> Padding { get; internal set; } = [];
+    public ImmutableArray<ConstantValue> EnumValues { get; internal set; } = [];
+    public bool ContainsReadonly { get; internal set; }
+    public bool ContainsVolatile { get; internal set; }
+    internal Dictionary<string, Symbol> Members { get; } = new(StringComparer.Ordinal);
+}
+
+public readonly record struct PaddingRange(long Offset, long Size);
+
+public sealed class CompositeField(string name, SourceLocation location, PrimitiveType type, int index,
+    bool isReadonly, bool isVolatile) : Symbol(name, location)
+{
+    public PrimitiveType Type { get; } = type;
+    public int Index { get; } = index;
+    public bool IsReadonly { get; } = isReadonly;
+    public bool IsVolatile { get; } = isVolatile;
+    public long Offset { get; internal set; }
+    public ConstantValue? Default { get; internal set; }
 }

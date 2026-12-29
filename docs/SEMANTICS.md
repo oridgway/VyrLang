@@ -29,6 +29,8 @@ hardware result applies to the separate handwritten IR image.
 
 ## Supported semantics
 
+C-007 extends the compiler with [composite types, layouts and enums](COMPOSITES.md).
+
 C-006 applies this procedural subset to the participating module graph.
 See [modules and imports](MODULES.md) for cross-module visibility,
 constant dependencies and the C-006 artifact tests. The subsequent

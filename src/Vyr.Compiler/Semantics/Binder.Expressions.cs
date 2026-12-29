@@ -9,7 +9,7 @@ namespace Vyr.Compiler.Semantics;
 
 internal sealed partial class Binder
 {
-    private BoundExpression BindExpression(ExpressionSyntax input, PrimitiveType? expected = null)
+    private BoundExpression BindExpression(ExpressionSyntax input, PrimitiveType? expected = null, bool storagePath = false)
     {
         var syntax = Unwrap(input);
         if (++_depth > 220)
@@ -28,10 +28,13 @@ internal sealed partial class Binder
                 ConditionalSyntax conditional => BindConditional(conditional, expected),
                 CastSyntax cast => BindCast(cast),
                 MemberSyntax member => BindMember(member),
+                CompositeLiteralSyntax literal => BindCompositeLiteral(literal, expected),
                 InvocationSyntax invocation => BindCall(invocation),
                 PanicSyntax panic => new BoundPanic(panic.Location, _types["never"], panic.Message.DecodedText!),
                 _ => UnsupportedExpression(syntax),
             };
+            if (!storagePath && (bound is BoundCompositeField { VolatilePath: true } || bound.Type.Nominal?.ContainsVolatile == true))
+                return Fail(syntax, "Volatile field access or composite copy is outside C-007.");
             if (expected is not null && expected != Error && bound.Type != Error && bound.Type != expected)
                 return Fail(syntax, $"Expected '{expected}', found '{bound.Type}'. An explicit conversion may be required.");
             return bound;
@@ -104,6 +107,8 @@ internal sealed partial class Binder
         if (_constantPosition is { } current && ReferenceEquals(symbol.Location.Source, _tree.Source) &&
             symbol.Location.Span.Start >= current)
             return Fail(expression, $"Constant '{symbol.Name}' must be declared before this initializer (including skipped operands).");
+        if (symbol.Value is null && !_blockedConstants.Contains(symbol) && _constantIndex.TryGetValue(symbol, out var declaration))
+            ResolveConstant(declaration);
         if (symbol.Value is not { } value)
             return Fail(expression, $"Constant '{symbol.Name}' has no valid value.");
         return new BoundConstant(expression.Location, symbol, value.Type) { Constant = value };
@@ -179,7 +184,7 @@ internal sealed partial class Binder
                     TokenKind.ShiftLeft or TokenKind.ShiftRight => type.IsInteger,
                 TokenKind.AmpersandAmpersand or TokenKind.PipePipe => type == Boolean,
                 TokenKind.EqualsEquals or TokenKind.BangEquals => type.IsNumeric ||
-                    type.Kind is PrimitiveKind.Boolean or PrimitiveKind.Char or PrimitiveKind.Address or PrimitiveKind.PanicReason,
+                    type.Kind is PrimitiveKind.Boolean or PrimitiveKind.Char or PrimitiveKind.Address or PrimitiveKind.PanicReason or PrimitiveKind.Enum,
                 _ => type.IsNumeric || type.Kind is PrimitiveKind.Char or PrimitiveKind.Address,
             };
             if (!allowed)
@@ -216,11 +221,13 @@ internal sealed partial class Binder
     private BoundExpression BindCast(CastSyntax syntax)
     {
         var to = ResolveType(syntax.Type);
-        var fallback = to.IsNumeric ? to : to.Kind == PrimitiveKind.Char ? _types["u32"] : null;
+        var fallback = to.IsNumeric ? to : to.Kind == PrimitiveKind.Char ? _types["u32"] : to.Nominal?.Underlying;
         var from = BindExpression(syntax.Operand, Probe(syntax.Operand) ?? fallback);
         if (from.Type == Error || to == Error)
             return new BoundError(syntax.Location, Error);
         var conversion = ClassifyCast(from.Type, to);
+        if (conversion == ConversionKind.EnumFromInteger && !EnsureEnumValues(to.Nominal!, syntax.Location))
+            return new BoundError(syntax.Location, Error);
         if (conversion is null)
             return Fail(syntax, $"Conversion from '{from.Type}' to '{to}' is outside the supported conversion pairs.");
         return Converted(syntax, from, to, conversion.Value);
@@ -230,6 +237,8 @@ internal sealed partial class Binder
     {
         _ when from == to && to.IsNumeric => ConversionKind.Identity,
         _ when from.IsInteger && to.IsInteger => ConversionKind.Integer,
+        _ when from.Kind == PrimitiveKind.Enum && to.IsInteger => ConversionKind.Integer,
+        _ when from.IsInteger && to.Kind == PrimitiveKind.Enum => ConversionKind.EnumFromInteger,
         _ when from.IsInteger && to.Kind == PrimitiveKind.Float => ConversionKind.IntToFloat,
         _ when from.IsInteger && to.Kind == PrimitiveKind.Char => ConversionKind.ToChar,
         _ when from.Kind == PrimitiveKind.Char && to.IsInteger => ConversionKind.Integer,
@@ -266,6 +275,8 @@ internal sealed partial class Binder
         if (receiver is NameSyntax name)
         {
             string qualifier = Text(name.Name);
+            if (_module.GetValueOrDefault(qualifier) is NominalTypeSymbol nominal)
+                return BindNominalMember(syntax, nominal);
             var type = _types.Find(qualifier);
             if (type is not null && TryPrimitiveMember(type, member) is { } value)
                 return Literal(syntax.Location, value);
@@ -283,6 +294,8 @@ internal sealed partial class Binder
                 };
             }
         }
+        if (Probe(receiver)?.IsComposite == true)
+            return BindStoredField(syntax, receiver, member);
         var receiverType = Probe(receiver);
         int field = member switch { "reason" => 0, "location" => 1, "message" => 2, "messageLength" => 3, _ => -1 };
         if (receiverType == _types["PanicInfo"] && field >= 0)
@@ -290,7 +303,9 @@ internal sealed partial class Binder
             var operand = BindExpression(receiver, receiverType);
             return new BoundPanicField(syntax.Location, _types[PanicFieldType(field)], operand, field);
         }
-        BindExpression(receiver);
+        var boundReceiver = BindExpression(receiver, storagePath: true);
+        if (boundReceiver.Type.IsComposite)
+            return BindStoredField(syntax, receiver, member, boundReceiver);
         return Fail(syntax, $"Member '{member}' is not available on this receiver.");
     }
 
@@ -341,6 +356,15 @@ internal sealed partial class Binder
         {
             string operation = Text(member.Name);
             string ownerName = Text(qualifier.Name);
+            if (_module.GetValueOrDefault(ownerName) is NominalTypeSymbol nominal)
+            {
+                if (nominal.Type.IsComposite && operation == "offsetOf")
+                    return BindOffsetOf(syntax, nominal);
+                if (nominal.Type.Kind == PrimitiveKind.Enum && operation == "canCast")
+                    return BindIntrinsic(syntax, operation, nominal.Type);
+                if (nominal.Type.Kind == PrimitiveKind.Enum)
+                    return Fail(syntax, "An enum supports only canCast as an invocation.");
+            }
             if (_types.Find(ownerName) is { } primitive)
                 return BindIntrinsic(syntax, operation, primitive);
             if (_module.GetValueOrDefault(ownerName) is StaticClassSymbol owner)
@@ -414,10 +438,14 @@ internal sealed partial class Binder
             _types.Bits(primitive) < _types.Bits(operand.Type))
             return Converted(syntax, operand, primitive, ConversionKind.Truncate);
         if (operation == "canCast" && ClassifyCast(operand.Type, primitive) is { } kind)
+        {
+            if (kind == ConversionKind.EnumFromInteger && !EnsureEnumValues(primitive.Nominal!, syntax.Location))
+                return new BoundError(syntax.Location, Error);
             return new BoundCanCast(syntax.Location, Boolean, operand, primitive, kind)
             {
                 Constant = operand.Constant is { } value ? new(Boolean, _constants.Convert(kind, value, primitive) is null ? 0UL : 1UL) : null,
             };
+        }
         return Fail(syntax, "Unsupported primitive intrinsic or operand pair.");
     }
 
@@ -461,11 +489,12 @@ internal sealed partial class Binder
             NameSyntax name => (_scope.Find(Text(name.Name)) ?? _module.GetValueOrDefault(Text(name.Name))) switch
             {
                 VariableSymbol variable => variable.Type,
-                ConstantSymbol constant => constant.ResolvedType,
+                ConstantSymbol constant => ProbeConstant(constant),
                 _ => null,
             },
             CastSyntax { Type: PrimitiveTypeSyntax primitive } => _types.Find(Text(primitive.Keyword)),
-            CastSyntax { Type: NamedTypeSyntax named } => _types.Find(Text(named.Name)),
+            CastSyntax { Type: NamedTypeSyntax named } => _types.Find(Text(named.Name)) ??
+                (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type,
             UnarySyntax { Operator.Kind: TokenKind.Bang } => Boolean,
             UnarySyntax unary => Probe(unary.Operand, depth + 1),
             BinarySyntax binary when IsComparison(binary.Operator.Kind) ||
@@ -488,6 +517,8 @@ internal sealed partial class Binder
             string operation = Text(member.Name);
             if (_types.Find(qualifier) is { } type)
                 return operation == "canCast" ? Boolean : type;
+            if (_module.GetValueOrDefault(qualifier) is NominalTypeSymbol)
+                return operation switch { "canCast" => Boolean, "offsetOf" => _types["usize"], _ => null };
             if ((_module.GetValueOrDefault(qualifier) as StaticClassSymbol)?.Members.GetValueOrDefault(operation)
                 is MethodSymbol method)
                 return method.Result;
@@ -511,10 +542,18 @@ internal sealed partial class Binder
             var name = Text(qualifier.Name);
             if (_types.Find(name) is { } type)
                 return TryPrimitiveMember(type, Text(member.Name))?.Type;
+            if (_module.GetValueOrDefault(name) is NominalTypeSymbol nominal)
+            {
+                string key = Text(member.Name);
+                if (key is "SIZE" or "ALIGNMENT")
+                    return _types["usize"];
+                if (nominal.Members.GetValueOrDefault(key) is ConstantSymbol constant)
+                    return nominal.Type.Kind == PrimitiveKind.Enum ? nominal.Type : ProbeConstant(constant);
+            }
             if (_module.GetValueOrDefault(name) is StaticClassSymbol owner)
                 return owner.Members.GetValueOrDefault(Text(member.Name)) switch
                 {
-                    ConstantSymbol constant => constant.ResolvedType,
+                    ConstantSymbol constant => ProbeConstant(constant),
                     StaticFieldSymbol field => field.Type,
                     PropertySymbol property => VisibleAccessor(property.Getter)?.Result,
                     MethodSymbol method => MethodReferenceType(method),
@@ -524,7 +563,11 @@ internal sealed partial class Binder
         if (Unwrap(member.Receiver) is TypeQualifierSyntax { Type: CallableTypeSyntax } &&
             Text(member.Name) is "SIZE" or "ALIGNMENT")
             return _types["usize"];
-        if (Probe(member.Receiver, depth + 1) == _types["PanicInfo"])
+        var receiver = Probe(member.Receiver, depth + 1);
+        if (receiver?.IsComposite == true &&
+            receiver.Nominal!.Members.GetValueOrDefault(Text(member.Name)) is CompositeField stored)
+            return stored.Type;
+        if (receiver == _types["PanicInfo"])
         {
             return Text(member.Name) switch
             {
@@ -533,6 +576,15 @@ internal sealed partial class Binder
             };
         }
         return null;
+    }
+
+    private PrimitiveType? ProbeConstant(ConstantSymbol constant)
+    {
+        if (constant.ResolvedType is null && !_blockedConstants.Contains(constant) && !_resolving.Contains(constant) &&
+            !(_constantPosition is { } position && ReferenceEquals(constant.Location.Source, _tree.Source) &&
+              constant.Location.Span.Start >= position) && _constantIndex.TryGetValue(constant, out var declaration))
+            ResolveConstant(declaration);
+        return constant.ResolvedType;
     }
 
     private static BoundLiteral Literal(SourceLocation location, ConstantValue value) => new(location, value) { Constant = value };

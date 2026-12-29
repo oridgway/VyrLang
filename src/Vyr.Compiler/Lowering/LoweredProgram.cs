@@ -12,7 +12,10 @@ public sealed record LoweredProgram(
 }
 
 public sealed record LoweredMethod(
-    MethodSymbol Symbol, ImmutableArray<VariableSymbol> Slots, ImmutableArray<BasicBlock> Blocks);
+    MethodSymbol Symbol, ImmutableArray<VariableSymbol> Slots, ImmutableArray<BasicBlock> Blocks)
+{
+    public ImmutableArray<Operand> AggregateTemporaries { get; init; } = [];
+}
 
 public sealed record BasicBlock(int Id, ImmutableArray<Instruction> Instructions, Terminator Exit);
 
@@ -37,7 +40,7 @@ public sealed record Branch(SourceLocation Location, Operand Condition, int When
 public sealed record Return(SourceLocation Location, Operand? Value) : Terminator(Location);
 public sealed record Unreachable(SourceLocation Location) : Terminator(Location);
 public sealed record Panic(SourceLocation Location, uint Reason, string? Message = null) : Terminator(Location);
-public enum CheckKind { Nonzero, ShiftCount, IntegerConversion, FloatConversion, UnicodeScalar }
+public enum CheckKind { Nonzero, ShiftCount, IntegerConversion, FloatConversion, UnicodeScalar, EnumMembership }
 public sealed record Guard(
     SourceLocation Location, CheckKind Check, Operand Value, PrimitiveType Target, int Valid, int Invalid) : Terminator(Location);
 
@@ -49,3 +52,10 @@ public sealed record TestConversion(SourceLocation Location, Operand Result, Che
     Operand Value, PrimitiveType Target) : Instruction(Location);
 public sealed record SwitchDispatch(SourceLocation Location, Operand Value, int Default,
     ImmutableArray<(ConstantValue Value, int Target)> Cases) : Terminator(Location);
+
+// Either a declared slot or a captured snapshot is the base of a fixed field path.
+public readonly record struct MemoryPlace(VariableSymbol? Slot, Operand? Snapshot,
+    PrimitiveType Type, long Offset, int Alignment);
+public sealed record ReadPlace(SourceLocation Location, Operand Result, MemoryPlace Place) : Instruction(Location);
+public sealed record WritePlace(SourceLocation Location, MemoryPlace Place, Operand Value) : Instruction(Location);
+public sealed record ClearPadding(SourceLocation Location, MemoryPlace Place, long Count) : Instruction(Location);

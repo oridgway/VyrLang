@@ -52,6 +52,8 @@ internal sealed partial class Binder
         }
     }
 
+    private readonly HashSet<ConstantSymbol> _blockedConstants = [];
+
     private void BindModuleConstants()
     {
         // This subset's only module value dependencies are references to module
@@ -88,9 +90,10 @@ internal sealed partial class Binder
                     ready.Enqueue(user);
         }
 
+        _blockedConstants.UnionWith(waiting.Where(item => item.Value != 0).Select(item => item.Key));
         foreach (var declaration in _constantDeclarations)
         {
-            if (waiting[declaration.Symbol] == 0)
+            if (!_blockedConstants.Contains(declaration.Symbol))
                 continue;
             Report(declaration.Syntax.Location, $"Constant '{declaration.Symbol.Name}' has a cyclic dependency or depends on one.", "VYR2502");
             // Preserve normal initializer typing and declaration-order diagnostics.
@@ -100,10 +103,7 @@ internal sealed partial class Binder
 
         void Resolve(ConstantDeclaration declaration)
         {
-            _current = declaration.Module;
-            _owner = declaration.Owner;
-            _constantPosition = declaration.Syntax.Span.Start;
-            BindConstant(declaration.Symbol, declaration.Syntax);
+            ResolveConstant(declaration);
         }
 
         IEnumerable<ConstantSymbol> ConstantDependencies(ExpressionSyntax? value)
@@ -120,6 +120,9 @@ internal sealed partial class Binder
                     MemberSyntax member when Unwrap(member.Receiver) is NameSyntax qualifier &&
                         _module.GetValueOrDefault(Text(qualifier.Name)) is StaticClassSymbol owner =>
                         FindMember(owner, Text(member.Name), member.Location, report: false) as ConstantSymbol,
+                    MemberSyntax member when Unwrap(member.Receiver) is NameSyntax qualifier &&
+                        _module.GetValueOrDefault(Text(qualifier.Name)) is NominalTypeSymbol owner =>
+                        owner.Members.GetValueOrDefault(Text(member.Name)) as ConstantSymbol,
                     _ => null,
                 };
                 if (constant is not null && declarations.ContainsKey(constant))
