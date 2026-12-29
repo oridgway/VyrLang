@@ -106,7 +106,6 @@ reset_handler:
     movs r1, #LED_MASK
     str r1, [r0, #GPIO_SET]
 .Lpassed:
-    wfi
     b .Lpassed
 .size reset_handler, . - reset_handler
 .ltorg
