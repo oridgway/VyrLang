@@ -1,4 +1,4 @@
-# Source compilation through C-005
+# Source compilation and the procedural subset
 
 ## Build the source witness
 
@@ -28,6 +28,10 @@ Physical execution of this source image is now user-confirmed; see the
 hardware result applies to the separate handwritten IR image.
 
 ## Supported semantics
+
+C-006 applies this procedural subset to the participating module graph.
+See [modules and imports](MODULES.md) for cross-module visibility,
+constant dependencies and the latest artifact tests.
 
 The single-module path supports static classes, primitive module and class
 constants, initialized static fields, primitive getter/setter properties,
@@ -62,7 +66,7 @@ that is fully evaluable under the source constant rules. Binding and
 mandatory diagnostics still run in statically skipped and unreachable
 subexpressions. Expression and statement nesting are bounded for recovery.
 
-Excluded features produce diagnostics. These include imports, object and
+Excluded declaration features produce diagnostics. These include object and
 instance members, general aggregates and collections, volatile storage,
 general bindings, explicitly uninitialized static fields, nonempty static
 field definition-parameter lists, callable-valued properties, nested

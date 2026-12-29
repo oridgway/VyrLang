@@ -1,0 +1,16 @@
+import { Shared } from "Lib/shared.vyr";
+
+export class[static] Parity {
+    public function[noinline] odd(n: i32): boolean {
+        if (n == 0) { return false; }
+        return Shared.even(n - 1);
+    }
+
+    public function[noinline] adjust(n: i32): i32 {
+        return Shared.increment(SharedCheck.confirm(n));
+    }
+}
+
+class[static] SharedCheck {
+    public function confirm(n: i32): i32 { return n; }
+}

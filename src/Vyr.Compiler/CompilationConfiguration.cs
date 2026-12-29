@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vyr.Compiler.Diagnostics;
+using Vyr.Compiler.Modules;
 using Vyr.Compiler.Targets;
 using Vyr.Compiler.Toolchain;
 
@@ -14,6 +15,8 @@ public sealed record CompilationConfiguration
 {
     public TargetProfile Target => TargetProfile.Teensy41;
     public IReadOnlyList<string> Sources { get; init; } = [];
+    public IReadOnlyDictionary<string, string> SourceRoots { get; init; } =
+        new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal));
     public OptimizationLevel Optimization { get; init; } = OptimizationLevel.O0;
     public OutputKind Output { get; init; } = OutputKind.Object;
     public string? LinkerScript { get; init; }
@@ -63,6 +66,12 @@ public static class ProjectConfiguration
                 tools.Add(name, Resolve(value, $"tools.{name}"));
             }
 
+            var sourceRoots = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (name, value) in manifest.SourceRoots)
+                sourceRoots.Add(name, Resolve(value, $"sourceRoots.{name}"));
+            // Validate configuration even when no import uses a registered root.
+            _ = new ModulePathResolver(sourceRoots);
+
             var output = ParseOption<OutputKind>(manifest.Output, "output");
             if (output == OutputKind.Firmware && manifest.LinkerScript is null)
                 throw new FormatException("'linkerScript' is required for Firmware output.");
@@ -73,6 +82,7 @@ public static class ProjectConfiguration
             return new(new CompilationConfiguration
             {
                 Sources = Array.AsReadOnly(manifest.Sources.Select(source => Resolve(source, "sources")).ToArray()),
+                SourceRoots = new ReadOnlyDictionary<string, string>(sourceRoots),
                 Optimization = ParseOption<OptimizationLevel>(manifest.Optimization, "optimization"),
                 Output = output,
                 LinkerScript = manifest.LinkerScript is null ? null : Resolve(manifest.LinkerScript, "linkerScript"),
@@ -111,6 +121,7 @@ public static class ProjectConfiguration
     {
         public string Target { get; init; } = TargetProfile.Teensy41Id;
         public string[] Sources { get; init; } = [];
+        public Dictionary<string, string?> SourceRoots { get; init; } = new(StringComparer.Ordinal);
         public string Optimization { get; init; } = "O0";
         public string Output { get; init; } = "Object";
         public string? LinkerScript { get; init; }

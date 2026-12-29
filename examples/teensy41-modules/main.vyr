@@ -1,0 +1,25 @@
+import { Shared as Left, Bonus } from "App/lib/shared.vyr";
+import { Shared as Right } from "Lib/shared.vyr";
+import { Step as Delta } from "Lib/values.vyr";
+
+assert[static](Bonus == 4);
+assert[static](Delta == 3);
+
+class[static] Main {
+    public function[entry] run(): i32 {
+        Left.total = Left.total + Bonus;
+        var operation = Right.operation();
+        var result = operation(Right.total);
+        if (Left.total != 9 || Right.total != 9 || result != 12) { return 1; }
+        if (!Right.even(result) || Left.read() != 9) { return 2; }
+        return SharedCheck.confirm(result);
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}
+
+// lib/parity.vyr deliberately has a private class and method with these
+// same names. Each source file has its own nominal declaration scope.
+class[static] SharedCheck {
+    public function confirm(n: i32): i32 { return n == 12 ? 0 : 3; }
+}

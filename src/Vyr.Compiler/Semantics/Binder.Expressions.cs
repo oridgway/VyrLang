@@ -101,7 +101,8 @@ internal sealed partial class Binder
 
     private BoundExpression UseConstant(ExpressionSyntax expression, ConstantSymbol symbol)
     {
-        if (_constantPosition is { } current && symbol.Location.Span.Start >= current)
+        if (_constantPosition is { } current && ReferenceEquals(symbol.Location.Source, _tree.Source) &&
+            symbol.Location.Span.Start >= current)
             return Fail(expression, $"Constant '{symbol.Name}' must be declared before this initializer (including skipped operands).");
         if (symbol.Value is not { } value)
             return Fail(expression, $"Constant '{symbol.Name}' has no valid value.");

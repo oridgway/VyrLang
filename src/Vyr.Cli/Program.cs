@@ -69,31 +69,19 @@ internal static class Program
             }
             configuration = loaded.Configuration!;
         }
-        if (configuration.Sources.Count > 1 || (input is null && configuration.Sources.Count == 0))
+        if (input is null && configuration.Sources.Count == 0)
         {
-            Console.Error.WriteLine("C-004 source compilation requires a single .vyr input.");
+            Console.Error.WriteLine("Select a .vyr input or list sources in the project manifest.");
             return 2;
-        }
-
-        var path = input ?? configuration.Sources[0];
-        if (Path.GetExtension(path) != ".vyr")
-        {
-            Console.Error.WriteLine("Source input must have the .vyr extension.");
-            return 2;
-        }
-        var decoded = SourceText.ReadFile(path);
-        if (decoded.Diagnostic is { } diagnostic)
-        {
-            PrintDiagnostic(diagnostic);
-            return 1;
         }
 
         configuration = configuration with
         {
+            Sources = input is null ? configuration.Sources : [input],
             Output = emit ? OutputKind.Ir : configuration.Output,
             ArtifactDirectory = emit ? null : configuration.ArtifactDirectory ?? "build/driver",
         };
-        var result = await new CompilationDriver(configuration).BuildSourceAsync(decoded.Source!);
+        var result = await new CompilationDriver(configuration).BuildProjectAsync();
         foreach (var error in result.Semantics.Diagnostics)
             PrintDiagnostic(error);
         if (result.Native is { } native)

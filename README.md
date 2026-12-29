@@ -6,7 +6,7 @@ The compiler, `vyrc`, is implemented in C#/.NET 10. It emits textual LLVM IR and
 
 ## Status
 
-Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. C-001 is complete. The driver reproducibly builds a Teensy 4.1 smoke image from handwritten LLVM IR, and the user confirmed O2 smoke execution on a physical board. The `vyrc doctor` command checks the initial target and toolchain. The compiler library now includes source decoding, lexical analysis, and a tooling-ready syntax tree. C-005 compiles a single-module procedural subset to verified ARM objects and linked Teensy firmware. The user confirmed physical execution of the C-004 source witness. The C-005 witness awaits a board test. The tool version is 0.1.0, separate from the language specification version.
+Vyr language specification V1.0 is ratified. Compiler architecture (C-000) is accepted. C-001 is complete. The driver reproducibly builds a Teensy 4.1 smoke image from handwritten LLVM IR, and the user confirmed O2 smoke execution on a physical board. The `vyrc doctor` command checks the initial target and toolchain. The compiler library now includes source decoding, lexical analysis, and a tooling-ready syntax tree. C-006 compiles the procedural subset across explicitly imported modules to ARM objects and linked Teensy firmware. The user confirmed physical execution of the C-004 and C-005 witnesses. The C-006 images await board tests. The tool version is 0.1.0, separate from the language specification version.
 
 ## Prerequisites
 
@@ -63,3 +63,5 @@ Language semantics may not be changed to simplify implementation. Report specifi
 ## Next steps
 
 The [C-005 firmware guide](examples/teensy41-procedural/README.md) has build and flash commands for the procedural witness. The [source compilation guide](docs/SEMANTICS.md) lists the supported subset and verification results. The [syntax analysis notes](docs/PARSING.md) document the parser and its integration contract. The [Teensy 4.1 smoke guide](platforms/teensy41/README.md) records the hardware observation and manual build and flash steps.
+
+The [module guide](docs/MODULES.md) describes C-006 logical source roots and multi-module compilation. The [C-006 witness guide](examples/teensy41-modules/README.md) gives build and flash commands for both images.

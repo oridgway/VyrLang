@@ -3,7 +3,7 @@ using Vyr.Compiler.CodeGen;
 using Vyr.Compiler.Lowering;
 using Vyr.Compiler.Semantics;
 using Vyr.Compiler.Source;
-using Vyr.Compiler.Syntax;
+using Vyr.Compiler.Modules;
 using Vyr.Compiler.Diagnostics;
 using Vyr.Compiler.Toolchain;
 
@@ -27,10 +27,16 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
     public Task<ToolchainReport> InspectToolchainAsync(CancellationToken cancellationToken = default) =>
         ToolchainDiscovery.InspectAsync(configuration, cancellationToken);
 
-    public async Task<SourceBuildResult> BuildSourceAsync(SourceText source, CancellationToken cancellationToken = default)
+    public Task<SourceBuildResult> BuildSourceAsync(SourceText source, CancellationToken cancellationToken = default) =>
+        BuildModulesAsync(ModuleGraph.Discover(source, configuration.SourceRoots, cancellationToken), cancellationToken);
+
+    public Task<SourceBuildResult> BuildProjectAsync(CancellationToken cancellationToken = default) =>
+        BuildModulesAsync(ModuleGraph.Discover(configuration.Sources, configuration.SourceRoots, cancellationToken), cancellationToken);
+
+    private async Task<SourceBuildResult> BuildModulesAsync(ModuleGraph graph, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var semantics = SemanticAnalysis.Bind(SyntaxTree.Parse(source), configuration.Target,
+        var semantics = SemanticAnalysis.Bind(graph, configuration.Target,
             executable: configuration.Output == OutputKind.Firmware);
         if (!semantics.Success || configuration.Output == OutputKind.Check)
             return new(semantics, null, null);

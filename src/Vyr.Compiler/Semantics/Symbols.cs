@@ -91,6 +91,7 @@ public abstract class Symbol(string name, SourceLocation location)
 
 public sealed class StaticClassSymbol(string name, SourceLocation location) : Symbol(name, location)
 {
+    internal string LinkPrefix { get; set; } = "vyr";
     internal Dictionary<string, Symbol> Members { get; } = new(StringComparer.Ordinal);
 }
 
@@ -107,7 +108,7 @@ public sealed class MethodSymbol(
     public bool Inline { get; } = inline;
     public bool NoInline { get; } = noInline;
     public string? Accessor { get; } = accessor;
-    internal string LinkName => Accessor is null ? $"vyr.{Owner.Name}.{Name}" : $"vyr.{Owner.Name}.{Name}.{Accessor}";
+    internal string LinkName => Accessor is null ? $"{Owner.LinkPrefix}.{Owner.Name}.{Name}" : $"{Owner.LinkPrefix}.{Owner.Name}.{Name}.{Accessor}";
 }
 
 public class VariableSymbol(
@@ -130,7 +131,7 @@ public sealed class StaticFieldSymbol(string name, SourceLocation location, Prim
     public StaticClassSymbol Owner { get; } = owner;
     public bool IsPublic { get; } = isPublic;
     public ConstantValue? Initializer { get; internal set; }
-    internal string LinkName => $"vyr.{Owner.Name}.{Name}";
+    internal string LinkName => $"{Owner.LinkPrefix}.{Owner.Name}.{Name}";
 }
 
 internal sealed class PropertySymbol(string name, SourceLocation location) : Symbol(name, location)

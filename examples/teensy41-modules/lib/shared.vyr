@@ -1,0 +1,21 @@
+import { Parity } from "Lib/parity.vyr";
+import { Start, Step } from "Lib/values.vyr";
+
+export const Bonus: i32 = Step + 1;
+
+export class[static] Shared {
+    private var value: i32 = Start;
+    private var callback: function(i32): i32 = Parity.adjust;
+
+    public function[get, noinline] total(): i32 { return Shared.value; }
+    public function[set, noinline] total(v: i32): void { Shared.value = v; }
+    public function[noinline] read(): i32 { return Shared.value; }
+    public function[noinline] operation(): function(i32): i32 { return Shared.callback; }
+
+    public function[noinline] even(n: i32): boolean {
+        if (n == 0) { return true; }
+        return Parity.odd(n - 1);
+    }
+
+    public function[inline] increment(n: i32): i32 { return n + Step; }
+}

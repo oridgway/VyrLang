@@ -20,7 +20,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-003 | Parser, tooling-ready syntax tree and error recovery | Verified |
 | C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Verified |
 | C-005 | Expressions, control flow, static methods and early native execution | Verified |
-| C-006 | Modules, imports, visibility and participating-module resolution | Planned |
+| C-006 | Modules, imports, visibility and participating-module resolution | Verified |
 | C-007 | Composite types, layouts and enums | Planned |
 | C-008 | Native arrays, slices and strings | Planned |
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Planned |
@@ -180,7 +180,23 @@ unsupported features, retain their later-phase assignments.
 **C-005 is complete and hardware-verified for its procedural witness.**
 The C-004 hardware result remains the original M2 achievement.
 See the [C-005 hardware acceptance notes](docs/SEMANTICS.md#hardware-acceptance--c-005).
-C-006 awaits approval.
+
+## C-006 — Modules and imports handoff
+
+C-006A–G are implemented and host-verified for the supported procedural
+subset. The driver discovers canonical sources from selected paths and
+explicit imports. The binder resolves declarations, aliases and constant
+dependencies across the graph, and the backend emits one LLVM module.
+The [module guide](docs/MODULES.md) records architecture, configuration
+and conformance coverage.
+
+The clean Release build had zero warnings or errors. All 302 xUnit cases
+passed, including 56 new C-006 cases and the C-004/C-005 regressions. The
+sandbox blocked the opt-in named pipe, so xUnit ran directly. The
+[multi-module witness](examples/teensy41-modules/README.md) passed O0/O2
+host-retargeted execution and ARM object, ELF and HEX checks. The C-006
+board run remains pending. The recorded C-004 and C-005 hardware evidence
+still applies to those witnesses. C-007 awaits approval.
 
 ## Phase-level acceptance direction
 

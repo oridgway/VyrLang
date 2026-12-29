@@ -1,3 +1,4 @@
+using Vyr.Compiler.Modules;
 using System.Collections.Immutable;
 using Vyr.Compiler.Diagnostics;
 using Vyr.Compiler.Lexing;
@@ -9,6 +10,7 @@ namespace Vyr.Compiler.Semantics;
 public sealed record SemanticResult(
     SyntaxTree Syntax, BoundProgram Program, ImmutableArray<SourceDiagnostic> Diagnostics)
 {
+    public ImmutableArray<SourceModule> Modules { get; init; } = [];
     public bool Success => Diagnostics.All(diagnostic => diagnostic.Severity != DiagnosticSeverity.Error);
 }
 

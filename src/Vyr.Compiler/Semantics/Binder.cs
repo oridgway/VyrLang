@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Vyr.Compiler.Diagnostics;
 using Vyr.Compiler.Lexing;
+using Vyr.Compiler.Modules;
 using Vyr.Compiler.Source;
 using Vyr.Compiler.Syntax;
 using Vyr.Compiler.Targets;
@@ -9,22 +10,34 @@ namespace Vyr.Compiler.Semantics;
 
 public static class SemanticAnalysis
 {
-    public static SemanticResult Bind(SyntaxTree syntax, TargetProfile target, bool executable = false) =>
-        new Binder(syntax, target, executable).Bind();
+    public static SemanticResult Bind(SyntaxTree syntax, TargetProfile target, bool executable = false)
+    {
+        var diagnostics = syntax.Root.Imports.Select(import => new SourceDiagnostic(
+            "VYR2501", DiagnosticSeverity.Error, DiagnosticCategory.Semantic,
+            "An import requires module discovery and configured source roots.",
+            syntax.Source.Identity, import.Location)).ToImmutableArray();
+        return Bind(new ModuleGraph([new(syntax.Source.Path ?? "", syntax, [])], diagnostics), target, executable);
+    }
+
+    public static SemanticResult Bind(ModuleGraph graph, TargetProfile target, bool executable = false) =>
+        new Binder(graph, target, executable).Bind();
 }
 
 internal sealed partial class Binder
 {
-    private readonly SyntaxTree _tree;
+    private readonly ModuleGraph _graph;
+    private readonly ModuleScope[] _modules;
+    private ModuleScope _current = null!;
+    private SyntaxTree _tree => _current.Source.Syntax;
     private readonly bool _executable;
     private readonly PrimitiveTypes _types;
     private readonly ConstantEvaluator _constants;
     private readonly List<SourceDiagnostic> _diagnostics = [];
-    private readonly Dictionary<string, Symbol> _module = new(StringComparer.Ordinal);
-    private readonly List<(ConstantSymbol Symbol, ConstantSyntax Syntax, StaticClassSymbol? Owner)> _constantDeclarations = [];
-    private readonly List<(MethodSymbol Symbol, FunctionSyntax Syntax)> _methods = [];
-    private readonly List<(StaticFieldSymbol Symbol, FieldSyntax Syntax)> _fields = [];
-    private readonly List<(AssertionSyntax Syntax, StaticClassSymbol? Owner)> _assertions = [];
+    private Dictionary<string, Symbol> _module => _current.Names;
+    private readonly List<ConstantDeclaration> _constantDeclarations = [];
+    private readonly List<(MethodSymbol Symbol, FunctionSyntax Syntax, ModuleScope Module)> _methods = [];
+    private readonly List<(StaticFieldSymbol Symbol, FieldSyntax Syntax, ModuleScope Module)> _fields = [];
+    private readonly List<(AssertionSyntax Syntax, StaticClassSymbol? Owner, ModuleScope Module)> _assertions = [];
     private readonly List<ConstantSymbol> _localConstants = [];
     private Scope _scope = new(null);
     private StaticClassSymbol? _owner;
@@ -38,9 +51,11 @@ internal sealed partial class Binder
     private PrimitiveType Boolean => _types["boolean"];
     private PrimitiveType Void => _types["void"];
 
-    internal Binder(SyntaxTree tree, TargetProfile target, bool executable)
+    internal Binder(ModuleGraph graph, TargetProfile target, bool executable)
     {
-        _tree = tree;
+        _graph = graph;
+        _modules = graph.Modules.Select((module, index) =>
+            new ModuleScope(module, graph.Modules.Length == 1 ? "vyr" : $"vyr.m{index}")).ToArray();
         _executable = executable;
         _types = new(target);
         _constants = new(_types);
@@ -48,45 +63,21 @@ internal sealed partial class Binder
 
     internal SemanticResult Bind()
     {
-        if (_tree.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
-            return new(_tree, new(_types, [], [], null, null), _tree.Diagnostics);
-
-        foreach (var import in _tree.Root.Imports)
-            Unsupported(import, "Imports");
-
-        foreach (var item in _tree.Root.Items)
+        var syntaxDiagnostics = _graph.Diagnostics.Concat(_graph.Modules.SelectMany(module => module.Syntax.Diagnostics));
+        var primary = _graph.Modules.IsEmpty
+            ? SyntaxTree.Parse(SourceText.Decode([]).Source!) : _graph.Modules[0].Syntax;
+        foreach (var module in _modules)
         {
-            var declaration = item is ModifiedDeclarationSyntax modified ? modified.Declaration : item;
-            switch (declaration)
-            {
-                case AggregateSyntax aggregate when aggregate.Keyword.Kind == TokenKind.ClassKeyword &&
-                    HasFlag(aggregate.Parameters, "static") && aggregate.BaseType is null && aggregate.Interfaces.IsEmpty:
-                    var type = new StaticClassSymbol(Text(aggregate.Name), aggregate.Location);
-                    if (DeclareModule(type))
-                        CollectClass(type, aggregate);
-                    break;
-                case ConstantSyntax constant:
-                    var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, true);
-                    if (DeclareModule(symbol))
-                        _constantDeclarations.Add((symbol, constant, null));
-                    break;
-                case AssertionSyntax assertion:
-                    _assertions.Add((assertion, null));
-                    break;
-                default:
-                    Unsupported(declaration, "This module declaration");
-                    break;
-            }
+            _current = module;
+            if (!HasSyntaxErrors(module))
+                CollectModule();
         }
+        BindImports();
+        BindModuleConstants();
 
-        foreach (var (symbol, declaration, owner) in _constantDeclarations)
+        foreach (var (field, declaration, module) in _fields)
         {
-            _owner = owner;
-            _constantPosition = declaration.Span.Start;
-            BindConstant(symbol, declaration);
-        }
-        foreach (var (field, declaration) in _fields)
-        {
+            _current = module;
             _owner = field.Owner;
             _constantPosition = declaration.Span.Start;
             if (declaration.Value is not { } initializer || initializer is MarkerSyntax)
@@ -103,15 +94,17 @@ internal sealed partial class Binder
         }
         _constantPosition = null;
 
-        foreach (var (assertion, owner) in _assertions)
+        foreach (var (assertion, owner, module) in _assertions)
         {
+            _current = module;
             _owner = owner;
             BindAssertion(assertion);
         }
 
         var bodies = ImmutableArray.CreateBuilder<BoundMethod>();
-        foreach (var (method, syntax) in _methods)
+        foreach (var (method, syntax, module) in _methods)
         {
+            _current = module;
             _owner = method.Owner;
             _method = method;
             _scope = new(null);
@@ -125,26 +118,61 @@ internal sealed partial class Binder
 
         CheckInlineCycles(bodies);
 
-        if (_executable)
+        if (_executable && !syntaxDiagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
         {
             if (_entry is null)
-                Report(_tree.Root.Location, "An executable requires one entry method.");
+                Report(primary.Root.Location, "An executable requires one entry method.");
             if (_panic is null)
-                Report(_tree.Root.Location, "An executable requires one panic handler.");
+                Report(primary.Root.Location, "An executable requires one panic handler.");
         }
 
-        return new(_tree, new(_types, bodies.ToImmutable(),
+        return new(primary, new(_types, bodies.ToImmutable(),
             [.. _constantDeclarations.Select(item => item.Symbol), .. _localConstants], _entry, _panic)
             { Fields = [.. _fields.Select(item => item.Symbol)] },
-            [.. _tree.Diagnostics, .. _diagnostics.OrderBy(error => error.Location?.Span.Start)]);
+            [.. syntaxDiagnostics, .. _diagnostics.OrderBy(error => error.Identity.Path, StringComparer.Ordinal)
+                .ThenBy(error => error.Location?.Span.Start)])
+        { Modules = _graph.Modules };
     }
 
-    private bool DeclareModule(Symbol symbol)
+    private void CollectModule()
+    {
+        foreach (var item in _tree.Root.Items)
+        {
+            bool exported = item is ModifiedDeclarationSyntax;
+            var declaration = item is ModifiedDeclarationSyntax modified ? modified.Declaration : item;
+            switch (declaration)
+            {
+                case AggregateSyntax aggregate when aggregate.Keyword.Kind == TokenKind.ClassKeyword &&
+                    HasFlag(aggregate.Parameters, "static") && aggregate.BaseType is null && aggregate.Interfaces.IsEmpty:
+                    var type = new StaticClassSymbol(Text(aggregate.Name), aggregate.Location) { LinkPrefix = _current.LinkPrefix };
+                    if (DeclareModule(type, exported))
+                        CollectClass(type, aggregate);
+                    break;
+                case ConstantSyntax constant:
+                    var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, exported);
+                    if (DeclareModule(symbol, exported))
+                        _constantDeclarations.Add(new(symbol, constant, null, _current));
+                    break;
+                case AssertionSyntax assertion:
+                    _assertions.Add((assertion, null, _current));
+                    break;
+                default:
+                    Unsupported(declaration, "This module declaration");
+                    break;
+            }
+        }
+    }
+
+    private bool DeclareModule(Symbol symbol, bool exported)
     {
         if (IsProtected(symbol.Name))
             Report(symbol.Location, $"'{symbol.Name}' is a protected type or intrinsic name.");
         else if (_module.TryAdd(symbol.Name, symbol))
+        {
+            if (exported)
+                _current.Exports.Add(symbol.Name, symbol);
             return true;
+        }
         else
             Report(symbol.Location, $"Duplicate module declaration '{symbol.Name}'.");
         return false;
@@ -156,7 +184,7 @@ internal sealed partial class Binder
         {
             if (item is AssertionSyntax assertion)
             {
-                _assertions.Add((assertion, owner));
+                _assertions.Add((assertion, owner, _current));
                 continue;
             }
 
@@ -175,12 +203,12 @@ internal sealed partial class Binder
                 case ConstantSyntax constant:
                     var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, visible);
                     if (DeclareMember(owner, symbol))
-                        _constantDeclarations.Add((symbol, constant, owner));
+                        _constantDeclarations.Add(new(symbol, constant, owner, _current));
                     break;
                 case FunctionSyntax function when function.Body is not null && function.Assembly is null:
                     var method = CollectMethod(owner, function, visible);
                     if (method.Accessor is not null ? AddAccessor(owner, method) : DeclareMember(owner, method))
-                        _methods.Add((method, function));
+                        _methods.Add((method, function, _current));
                     break;
                 case FieldSyntax field:
                     if (field.Parameters is { Items.IsEmpty: false } ||
@@ -190,7 +218,7 @@ internal sealed partial class Binder
                     var slot = new StaticFieldSymbol(Text(field.Name), field.Location, fieldType,
                         !field.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword), owner, visible);
                     if (DeclareMember(owner, slot))
-                        _fields.Add((slot, field));
+                        _fields.Add((slot, field, _current));
                     break;
                 default:
                     Unsupported(member.Declaration, "This static class member");
@@ -590,7 +618,7 @@ internal sealed partial class Binder
     {
         if (IsProtected(symbol.Name) || _module.GetValueOrDefault(symbol.Name) is StaticClassSymbol)
             Report(symbol.Location, $"'{symbol.Name}' is a protected or accessible type qualifier.");
-        else if (_scope.Find(symbol.Name) is not null)
+        else if (_scope.Find(symbol.Name) is not null || _module.GetValueOrDefault(symbol.Name) is ConstantSymbol)
             Report(symbol.Location, $"Duplicate or shadowing declaration '{symbol.Name}'.");
         else
             _scope.Values.Add(symbol.Name, symbol);
