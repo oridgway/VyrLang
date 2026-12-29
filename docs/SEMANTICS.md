@@ -31,7 +31,9 @@ hardware result applies to the separate handwritten IR image.
 
 C-006 applies this procedural subset to the participating module graph.
 See [modules and imports](MODULES.md) for cross-module visibility,
-constant dependencies and the latest artifact tests.
+constant dependencies and the C-006 artifact tests. The subsequent
+physical results are recorded in the [C-006 hardware acceptance record](#hardware-acceptance--c-006)
+below.
 
 The single-module path supports static classes, primitive module and class
 constants, initialized static fields, primitive getter/setter properties,
@@ -251,3 +253,45 @@ build are unchanged; no further automated test run is claimed. M2 remains
 the original C-004 hardware milestone. Unsupported features, later target
 conformance and performance verification remain assigned to subsequent
 work packages.
+
+## Hardware acceptance — C-006
+
+**Date:** 29 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witness:** `examples/teensy41-modules/main.vyr` and its explicitly imported
+modules, built with the `vyr.O0.json` and `vyr.O2.json` manifests.
+
+The user reported: “Ok LED is lit for both of them looking good then.”
+
+| Optimisation | Host-retargeted execution / ARM artifact verification | Physical witness execution |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The multi-module witness imports constants and resolves the same exported
+static class through two aliases under overlapping logical roots. Its
+entry checks that writes and reads through both aliases observe one
+canonical static storage slot. The witness additionally exercises static
+accessors, an indirect cross-module call, mandatory cross-module inlining,
+mutual recursion through a legal import cycle and independent same-named
+declarations in different source modules.
+
+The existing board startup calls the generated `__vyr_entry(): i32`
+boundary and lights the orange pin 13 success LED only after a zero
+result. The user-confirmed illuminated LEDs indicate successful completion
+of both source-authored multi-module firmware images.
+
+**C-006 physical smoke acceptance is complete.** The original M1 and M2
+achievements remain recorded under C-004. The 302 passing xUnit cases
+(including 56 new C-006 cases) and zero-warning, zero-error Release build
+are the recorded automated C-006 results; no additional automated run
+is claimed here.
+
+This hardware result establishes successful execution of the witness as a
+whole at both optimisation levels. It does not independently verify every
+generated instruction, all filesystem resolution and visibility cases,
+or full native ABI and target conformance. The deferred nominal type,
+failure, aspect, signal, allocator and representation dependency coverage
+described in MODULES.md remains assigned to subsequent phases. The red
+bootloader LED state and instrumented execution traces were not separately
+reported for these runs.

@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001, C-004 and C-005 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001, C-004, C-005 and C-006 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -194,9 +194,31 @@ The clean Release build had zero warnings or errors. All 302 xUnit cases
 passed, including 56 new C-006 cases and the C-004/C-005 regressions. The
 sandbox blocked the opt-in named pipe, so xUnit ran directly. The
 [multi-module witness](examples/teensy41-modules/README.md) passed O0/O2
-host-retargeted execution and ARM object, ELF and HEX checks. The C-006
-board run remains pending. The recorded C-004 and C-005 hardware evidence
-still applies to those witnesses. C-007 awaits approval.
+host-retargeted execution and ARM object, ELF and HEX checks.
+
+### C-006 physical hardware acceptance
+
+On 29 December 2026, the user confirmed that the orange pin 13 LED was
+illuminated for both the O0 and O2 multi-module witness images on a
+physical Teensy 4.1. The platform harness illuminates the success LED
+after the source entry returns zero. The witness checks imported constants,
+canonical module identity and shared static storage through aliases from
+overlapping logical roots, static accessors, cross-module indirect calls,
+mandatory cross-module inlining and mutual recursion through a legal
+import cycle. It also distinguishes same-named declarations in separate
+modules.
+
+Both optimisation levels passed the user-confirmed physical smoke test.
+This supplements the recorded 302 passing host regression cases and ARM
+artifact checks; earlier C-004 and C-005 hardware results remain separate
+evidence. It does not establish exhaustive path-resolution, visibility,
+native ABI or target instruction conformance. Coverage involving
+unsupported declaration categories remains deferred to the relevant
+later phases.
+
+**C-006 is complete and hardware-verified for its multi-module witness.**
+See the [C-006 hardware acceptance record](docs/SEMANTICS.md#hardware-acceptance--c-006).
+C-007 awaits approval.
 
 ## Phase-level acceptance direction
 

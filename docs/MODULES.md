@@ -87,7 +87,8 @@ The [module firmware guide](../examples/teensy41-modules/README.md) builds
 O0 and O2 ARM objects and ELF/HEX images. Both ELF images had no undefined
 dependencies. The tests inspect mandatory cross-module inlining, callable
 invocation and hard-float attributes. The host-retargeted source passed
-at both levels. The physical C-006 board test remains pending.
+at both levels. Physical execution of both images is now user-confirmed;
+see the hardware acceptance record below.
 
 | Vectors | C-006 evidence |
 |---|---|
@@ -98,3 +99,30 @@ at both levels. The physical C-006 board test remains pending.
 | MOD-16, 22 | Inheritance, aggregate representation and aspect cases are deferred. Constant cycles are covered by MOD-20. |
 | MOD-20–21 | Imported initializers, same-module order, cycles through skipped constant branches, and static field access through immutable aliases. |
 | MOD-23–24 | Shared static storage and unique entry/panic declarations through aliases. Signal, allocator, composite and other unsupported declaration categories remain deferred. |
+
+## Hardware acceptance — C-006
+
+On 29 December 2026, the user reported the orange pin 13 LED was lit
+for both the O0 and O2 multi-module witness images on a physical
+Teensy 4.1. The board startup illuminates this success indicator after
+the generated Vyr entry returns zero.
+
+| Optimisation | Host execution and ARM artifact checks | Physical witness |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The witness checks imported constants, aliases under overlapping logical
+roots sharing canonical static storage, static accessors, indirect
+cross-module invocation, mandatory cross-module inlining, mutual recursion
+through a legal import cycle and distinct same-named module declarations.
+
+**C-006 physical smoke acceptance is complete.** This is evidence of
+successful execution of the witness as a whole, not exhaustive
+module-resolution, instruction-level or native ABI conformance.
+The deferred coverage listed above remains assigned to later phases.
+The recorded 302 passing automated cases are unchanged; no additional
+automated test run is claimed.
+
+See the [semantic implementation and hardware record](SEMANTICS.md#hardware-acceptance--c-006)
+and [roadmap](../ROADMAP.md#c-006-physical-hardware-acceptance).
