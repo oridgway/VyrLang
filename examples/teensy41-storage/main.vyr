@@ -1,0 +1,61 @@
+layout Registers {
+    volatile word: u32;
+    volatile half: u16;
+    volatile octet: u8;
+}
+
+const Gpio7: address = 0x42004000;
+const DirectionOffset: usize = 4;
+const[extern: "__data_start"] InitialisedData: address;
+
+class[static] Main {
+    private var[alignment: 4, section: ".vyr.noinit.storage"] bus: Registers = uninitialized;
+    private var[section: ".data.storage"] values: Array<u32>[3] = [11, 22, 33];
+    private var alias: writable u32 = writable Main.values[0];
+
+    private function[noinline] add(slot: writable u32, amount: u32): void {
+        slot = slot + amount;
+    }
+
+    public function[noinline] exercise(base: address): i32 {
+        var bytes: writable volatile u8 = writable volatile u8 at (base + 6);
+        var halves: writable volatile u16 = writable volatile u16 at (base + 4);
+        var words: writable volatile u32 = writable volatile u32 at base;
+        bytes = 17;
+        halves = 257;
+        words = 100;
+        discard bytes;
+        discard halves;
+        discard words;
+        discard words;
+        words = words;
+        if (bytes != 17 || halves != 257 || words != 100) { return 1; }
+
+        Main.add(writable Main.alias, 1);
+        var slot: writable u32 = writable Main.alias;
+        Main.alias = writable Main.values[1];
+        Main.add(writable Main.alias, 2);
+        if (slot != 12 || Main.alias != 24) { return 2; }
+
+        var origin = addr Main.values;
+        var roundtrip: address = (origin as usize) as address;
+        var mapped: writable Slice<u32> = writable Slice<u32> at roundtrip length 3;
+        mapped[2] = 34;
+        var last: view u32 = view u32 at (origin + 8);
+        if (last != 34 || ((addr last) - origin) != (8 as isize)) { return 3; }
+        (writable u32 at (origin + 8)) = 35;
+        if (last != 35) { return 5; }
+        return 0;
+    }
+
+    public function[entry] run(): i32 {
+        var answer = Main.exercise(addr Main.bus);
+        if (answer != 0) { return answer; }
+        var direction: view volatile u32 = view volatile u32 at (Gpio7 + DirectionOffset);
+        if ((direction & 8) == 0) { return 4; }
+        if (((InitialisedData as usize) & 3) != 0) { return 6; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

@@ -9,7 +9,7 @@ internal sealed partial class LlvmEmitter
     {
         if (_needsCharacterMove)
             Line("""
-                define internal void @vyr.move.characters(ptr %destination, ptr %source, i32 %count) nounwind {
+                define internal void @vyr.move.characters(ptr %destination, ptr %source, i32 %count) nounwind null_pointer_is_valid {
                 entry:
                   %backward = icmp ugt ptr %destination, %source
                   br label %test
@@ -32,7 +32,7 @@ internal sealed partial class LlvmEmitter
                 """);
         if (_needsCharacterCompare)
             Line("""
-                define internal i1 @vyr.equal.characters(ptr %left, i32 %leftCount, ptr %right, i32 %rightCount) nounwind {
+                define internal i1 @vyr.equal.characters(ptr %left, i32 %leftCount, ptr %right, i32 %rightCount) nounwind null_pointer_is_valid {
                 entry:
                   %same = icmp eq i32 %leftCount, %rightCount
                   br i1 %same, label %test, label %different

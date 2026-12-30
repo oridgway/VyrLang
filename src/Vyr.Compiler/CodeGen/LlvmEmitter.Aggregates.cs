@@ -19,9 +19,15 @@ internal sealed partial class LlvmEmitter
         if (value.Type.Kind == PrimitiveKind.Slice)
         {
             var relocation = value.Slice!;
-            string storage = relocation.Storage is { } field ? $"@{field.LinkName}" : AggregateAddress(relocation.Text!.Value);
-            return ("<{ i32, i32 }>",
-                $"<{{ i32 ptrtoint (ptr getelementptr (i8, ptr {storage}, i32 {relocation.Offset}) to i32), i32 {value.Bits} }}>");
+            string address;
+            if (relocation.MappedAddress is { } mapped)
+                address = Literal(mapped);
+            else
+            {
+                string storage = relocation.Storage is { } field ? $"@{field.LinkName}" : AggregateAddress(relocation.Text!.Value);
+                address = $"ptrtoint (ptr getelementptr (i8, ptr {storage}, i32 {relocation.Offset}) to i32)";
+            }
+            return ("<{ i32, i32 }>", $"<{{ i32 {address}, i32 {value.Bits} }}>");
         }
         if (value.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String)
             return CollectionConstant(value);
@@ -79,6 +85,20 @@ internal sealed partial class LlvmEmitter
 
     private void Copy(string destination, string source, PrimitiveType type)
     {
+        if (type.Kind == PrimitiveKind.Slice)
+        {
+            var sourceCount = Scratch();
+            var destinationCount = Scratch();
+            var address = Scratch();
+            var count = Scratch();
+            Op($"{sourceCount} = getelementptr i8, ptr {source}, i32 {program.Types.Target.PointerSize}");
+            Op($"{destinationCount} = getelementptr i8, ptr {destination}, i32 {program.Types.Target.PointerSize}");
+            Op($"{address} = load i32, ptr {source}, align 4");
+            Op($"{count} = load i32, ptr {sourceCount}, align 4");
+            Op($"store i32 {address}, ptr {destination}, align 4");
+            Op($"store i32 {count}, ptr {destinationCount}, align 4");
+            return;
+        }
         _needsCopy = true;
         Op($"call void @vyr.copy.value(ptr {destination}, ptr {source}, i32 {program.Types.Representation(type).Size})");
     }
@@ -104,7 +124,7 @@ internal sealed partial class LlvmEmitter
         // They also prevent LLVM from rewriting the helper into a hosted memcall.
         if (_needsCopy)
             Line("""
-                define internal void @vyr.copy.value(ptr %destination, ptr %source, i32 %size) nounwind {
+                define internal void @vyr.copy.value(ptr %destination, ptr %source, i32 %size) nounwind null_pointer_is_valid {
                 start:
                   br label %test
                 test:
@@ -124,7 +144,7 @@ internal sealed partial class LlvmEmitter
                 """);
         if (_needsClear)
             Line("""
-                define internal void @vyr.clear.padding(ptr %destination, i32 %size) nounwind {
+                define internal void @vyr.clear.padding(ptr %destination, i32 %size) nounwind null_pointer_is_valid {
                 start:
                   br label %test
                 test:

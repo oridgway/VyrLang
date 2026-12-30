@@ -26,6 +26,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private bool _implicitPanic;
     private bool _explicitPanic;
     private readonly HashSet<int> _fmaWidths = [];
+    private readonly HashSet<string> _externalAddresses = new(StringComparer.Ordinal);
 
     internal string Emit()
     {
@@ -38,13 +39,15 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         {
             if (field.Uninitialized)
             {
-                Line($"@{field.LinkName} = hidden global {StorageType(field.Type)} zeroinitializer, section \".vyr.noinit\", align {Align(field.Type)}");
+                string section = QuoteName(field.Section ?? ".vyr.noinit");
+                Line($"@{field.LinkName} = hidden global {StorageType(field.Type)} zeroinitializer, section {section}, align {Align(field)}");
                 continue;
             }
             var initializer = field.Initializer ?? throw new InvalidOperationException("Expected a static initializer.");
-            string storage = field.IsMutable ? "global" : "constant";
+            const string storage = "global";
             var (type, value) = field.Type.IsAggregate ? AggregateConstant(initializer) : (StorageType(field.Type), Literal(initializer));
-            Line($"@{field.LinkName} = hidden {storage} {type} {value}, align {Align(field.Type)}");
+            string placement = field.Section is { } name ? $", section {QuoteName(name)}" : "";
+            Line($"@{field.LinkName} = hidden {storage} {type} {value}{placement}, align {Align(field)}");
         }
         foreach (var method in program.Methods)
             EmitMethod(method);
@@ -52,6 +55,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         EmitMessages();
         EmitAggregateHelpers();
         EmitCollectionHelpers();
+        foreach (string symbol in _externalAddresses.Order(StringComparer.Ordinal))
+            Line($"@{QuoteName(symbol)} = external global i8");
         foreach (var width in _fmaWidths.Order())
         {
             string type = width == 32 ? "float" : "double";
@@ -68,7 +73,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         var arguments = string.Join(", ", symbol.Result.IsAggregate ? parameters.Prepend("ptr %out") : parameters);
         string never = symbol.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
         string inline = symbol.Inline ? " alwaysinline" : symbol.NoInline ? " noinline" : "";
-        Line($"define hidden {ResultType(symbol.Result)} @{symbol.LinkName}({arguments}) nounwind{never}{inline} {{");
+        Line($"define hidden {ResultType(symbol.Result)} @{symbol.LinkName}({arguments}) nounwind{never}{inline} null_pointer_is_valid {{");
         _slots.Clear();
         _scratch = 0;
         for (int index = 0; index < method.Slots.Length; index++)
@@ -81,7 +86,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 foreach (var temporary in method.AggregateTemporaries)
                     Op($"{Value(temporary)} = alloca {StorageType(temporary.Type)}, align {Align(temporary.Type)}");
                 foreach (var slot in method.Slots)
-                    Op($"{Slot(slot)} = alloca {StorageType(slot.Type)}, align {Align(slot.Type)}");
+                    Op($"{Slot(slot)} = alloca {StorageType(slot.Type)}, align {Align(slot)}");
                 for (int index = 0; index < symbol.Parameters.Length; index++)
                     WriteSlot(symbol.Parameters[index], $"%p{index}");
             }
@@ -120,10 +125,10 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 Op($"{Value(address.Result)} = ptrtoint ptr {location} to {Type(address.Result.Type)}");
                 break;
             case ReadPlace read:
-                ReadStorage(read.Result, Address(read.Place), read.Place.Alignment);
+                ReadStorage(read.Result, Address(read.Place), read.Place.Alignment, read.Place.Volatile);
                 break;
             case WritePlace write:
-                WriteStorage(write.Value.Type, Value(write.Value), Address(write.Place), write.Place.Alignment);
+                WriteStorage(write.Value.Type, Value(write.Value), Address(write.Place), write.Place.Alignment, write.Place.Volatile);
                 break;
             case ClearPadding clear:
                 var padding = Address(clear.Place);
@@ -176,7 +181,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private void WriteSlot(VariableSymbol slot, string value) =>
         WriteStorage(slot.Type, value, Slot(slot), Align(slot.Type));
 
-    private void ReadStorage(Operand result, string address, int align)
+    private void ReadStorage(Operand result, string address, int align, bool volatility = false)
     {
         if (result.Type.IsAggregate)
         {
@@ -185,12 +190,12 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         }
         bool boolean = result.Type.Kind == PrimitiveKind.Boolean;
         string target = boolean ? Scratch() : Value(result);
-        Op($"{target} = load {StorageType(result.Type)}, ptr {address}, align {align}");
+        Op($"{target} = load {(volatility ? "volatile " : "")}{StorageType(result.Type)}, ptr {address}, align {(volatility ? program.Types.Representation(result.Type).Size : align)}");
         if (boolean)
             Op($"{Value(result)} = trunc i8 {target} to i1");
     }
 
-    private void WriteStorage(PrimitiveType type, string value, string address, int align)
+    private void WriteStorage(PrimitiveType type, string value, string address, int align, bool volatility = false)
     {
         if (type.IsAggregate)
         {
@@ -203,7 +208,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
             Op($"{widened} = zext i1 {value} to i8");
             value = widened;
         }
-        Op($"store {StorageType(type)} {value}, ptr {address}, align {align}");
+        Op($"store {(volatility ? "volatile " : "")}{StorageType(type)} {value}, ptr {address}, align {(volatility ? program.Types.Representation(type).Size : align)}");
     }
 
     private string Address(MemoryPlace place)
@@ -438,6 +443,12 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     {
         if (value.Type.IsAggregate)
             return AggregateAddress(value);
+        if (value.Address is { } relocation)
+        {
+            if (relocation.External)
+                _externalAddresses.Add(relocation.Symbol);
+            return $"ptrtoint (ptr getelementptr (i8, ptr @{QuoteName(relocation.Symbol)}, i32 {relocation.Offset}) to i32)";
+        }
         if (value.Reference is { } reference)
             return $"@{reference.LinkName}";
         string bits = value.Bits.ToString(CultureInfo.InvariantCulture);
@@ -460,6 +471,9 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         PrimitiveKind.Composite or PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice => $"[{program.Types.Representation(type).Size} x i8]",
         _ => Type(type),
     };
+    private int Align(VariableSymbol slot) => Math.Max(slot.PlacementAlignment, Align(slot.Type));
+    private static string QuoteName(string name) => "\"" + name.Replace("\\", "\\5C", StringComparison.Ordinal)
+        .Replace("\"", "\\22", StringComparison.Ordinal) + "\"";
     private int Align(PrimitiveType type) => program.Types.Representation(type).Alignment;
     private string Value(Operand value) => value.Immediate is { } literal ? Literal(literal) : $"%t{value.Temporary}";
     private string Typed(Operand value) => $"{Type(value.Type)} {Value(value)}";

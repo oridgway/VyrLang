@@ -12,6 +12,9 @@ public static partial class SemanticLowering
         {
             BoundRead read when _iterationBindings.TryGetValue(read.Variable, out var alias) => alias,
             BoundRead read => Place(read.Variable),
+            BoundDereference access => new(null, null, access.Type, 0,
+                types.Representation(access.Type).Alignment, IndirectAddress: Value(access.Reference),
+                Volatile: access.Reference.Type.VolatileAccess),
             BoundCompositeField field => Place(field),
             BoundCollectionIndex index => Place(index),
             _ => Place(Value(expression)),
@@ -166,7 +169,7 @@ public static partial class SemanticLowering
             var address = ReadAt(location, source with { Type = types["address"] });
             var count = ReadAt(location, source with { Type = usize, Offset = source.Offset + pointerSize });
             // The descriptor holds no strengthened alignment guarantee.
-            return (new(null, null, type, 0, 1, IndirectAddress: address), count);
+            return (new(null, null, type, 0, 1, IndirectAddress: address, Volatile: type.VolatileAccess), count);
         }
 
         private Operand LowerStringCopy(BoundStringCopy copy)
@@ -216,6 +219,34 @@ public static partial class SemanticLowering
             Add(new WritePlace(location, receiver with { Type = usize },
                 BinaryValue(location, TokenKind.Plus, count, other.Count, usize)));
             return null;
+        }
+
+        private Operand LowerMappedSlice(BoundMappedSlice mapping)
+        {
+            var location = mapping.Location;
+            var address = Value(mapping.Address);
+            var count = CheckedIndex(location, Value(mapping.Count), 7);
+            var usize = types["usize"];
+            var wide = types["u64"];
+            var boolean = types["boolean"];
+            var element = types.Representation(mapping.Type.Element!);
+            var byteCount = BinaryValue(location, TokenKind.Star, ConvertInteger(location, count, wide),
+                Integer(wide, (ulong)element.Size), wide);
+            var exclusive = BinaryValue(location, TokenKind.Plus, ConvertInteger(location, address, wide), byteCount, wide);
+            Require(location, BinaryValue(location, TokenKind.LessEquals, exclusive, Integer(wide, uint.MaxValue), boolean), 7);
+            if (element.Alignment > 1)
+            {
+                var mask = BinaryValue(location, TokenKind.Ampersand, address,
+                    Integer(address.Type, (uint)element.Alignment - 1), address.Type);
+                var aligned = BinaryValue(location, TokenKind.EqualsEquals, mask, Integer(address.Type, 0), boolean);
+                var empty = BinaryValue(location, TokenKind.EqualsEquals, count, Integer(usize, 0), boolean);
+                Require(location, BinaryValue(location, TokenKind.Pipe, empty, aligned, boolean), 7);
+            }
+            var result = Temp(mapping.Type);
+            var place = Place(result);
+            Add(new WritePlace(location, place with { Type = address.Type }, address));
+            Add(new WritePlace(location, place with { Type = usize, Offset = types.Target.PointerSize }, count));
+            return result;
         }
 
         private Operand LowerSlice(BoundSlice slice)

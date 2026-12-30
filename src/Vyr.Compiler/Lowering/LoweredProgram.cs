@@ -55,7 +55,7 @@ public sealed record SwitchDispatch(SourceLocation Location, Operand Value, int 
 
 // Either a declared slot or a captured snapshot is the base of a fixed field path.
 public readonly record struct MemoryPlace(VariableSymbol? Slot, Operand? Snapshot,
-    PrimitiveType Type, long Offset, int Alignment, Operand? DynamicOffset = null, Operand? IndirectAddress = null);
+    PrimitiveType Type, long Offset, int Alignment, Operand? DynamicOffset = null, Operand? IndirectAddress = null, bool Volatile = false);
 public sealed record ReadPlace(SourceLocation Location, Operand Result, MemoryPlace Place) : Instruction(Location);
 public sealed record WritePlace(SourceLocation Location, MemoryPlace Place, Operand Value) : Instruction(Location);
 public sealed record ClearPadding(SourceLocation Location, MemoryPlace Place, long Count) : Instruction(Location);

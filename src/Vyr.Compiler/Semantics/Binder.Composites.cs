@@ -84,7 +84,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            var value = BindExpression(item.Value, field.Type);
+            var value = BindExpression(item.Value, field.Type, storagePath: Unwrap(item.Value) is ArrayLiteralSyntax or CompositeLiteralSyntax);
             if (!seen.Add(field))
                 Report(item.Location, $"Duplicate initializer for field '{name}'.");
             else

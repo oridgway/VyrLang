@@ -107,3 +107,14 @@ public sealed record BoundStringOperation(SourceLocation Location, PrimitiveType
 
 public sealed record BoundCollectionAddress(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver)
     : BoundExpression(Location, Type);
+
+public sealed record BoundReference(SourceLocation Location, PrimitiveType Type, BoundExpression Target)
+    : BoundExpression(Location, Type);
+public sealed record BoundMappedReference(SourceLocation Location, PrimitiveType Type, BoundExpression Address)
+    : BoundExpression(Location, Type);
+public sealed record BoundDereference(SourceLocation Location, PrimitiveType Type, BoundExpression Reference)
+    : BoundExpression(Location, Type);
+public sealed record BoundMappedSlice(SourceLocation Location, PrimitiveType Type, BoundExpression Address,
+    BoundExpression Count) : BoundExpression(Location, Type);
+public sealed record BoundWriteStorage(SourceLocation Location, BoundExpression Target, BoundExpression Value)
+    : BoundStatement(Location);

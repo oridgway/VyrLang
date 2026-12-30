@@ -40,7 +40,7 @@ internal sealed partial class Binder
         var seen = new HashSet<ulong>();
         var arms = ImmutableArray.CreateBuilder<BoundSwitchArm>();
         int fallback = -1;
-        int? selected = value.Constant is null ? null : -1;
+        int? selected = value.Constant is { Address: null } ? -1 : null;
 
         foreach (var arm in syntax.Arms)
         {
@@ -51,7 +51,7 @@ internal sealed partial class Binder
             foreach (var label in arm.Values)
             {
                 var expression = BindExpression(label, value.Type);
-                if (expression.Constant is not { } constant)
+                if (expression.Constant is not { Address: null } constant)
                 {
                     if (expression.Type != Error)
                         Report(label.Location, "A case label must be a fully evaluable constant.");
@@ -60,7 +60,7 @@ internal sealed partial class Binder
                 if (!seen.Add(constant.Bits))
                     Report(label.Location, "Duplicate switch case value.");
                 labels.Add(constant);
-                if (value.Constant is { } discriminator && constant.Bits == discriminator.Bits)
+                if (value.Constant is { Address: null } discriminator && constant.Bits == discriminator.Bits)
                     selected = arms.Count;
             }
             arms.Add(new(arm.Location, labels.ToImmutable(), isDefault, BindBlock(arm.Body)));
@@ -185,6 +185,8 @@ internal sealed partial class Binder
                 case BoundBlock block: foreach (var statement in block.Statements) pending.Push(statement); break;
                 case BoundLocal { Initializer: { } value }: pending.Push(value); break;
                 case BoundAssign assignment: pending.Push(assignment.Value); break;
+                case BoundWriteStorage storageWrite:
+                    pending.Push(storageWrite.Target); pending.Push(storageWrite.Value); break;
                 case BoundAssignElement elementAssignment:
                     pending.Push(elementAssignment.Target); pending.Push(elementAssignment.Value); break;
                 case BoundAssignField fieldAssignment:
@@ -219,6 +221,10 @@ internal sealed partial class Binder
                     if (slice.End is { } end) pending.Push(end);
                     break;
                 case BoundSliceProperty property: pending.Push(property.Receiver); break;
+                case BoundReference reference: pending.Push(reference.Target); break;
+                case BoundDereference access: pending.Push(access.Reference); break;
+                case BoundMappedReference mapping: pending.Push(mapping.Address); break;
+                case BoundMappedSlice mapping: pending.Push(mapping.Address); pending.Push(mapping.Count); break;
                 case BoundCollectionAddress address: pending.Push(address.Receiver); break;
                 case BoundSliceAddress address: pending.Push(address.Receiver); break;
                 case BoundStringCopy copy: pending.Push(copy.Source); break;

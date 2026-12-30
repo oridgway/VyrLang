@@ -68,7 +68,7 @@ internal sealed partial class Binder
                 case FieldSyntax field:
                     _constantPosition = field.Span.Start;
                     var type = ResolveType(field.Type!);
-                    if (ArrayLeaf(type).Kind is PrimitiveKind.Callable or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice)
+                    if (ArrayLeaf(type).Kind is PrimitiveKind.Callable or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice or PrimitiveKind.Binding)
                     {
                         Report(field.Location, "Field type cannot be stored in a composite.");
                         type = Error;
@@ -192,7 +192,7 @@ internal sealed partial class Binder
             {
                 _constantPosition = bytes.Span.Start;
                 var count = BindExpression(bytes.Count, _types["usize"]);
-                if (count.Constant is { } size)
+                if (count.Constant is { Address: null } size)
                 {
                     if (size.Bits != 0)
                         padding.Add(new(offset, (long)size.Bits));
@@ -293,7 +293,7 @@ internal sealed partial class Binder
                     _constantPosition = item.Span.Start;
                     var expression = BindExpression(item.Value, underlying);
                     member.ResolvedType = symbol.Type;
-                    if (expression.Constant is not { } value)
+                    if (expression.Constant is not { Address: null } value)
                     {
                         if (expression.Type != Error)
                             Report(item.Location, "An enum member requires a fully evaluable underlying value.");

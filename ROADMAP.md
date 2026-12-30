@@ -23,7 +23,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-006 | Modules, imports, visibility and participating-module resolution | Verified |
 | C-007 | Composite types, layouts and enums | Verified |
 | C-008 | Native arrays, slices and strings | Verified |
-| C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Planned |
+| C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Host and ARM artifacts verified; board witness pending |
 | C-010 | Classes, constructors and embedded composition | Planned |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Planned |
 | C-012 | Allocators, providers, acquisition and release | Planned |
@@ -286,7 +286,17 @@ M1 and M2 remain the original C-004 accomplishments, and M3 remains
 scheduled after C-009.
 
 See the [C-008 hardware acceptance record](docs/COLLECTIONS.md#hardware-acceptance--c-008).
-C-009 awaits approval.
+### C-009 — Storage access, addresses, qualifiers and lifetime
+
+C-009 adds ordinary non-owning bindings, explicit address and slice
+mappings, symbolic relocations, placement, and target-width volatile
+accesses. The clean Release build passed with zero warnings and errors.
+All 400 tests passed with the opt-in toolchain checks enabled. LLVM and ARM artifact checks and the RAM host witness pass
+at O0 and O2. Physical verification and final M3 acceptance remain pending.
+See the [storage implementation record](docs/STORAGE.md) and
+[build and flashing instructions](examples/teensy41-storage/README.md).
+
+C-010 awaits approval.
 
 ## Phase-level acceptance direction
 

@@ -13,6 +13,8 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
+        <None Include="../../examples/teensy41-storage/main.vyr" Link="fixtures/semantic/storage.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../examples/teensy41-collections/main.vyr" Link="fixtures/semantic/collections.vyr"
               CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../examples/teensy41-modules/**/*.vyr" Link="fixtures/modules/%(RecursiveDir)%(Filename)%(Extension)"

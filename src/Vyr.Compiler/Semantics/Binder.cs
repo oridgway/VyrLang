@@ -106,7 +106,14 @@ internal sealed partial class Binder
         {
             EnsureStoredRepresentation(method.Result, method.Location);
             foreach (var parameter in method.Parameters)
+            {
                 EnsureStoredRepresentation(parameter.Type, parameter.Location);
+                ValidatePlacedVolatility(parameter);
+                if (parameter.Type.ContainsVolatile)
+                    Report(parameter.Location, "Volatile field storage cannot be passed by value.");
+            }
+            if (method.Result.ContainsVolatile)
+                Report(method.Location, "Volatile field storage cannot be returned by value.");
         }
         BindModuleConstants();
         foreach (var field in _defaults.Keys)
@@ -118,12 +125,17 @@ internal sealed partial class Binder
             _current = module;
             _owner = field.Owner;
             _constantPosition = declaration.Span.Start;
+            ApplyPlacement(field, declaration.Parameters);
+            ValidatePlacedVolatility(field);
             if (declaration.Value is MarkerSyntax { Token.Kind: TokenKind.UninitializedKeyword } &&
-                field.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice)
+                field.Type.Kind is not (PrimitiveKind.Error or PrimitiveKind.Void or PrimitiveKind.Never))
             {
                 if (!field.IsMutable || field.Type.ContainsReadonly)
                     Report(declaration.Location, "Uninitialized storage requires mutable storage without readonly constituents.");
                 field.Uninitialized = true;
+                if (field.Section is { } uninitialisedSection && uninitialisedSection != ".vyr.noinit" &&
+                    !uninitialisedSection.StartsWith(".vyr.noinit.", StringComparison.Ordinal))
+                    Report(declaration.Location, "The target requires a .vyr.noinit section for uninitialised static storage.");
                 continue;
             }
             if (declaration.Value is not { } initializer || initializer is MarkerSyntax)
@@ -133,6 +145,9 @@ internal sealed partial class Binder
             }
             if (field.Type == Error)
                 continue;
+            if (field.Section is { } section && section != ".data" && !section.StartsWith(".data.", StringComparison.Ordinal) &&
+                (field.IsMutable || section != ".rodata" && !section.StartsWith(".rodata.", StringComparison.Ordinal)))
+                Report(declaration.Location, "The target cannot initialise static storage in this section.");
             _bindingStaticInitializer = true;
             var value = BindExpression(initializer, field.Type);
             _bindingStaticInitializer = false;
@@ -264,14 +279,15 @@ internal sealed partial class Binder
                         _methods.Add((method, function, _current));
                     break;
                 case FieldSyntax field:
-                    if (field.Parameters is { Items.IsEmpty: false } ||
-                        field.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword))
-                        Unsupported(field, "This static field configuration");
                     var fieldType = field.Type is { } explicitType ? ResolveType(explicitType) : Error;
-                    if (fieldType.Kind == PrimitiveKind.Slice && field.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword))
-                        Report(field.Location, "A slice descriptor cannot be readonly.");
+                    if (fieldType.Kind is PrimitiveKind.Slice or PrimitiveKind.Binding &&
+                        field.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword))
+                        Report(field.Location, "An access slot cannot be readonly.");
                     var slot = new StaticFieldSymbol(Text(field.Name), field.Location, fieldType,
                         !field.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword), owner, visible);
+                    slot.IsVolatile = field.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword);
+                    if (slot.IsVolatile && !IsVolatileStorage(fieldType))
+                        Report(field.Location, "This static field type cannot be volatile.");
                     if (DeclareMember(owner, slot))
                         _fields.Add((slot, field, _current));
                     break;
@@ -386,6 +402,22 @@ internal sealed partial class Binder
             return ResolveCollection(collection, null);
         if (syntax is QualifiedTypeSyntax { Target: CollectionTypeSyntax slice } qualified && Text(slice.Name) == "Slice")
             return ResolveCollection(slice, qualified);
+        if (syntax is QualifiedTypeSyntax access)
+        {
+            var target = ResolveType(access.Target);
+            if (!IsBindingTarget(target) || returnType)
+            {
+                Report(syntax.Location, "This target or signature does not permit an ordinary storage binding.");
+                return Error;
+            }
+            var volatility = access.Volatile is not null;
+            if (volatility && !IsVolatileStorage(target))
+            {
+                Report(syntax.Location, "This binding target cannot be volatile.");
+                return Error;
+            }
+            return _types.Binding(target, access.Mode.Kind == TokenKind.WritableKeyword, volatility);
+        }
         if (syntax is CallableTypeSyntax callable)
         {
             if (callable.Parameters is { Items.IsEmpty: false } || callable.Arguments.Any(parameter => parameter.Voidable is not null))
@@ -417,9 +449,18 @@ internal sealed partial class Binder
 
     private void BindConstant(ConstantSymbol symbol, ConstantSyntax syntax)
     {
+        if (syntax.Value is null && syntax.Parameters?.Items is [var external] &&
+            Text(external.Name) == "extern" &&
+            external.Value is LiteralSyntax { Token.DecodedText: { } name } && IsBoundaryName(name) &&
+            syntax.Type is { } addressType && ResolveType(addressType) == _types["address"])
+        {
+            symbol.ResolvedType = _types["address"];
+            symbol.Value = new(symbol.ResolvedType, 0, Address: new(name, true, 0));
+            return;
+        }
         if (syntax.Value is null || syntax.Parameters is not null)
         {
-            Unsupported(syntax, "Relocatable constants");
+            Unsupported(syntax, "This constant declaration");
             return;
         }
         var expected = syntax.Type is null ? null : ResolveType(syntax.Type);
@@ -428,7 +469,7 @@ internal sealed partial class Binder
         var value = BindExpression(syntax.Value, expected);
         if (expected is null && value.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice)
             Report(syntax.Location, "A collection declaration requires an explicit type.");
-        if (value.Type.Kind == PrimitiveKind.Slice)
+        if (value.Type.Kind is PrimitiveKind.Slice or PrimitiveKind.Binding)
             Report(syntax.Location, "A slice descriptor cannot be a constant.");
         symbol.ResolvedType = value.Type;
         symbol.Value = value.Constant;
@@ -481,23 +522,32 @@ internal sealed partial class Binder
             case BlockSyntax block:
                 return BindBlock(block);
             case VariableSyntax variable:
-                if (variable.Parameters is { Items.IsEmpty: false } || variable.Acquisition is not null ||
-                    variable.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword))
+                if (variable.Acquisition is not null)
                     Unsupported(variable, "This variable configuration");
                 bool writable = !variable.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword);
                 var expected = variable.Type is null ? null : ResolveType(variable.Type);
                 bool uninitialized = variable.Initializer is MarkerSyntax { Token.Kind: TokenKind.UninitializedKeyword };
                 if (uninitialized && (expected is null || !writable || expected?.ContainsReadonly == true))
                     Report(variable.Location, "Uninitialized storage requires a mutable, explicitly typed variable.");
-                var initial = variable.Initializer is null || uninitialized ? null : BindExpression(variable.Initializer, expected);
+                var initial = variable.Initializer is null || uninitialized ? null : BindExpression(variable.Initializer, expected,
+                    storagePath: Unwrap(variable.Initializer) is ArrayLiteralSyntax or CompositeLiteralSyntax, preserveAccess: expected is null);
                 if (expected?.Kind == PrimitiveKind.Slice && variable.Initializer is { } sliceInitializer &&
                     initial is not (BoundCall or BoundIndirectCall) && !uninitialized)
                     RequireExplicitSliceAccess(sliceInitializer, expected);
                 var local = new VariableSymbol(Text(variable.Name), variable.Location, expected ?? initial?.Type ?? Error, writable);
                 if (expected is null && local.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice)
                     Report(variable.Location, "A collection declaration requires an explicit type.");
-                if (!writable && local.Type.Kind == PrimitiveKind.Slice)
-                    Report(variable.Location, "A slice descriptor cannot be readonly.");
+                ApplyPlacement(local, variable.Parameters);
+                local.IsVolatile = variable.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword);
+                if (!writable && local.Type.Kind is PrimitiveKind.Slice or PrimitiveKind.Binding)
+                    Report(variable.Location, "An access slot cannot be readonly.");
+                if (local.IsVolatile && !IsVolatileStorage(local.Type))
+                    Report(variable.Location, "This variable type cannot be volatile.");
+                ValidatePlacedVolatility(local);
+                if (initial is BoundArrayLiteral or BoundCompositeLiteral)
+                    ValidateFreshInitializer(initial, local.IsVolatile);
+                else if (initial is not null && local.IsVolatile && IsVolatileStorage(local.Type))
+                    ValidateStorageOperation(new BoundRead(variable.Location, local));
                 if (local.Type.Kind is PrimitiveKind.Void or PrimitiveKind.Never)
                     Report(variable.Location, "A variable requires a storable type.");
                 DeclareLocal(local);
@@ -514,44 +564,35 @@ internal sealed partial class Binder
             case AssignmentSyntax assignment:
                 var target = Unwrap(assignment.Target);
                 if (target is NameSyntax name && _scope.Find(Text(name.Name)) is VariableSymbol slot)
-                {
-                    if (!slot.IsMutable || slot.Type.ContainsReadonly)
-                        Report(target.Location, "Assignment requires a mutable local variable without readonly constituents.");
-                    RequireExplicitSliceAccess(assignment.Value, slot.Type);
-                    return new BoundAssign(assignment.Location, slot, BindExpression(assignment.Value, slot.Type));
-                }
+                    return BindSlotAssignment(assignment, slot);
                 if (target is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax qualifier &&
                     _module.GetValueOrDefault(Text(qualifier.Name)) is StaticClassSymbol owner)
                 {
                     var selected = FindMember(owner, Text(member.Name), member.Location, report: true);
                     if (selected is StaticFieldSymbol field)
-                    {
-                        if (!field.IsMutable || field.Type.ContainsReadonly)
-                            Report(target.Location, "Assignment requires a mutable static field without readonly constituents.");
-                        RequireExplicitSliceAccess(assignment.Value, field.Type);
-                        return new BoundAssign(assignment.Location, field, BindExpression(assignment.Value, field.Type));
-                    }
+                        return BindSlotAssignment(assignment, field);
                     if (selected is PropertySymbol property && VisibleAccessor(property.Setter) is { } setter)
                     {
                         RequireExplicitSliceAccess(assignment.Value, setter.Parameters[0].Type);
                         var value = BindExpression(assignment.Value, setter.Parameters[0].Type);
                         return new BoundExpressionStatement(assignment.Location, new BoundCall(assignment.Location, setter, [value]));
                     }
+                    Report(target.Location, "Assignment requires a mutable variable or an accessible setter.");
+                    BindExpression(assignment.Value);
+                    break;
                 }
-                if (target is MemberSyntax && BindExpression(target, storagePath: true) is BoundCompositeField destination)
+                if (target is MemberSyntax or SelectionSyntax || target is MappingSyntax && assignment.Target is ParenthesizedSyntax)
                 {
-                    if (!destination.Addressable || destination.ReadonlyPath || destination.Type.ContainsReadonly)
-                        Report(target.Location, "Assignment requires a mutable stored field without readonly constituents.");
-                    if (destination.VolatilePath || destination.Type.ContainsVolatile)
-                        Unsupported(target, "Volatile field assignment");
-                    return new BoundAssignField(assignment.Location, destination, BindExpression(assignment.Value, destination.Type));
-                }
-                if (target is SelectionSyntax && BindExpression(target, storagePath: true) is BoundCollectionIndex element)
-                {
-                    var path = GetStoragePath(element);
-                    if (!path.Addressable || path.Readonly || element.Type.ContainsReadonly)
-                        Report(target.Location, "Element assignment requires mutable addressable storage without readonly constituents.");
-                    return new BoundAssignElement(assignment.Location, element, BindExpression(assignment.Value, element.Type));
+                    var destination = BindExpression(target, storagePath: true);
+                    if (destination is BoundCompositeField fieldDestination && !fieldDestination.VolatilePath)
+                    {
+                        var path = GetStoragePath(destination);
+                        if (!path.Addressable || path.Readonly || destination.Type.ContainsReadonly)
+                            Report(target.Location, "Assignment requires a mutable stored field without readonly constituents.");
+                        ValidateStorageOperation(destination);
+                        return new BoundAssignField(assignment.Location, fieldDestination, BindExpression(assignment.Value, destination.Type));
+                    }
+                    return BindStorageWrite(assignment, destination);
                 }
                 Report(target.Location, "Assignment requires a mutable variable or an accessible setter.");
                 BindExpression(assignment.Value);
@@ -614,6 +655,11 @@ internal sealed partial class Binder
                 break;
             case BoundLocal { Initializer: { } initializer }:
                 Visit(initializer);
+                break;
+            case BoundWriteStorage storageWrite:
+                Visit(storageWrite.Value);
+                if (RootSlot(storageWrite.Target) is { } storage)
+                    unwritten.Remove(storage);
                 break;
             case BoundAssignElement elementAssignment:
                 Visit(elementAssignment.Target.Index);
@@ -711,6 +757,15 @@ internal sealed partial class Binder
                 case BoundCompositeField field: Visit(field.Receiver); break;
                 case BoundCollectionIndex index: Visit(index.Receiver); Visit(index.Index); break;
                 case BoundStringLength length: Visit(length.Receiver); break;
+                case BoundDereference access: Visit(access.Reference); break;
+                case BoundReference reference when reference.Type.WritableAccess:
+                    if (RootSlot(reference.Target) is { } aliased) unwritten.Remove(aliased);
+                    break;
+                case BoundCollectionAddress address:
+                    if (RootSlot(address.Receiver) is { } exposed) unwritten.Remove(exposed);
+                    break;
+                case BoundMappedReference mapping: Visit(mapping.Address); break;
+                case BoundMappedSlice mapping: Visit(mapping.Address); Visit(mapping.Count); break;
                 case BoundSliceProperty property: Visit(property.Receiver); break;
                 case BoundSliceAddress address: Visit(address.Receiver); break;
                 case BoundSlice slice:

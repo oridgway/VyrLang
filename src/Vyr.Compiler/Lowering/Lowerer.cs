@@ -82,13 +82,25 @@ public static partial class SemanticLowering
                     if (local.Initializer is BoundCompositeLiteral or BoundArrayLiteral)
                         InitializeValue(local.Initializer, Place(local.Variable));
                     else if (local.Initializer is { } initializer)
-                        Add(new Store(local.Location, local.Variable, Value(initializer)));
+                    {
+                        var initialValue = Value(initializer);
+                        if (local.Variable.IsVolatile)
+                            Add(new WritePlace(local.Location, Place(local.Variable), initialValue));
+                        else
+                            Add(new Store(local.Location, local.Variable, initialValue));
+                    }
                     break;
                 case BoundAssign assign:
                     if (_iterationBindings.TryGetValue(assign.Variable, out var binding))
                         Add(new WritePlace(assign.Location, binding, Value(assign.Value)));
+                    else if (assign.Variable.IsVolatile)
+                        Add(new WritePlace(assign.Location, Place(assign.Variable), Value(assign.Value)));
                     else
                         Add(new Store(assign.Location, assign.Variable, Value(assign.Value)));
+                    break;
+                case BoundWriteStorage write:
+                    var place = CollectionPlace(write.Target);
+                    Add(new WritePlace(write.Location, place, Value(write.Value)));
                     break;
                 case BoundAssignElement element:
                     var indexed = Place(element.Target);
@@ -252,6 +264,16 @@ public static partial class SemanticLowering
                     var (_, count) = CaptureCollection(property.Location, property.Receiver);
                     return property.ByteSize ? BinaryValue(property.Location, TokenKind.Star, count,
                         Integer(types["usize"], (ulong)types.Representation(property.Receiver.Type.Element!).Size), count.Type) : count;
+                case BoundReference reference:
+                    var referenceValue = Temp(reference.Type);
+                    Add(new AddressOfPlace(reference.Location, referenceValue, CollectionPlace(reference.Target)));
+                    return referenceValue;
+                case BoundMappedReference mapping:
+                    return ConvertInteger(mapping.Location, Value(mapping.Address), mapping.Type);
+                case BoundDereference dereference:
+                    return ReadAt(dereference.Location, CollectionPlace(dereference));
+                case BoundMappedSlice mappedSlice:
+                    return LowerMappedSlice(mappedSlice);
                 case BoundCollectionAddress address:
                     var pointer = Temp(address.Type);
                     Add(new AddressOfPlace(address.Location, pointer, CollectionPlace(address.Receiver)));
@@ -281,6 +303,8 @@ public static partial class SemanticLowering
                 case BoundRead read:
                     if (_iterationBindings.TryGetValue(read.Variable, out var boundPlace))
                         return ReadAt(read.Location, boundPlace);
+                    if (read.Variable.IsVolatile)
+                        return ReadAt(read.Location, Place(read.Variable));
                     var readResult = Temp(read.Type);
                     Add(new Load(read.Location, readResult, read.Variable));
                     return readResult;
@@ -393,7 +417,8 @@ public static partial class SemanticLowering
         };
 
         private MemoryPlace Place(VariableSymbol slot) =>
-            new(slot, null, slot.Type, 0, types.Representation(slot.Type).Alignment);
+            new(slot, null, slot.Type, 0, Math.Max(slot.PlacementAlignment, types.Representation(slot.Type).Alignment),
+                Volatile: slot.IsVolatile);
 
         private MemoryPlace Place(Operand snapshot) =>
             new(null, snapshot, snapshot.Type, 0, types.Representation(snapshot.Type).Alignment);
@@ -409,7 +434,7 @@ public static partial class SemanticLowering
             while (field.Offset % alignment != 0)
                 alignment /= 2;
             return receiver with { Type = field.Type, Offset = receiver.Offset + field.Offset,
-                Alignment = Math.Min(alignment, types.Representation(field.Type).Alignment) };
+                Alignment = alignment, Volatile = receiver.Volatile || field.IsVolatile };
         }
 
         private void Initialize(BoundCompositeLiteral literal, MemoryPlace destination)

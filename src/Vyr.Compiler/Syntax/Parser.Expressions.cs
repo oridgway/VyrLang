@@ -110,26 +110,9 @@ internal sealed partial class Parser
         try
         {
             var op = Take();
-            if (op.Kind is TokenKind.ViewKeyword or TokenKind.WritableKeyword)
-            {
-                var mappingType = TryMappingHead(() =>
-                {
-                    var volatility = Match(TokenKind.VolatileKeyword);
-                    var type = ParseType(valueOnly: true, allowSlice: true);
-                    return Match(TokenKind.AtKeyword) is not null ? new MappingHead(type, volatility) : null;
-                });
-                if (mappingType is not null)
-                {
-                    var address = ParseExpression(context: context);
-                    ExpressionSyntax? count = null;
-                    if (mappingType.Type is CollectionTypeSyntax slice && Text(slice.Name).SequenceEqual("Slice"))
-                    {
-                        ExpectWord("length");
-                        count = ParseExpression(context: context);
-                    }
-                    return new MappingSyntax(AtSpan(start), op, mappingType.Volatility, mappingType.Type, address, count);
-                }
-            }
+            if (op.Kind is TokenKind.ViewKeyword or TokenKind.WritableKeyword &&
+                ParseMapping(start, op, context) is { } mapping)
+                return mapping;
             var operand = ParseUnary(context);
             return new UnarySyntax(AtSpan(start), op, operand);
         }
@@ -137,6 +120,26 @@ internal sealed partial class Parser
         {
             _depth--;
         }
+    }
+
+    private MappingSyntax? ParseMapping(int start, SyntaxToken mode, ExpressionContext context)
+    {
+        var head = TryMappingHead(() =>
+        {
+            var volatility = Match(TokenKind.VolatileKeyword);
+            var type = ParseType(valueOnly: true, allowSlice: true);
+            return Match(TokenKind.AtKeyword) is not null ? new MappingHead(type, volatility) : null;
+        });
+        if (head is null)
+            return null;
+        var address = ParseExpression(context: context);
+        ExpressionSyntax? count = null;
+        if (head.Type is CollectionTypeSyntax slice && Text(slice.Name).SequenceEqual("Slice"))
+        {
+            ExpectWord("length");
+            count = ParseExpression(context: context);
+        }
+        return new MappingSyntax(AtSpan(start), mode, head.Volatility, head.Type, address, count);
     }
 
     private sealed record MappingHead(TypeSyntax Type, SyntaxToken? Volatility);
@@ -208,6 +211,12 @@ internal sealed partial class Parser
                 return ParseNew(context);
             case TokenKind.OpenParen:
                 Take();
+                if (Kind is TokenKind.ViewKeyword or TokenKind.WritableKeyword &&
+                    TryMappingHead(() => ParseMapping(Start, Take(), ExpressionContext.Ordinary)) is { } mapping)
+                {
+                    Expect(TokenKind.CloseParen);
+                    return new ParenthesizedSyntax(AtSpan(start), mapping);
+                }
                 // A grouped name (including view of a name) can denote either
                 // a value or a type qualification. Preserve its expression form.
                 if (Kind == TokenKind.FunctionKeyword || Word("Array") || Word("String") ||

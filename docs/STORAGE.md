@@ -1,0 +1,81 @@
+# Storage access, addresses and qualifiers
+
+C-009 implements ordinary access bindings and explicit mappings for the
+supported procedural value types. A binding slot contains one target-width
+address. Lowering distinguishes a binding slot from its referent. An
+explicit access expression can replace the address in a mutable slot. A
+bare assignment through a writable binding captures the referent before
+evaluating the RHS. Parameters accept explicit access expressions and keep
+their address for the duration of the call. Writable-to-view forwarding
+uses explicit `view` and keeps exact target identity and volatility.
+
+`addr` evaluates the designator and performs no referent read. An address
+uses target-width wrapping byte arithmetic and retains its distinct source
+type. Static-duration and external linker addresses lower to symbol
+relocations, including supported constant displacements and
+`address`/`usize` round trips. The backend uses non-inbounds address
+arithmetic and permits address zero in Vyr functions.
+
+## Mappings and access checks
+
+Explicit ordinary mappings capture the address once. Grouped mappings
+designate their target for reads, writes and member access. The binder
+checks directly identified typed storage, constant displacements,
+constituents and access permissions. It relies on the programmer's
+storage and lifetime contract where the origin cannot be established.
+There are no runtime type tags or lifetime checks.
+
+Explicit slice mappings evaluate the address and then the count. A count
+must fit nonnegative `usize`. Nonempty mappings check element alignment
+and use wider intermediates for byte count and exclusive end. Empty
+mappings carry an address and count without an element alignment check.
+Statically established representation failures are diagnostics. Dynamic
+representation failures panic with `InvalidSliceMapping`. The checks
+do not make incompatible typed storage or expired storage usable.
+
+Readonly restrictions propagate through fields, elements and bindings.
+Volatile operations lower to one LLVM volatile access at the required
+width and alignment. The Cortex-M7 target supports 8, 16 and 32 bits.
+Unsupported widths are rejected at the access, including in unreachable
+code. Otherwise valid uninitialised 64-bit volatile declarations are
+allowed. Compiler-placed fields need sufficient declared alignment.
+Known misaligned accesses are diagnosed. Dynamic misalignment of an
+ordinary volatile access is UB. Volatile bulk copies and fills are
+rejected. Volatile accesses do not supply atomic or synchronization
+semantics.
+
+Explicit alignment applies to a storage reservation and leaves type
+representation and array stride unchanged. The Teensy linker recognises
+`.data`, readonly `.rodata`, and `.vyr.noinit` and their suffixed sections.
+Uninitialised static storage lives outside startup copy and clear ranges.
+Local uninitialised declarations emit no initialisation writes. Simple
+warnings cover reliably detectable uninitialised reads. Neither binding
+formation nor address extraction extends a storage lifetime.
+
+## Verification
+
+| Authority | Test evidence |
+|---|---|
+| LANGUAGE.md §§4.1, 5.3, 7.6–7.9 and 8.4, CV-58 and CV-60.1 | Binding and referent assignment, forwarding, aliasing, grouped mappings, typed displacement checks, readonly and layout-path restrictions |
+| §§6.1.3 and 13.4, CV-05 | Empty mappings, invalid counts, alignment, byte counts and exclusive ends, with host observation of `InvalidSliceMapping` |
+| §§10.4, 13.1–13.3 and 14.8, CV-60.3 | Forward static relocations, linker address round trips, named initialised and uninitialised sections, and ELF NOBITS |
+| §§14.2 and 14.9 | Unsupported 64-bit volatile accesses, 8/16/32-bit loads and stores, repeated reads, discarded reads and volatile self-assignment |
+
+The clean .NET 10 Release build completed with zero warnings and errors.
+All 400 xUnit cases passed with opt-in toolchain checks enabled using
+LLVM 21.1.8 and ARM libgcc 15.2.0. The sandbox blocked the test CLI named
+pipe, so verification used the xUnit in-process runner. Repeated firmware
+builds produced byte-identical HEX at each optimisation level. The opt-in
+tests verify raw and optimised IR and inspect ARM machine code
+for byte, halfword and word operations at O0 and O2. They run the RAM path
+on a host-retargeted non-PIE executable with target-width static addresses.
+The [Teensy witness](../examples/teensy41-storage/README.md) also reads the
+GPIO7 direction register already configured by startup for digital pin 13.
+Physical execution and final M3 acceptance are pending.
+
+General raw reservations and typed-storage replacement, object-reference
+lifetime rules, atomic operations and wider native interoperability remain
+outside this implementation. Arbitrary linker section startup contracts
+require platform support. Nonempty static slice mappings need a
+representation the compiler can validate from a numeric address or known
+static storage.

@@ -16,8 +16,8 @@ internal sealed partial class Binder
         var receiver = BindExpression(member.Receiver, storagePath: true);
         var path = GetStoragePath(receiver);
         if (receiver.Type.Kind is not (PrimitiveKind.Array or PrimitiveKind.Slice) ||
-            (receiver.Type.Kind == PrimitiveKind.Slice ? !receiver.Type.WritableSlice : !path.Addressable || path.Readonly) ||
-            path.Volatile || receiver.Type.ContainsReadonly || receiver.Type.ContainsVolatile ||
+            (receiver.Type.Kind == PrimitiveKind.Slice ? !receiver.Type.WritableAccess : !path.Addressable || path.Readonly) ||
+            path.Volatile || receiver.Type.VolatileAccess || receiver.Type.ContainsReadonly || receiver.Type.ContainsVolatile ||
             receiver.Type.Element!.ContainsReadonly || receiver.Type.Element.ContainsVolatile)
             return Fail(syntax, "fill requires mutable non-volatile array storage.");
         if (syntax.Arguments is not [var argument])
@@ -33,9 +33,9 @@ internal sealed partial class Binder
         bool writable = syntax.Mode?.Kind == TokenKind.WritableKeyword;
         var path = GetStoragePath(receiver);
         if (binding && (path.Layout || receiver.Type.Kind != PrimitiveKind.Slice && !path.Addressable ||
-            writable && (receiver.Type.Kind == PrimitiveKind.Slice ? !receiver.Type.WritableSlice : path.Readonly)) ||
+            writable && (receiver.Type.Kind == PrimitiveKind.Slice ? !receiver.Type.WritableAccess : path.Readonly)) ||
             receiver.Type.Kind is not (PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice) ||
-            receiver.Type.ContainsVolatile || GetStoragePath(receiver).Volatile ||
+            receiver.Type.ContainsVolatile ||
             binding && receiver.Type.Element!.Kind == PrimitiveKind.Callable)
         {
             Unsupported(syntax, "This forEach receiver or binding mode");
@@ -52,7 +52,14 @@ internal sealed partial class Binder
             var index = new VariableSymbol(syntax.Index is { } name ? Text(name) : "", syntax.Location, _types["usize"], false);
             if (syntax.Index is not null)
                 DeclareLocal(index);
-            var element = new VariableSymbol(Text(syntax.Element), syntax.Location, receiver.Type.Element!, !binding || writable);
+            bool volatility = path.Volatile || receiver.Type.VolatileAccess;
+            var element = new VariableSymbol(Text(syntax.Element), syntax.Location, receiver.Type.Element!, !binding || writable)
+            {
+                IsVolatile = binding && volatility,
+            };
+            if (!binding && volatility && (element.Type.IsAggregate || _types.Representation(element.Type).Size is not (1 or 2 or 4)))
+                Report(syntax.Location, "Value iteration requires an eligible volatile access width.");
+
             DeclareLocal(element);
             return new BoundIteration(syntax.Location, receiver, index, element, BindBlock(syntax.Body), binding);
         }
@@ -87,19 +94,19 @@ internal sealed partial class Binder
         if (element == Error)
             return Error;
         if (elementSyntax.Voidable is not null || elementSyntax.Type is QualifiedTypeSyntax ||
-            element.Kind is PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice)
+            element.Kind is PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice or PrimitiveKind.Binding)
         {
             Report(syntax.Location, "Collection element type is not eligible.");
             return Error;
         }
         if (name == "Slice")
         {
-            if (qualifier is null || qualifier.Volatile is not null)
+            if (qualifier is null || qualifier.Volatile is not null && !IsVolatileStorage(element))
             {
-                Report(syntax.Location, "A slice requires explicit view or writable access. Volatile slices are outside C-008.");
+                Report(syntax.Location, "A slice requires explicit access and an eligible element for its volatility.");
                 return Error;
             }
-            return _types.Collection(PrimitiveKind.Slice, element, 0, Text(qualifier.Mode) == "writable");
+            return _types.Collection(PrimitiveKind.Slice, element, 0, Text(qualifier.Mode) == "writable", qualifier.Volatile is not null);
         }
 
         foreach (var extent in syntax.Extents.Reverse())
@@ -113,9 +120,9 @@ internal sealed partial class Binder
 
     private void RequireExplicitSliceAccess(ExpressionSyntax syntax, PrimitiveType? type)
     {
-        if (type?.Kind == PrimitiveKind.Slice &&
-            Unwrap(syntax) is not UnarySyntax { Operator.Kind: TokenKind.ViewKeyword or TokenKind.WritableKeyword })
-            Report(syntax.Location, "Slice access requires an explicit view or writable expression.");
+        if (type?.Kind is PrimitiveKind.Slice or PrimitiveKind.Binding &&
+            Unwrap(syntax) is not (UnarySyntax { Operator.Kind: TokenKind.ViewKeyword or TokenKind.WritableKeyword } or MappingSyntax))
+            Report(syntax.Location, "Qualified access requires an explicit view or writable expression.");
     }
 
     private BoundExpression BindSlice(UnarySyntax syntax, PrimitiveType? expected)
@@ -124,7 +131,7 @@ internal sealed partial class Binder
         var operand = Unwrap(syntax.Operand);
         if (operand is LiteralSyntax { Token.Kind: TokenKind.TextLiteral } literal)
         {
-            if (writable || expected is not { Kind: PrimitiveKind.Slice, WritableSlice: false } || expected.Element != _types["char"])
+            if (writable || expected is not { Kind: PrimitiveKind.Slice, WritableAccess: false } || expected.Element != _types["char"])
                 return Fail(syntax, "A literal-backed slice requires view Slice<char> context.");
             var count = (uint)literal.Token.DecodedText!.EnumerateRunes().Count();
             var text = BindStringLiteral(literal, _types.Collection(PrimitiveKind.String, _types["char"], Math.Max(count, 1)));
@@ -148,8 +155,8 @@ internal sealed partial class Binder
         if (range is null && type.Kind == PrimitiveKind.Array && expected?.Kind != PrimitiveKind.Slice)
             return UnsupportedExpression(syntax);
         if (type.Kind != PrimitiveKind.Slice && (!path.Addressable || type.Kind == PrimitiveKind.String && range is null) ||
-            path.Layout || path.Volatile || type.ContainsVolatile ||
-            writable && (type.Kind == PrimitiveKind.Slice ? !type.WritableSlice : path.Readonly))
+            path.Layout || type.ContainsVolatile ||
+            writable && (type.Kind == PrimitiveKind.Slice ? !type.WritableAccess : path.Readonly))
             return Fail(syntax, "Slice creation requires eligible non-volatile storage and compatible permissions.");
         var element = type.Element!;
         if (!EnsureStoredRepresentation(element, syntax.Location))
@@ -162,7 +169,8 @@ internal sealed partial class Binder
         if (first < 0 || last < 0 || first > uint.MaxValue || last > uint.MaxValue ||
             first > last || limit.HasValue && (first > limit.Value || last > limit.Value))
             return Fail(syntax, "Slice range is statically invalid.");
-        var result = _types.Collection(PrimitiveKind.Slice, element, 0, writable);
+        bool volatility = type.Kind == PrimitiveKind.Slice ? type.VolatileAccess : path.Volatile;
+        var result = _types.Collection(PrimitiveKind.Slice, element, 0, writable, volatility);
         var slice = new BoundSlice(syntax.Location, result, source, start, end);
         if (_bindingStaticInitializer && type.Kind == PrimitiveKind.Array && first is { } lo && last is { } hi &&
             StaticCollectionStorage(source) is { } storage)
@@ -181,14 +189,14 @@ internal sealed partial class Binder
         BoundCompositeField member when StaticCollectionStorage(member.Receiver) is { } storage =>
             (storage.Field, storage.Offset + member.Field.Offset),
         BoundCollectionIndex index when index.Receiver.Type.Kind == PrimitiveKind.Array &&
-            index.Index.Constant is { } number && StaticCollectionStorage(index.Receiver) is { } storage =>
+            index.Index.Constant is { Address: null } number && StaticCollectionStorage(index.Receiver) is { } storage =>
             (storage.Field, storage.Offset + (long)_constants.MathematicalInteger(number) * _types.Representation(index.Type).Size),
         _ => null,
     };
 
     private System.Numerics.BigInteger? RangeConstant(BoundExpression? expression, uint? fallback) =>
         expression is null ? fallback.HasValue ? new System.Numerics.BigInteger(fallback.Value) : null
-            : expression.Constant is { } value && expression.Type.IsInteger ? _constants.MathematicalInteger(value) : null;
+            : expression.Constant is { Address: null } value && expression.Type.IsInteger ? _constants.MathematicalInteger(value) : null;
 
     private BoundExpression? BindEndpoint(ExpressionSyntax? syntax)
     {
@@ -201,7 +209,7 @@ internal sealed partial class Binder
     private uint? CollectionExtent(ExpressionSyntax syntax)
     {
         var expression = BindExpression(syntax, Probe(syntax) ?? _types["usize"]);
-        if (expression.Constant is { } value && expression.Type.IsInteger)
+        if (expression.Constant is { Address: null } value && expression.Type.IsInteger)
         {
             var count = _constants.MathematicalInteger(value);
             if (count > 0 && count <= uint.MaxValue)
@@ -268,7 +276,7 @@ internal sealed partial class Binder
 
     private BoundExpression BindStringCopy(ExpressionSyntax syntax, BoundExpression source, PrimitiveType target)
     {
-        if (source.Type.ContainsVolatile || GetStoragePath(source).Volatile)
+        if (source.Type.ContainsVolatile || source.Type.VolatileAccess || GetStoragePath(source).Volatile)
             return Fail(syntax, "A string copy requires a non-volatile character sequence.");
         if (source.Constant is { } constant)
         {
@@ -296,7 +304,7 @@ internal sealed partial class Binder
                 Math.Max(1u, (uint)literal.Token.DecodedText!.EnumerateRunes().Count())))
             : BindExpression(argument, storagePath: true);
         if ((!IsCharacterSequence(other.Type) && !(append && other.Type == _types["char"])) ||
-            other.Type.ContainsVolatile || GetStoragePath(other).Volatile)
+            other.Type.ContainsVolatile || other.Type.VolatileAccess || GetStoragePath(other).Volatile)
             return Fail(argument, "This string operation requires a non-volatile character sequence.");
         if (append && (other.Type.Kind == PrimitiveKind.Char ? 1L :
             other.Constant is { } known ? known.Fields.Length :
@@ -351,15 +359,13 @@ internal sealed partial class Binder
             return Fail(syntax, "Indexing requires a supported collection.");
         if (syntax.Index is RangeSyntax)
             return Fail(syntax, "A range requires explicit slice access.");
-        if (receiver.Type.ContainsVolatile || GetStoragePath(receiver).Volatile)
-            return Fail(syntax, "Volatile collection access is outside C-008.");
         var index = BindExpression(syntax.Index, Probe(syntax.Index) ?? _types["usize"]);
         if (!index.Type.IsInteger)
             return Fail(syntax, "A collection index must be an integer.");
         uint limit = receiver.Type.Kind == PrimitiveKind.String && receiver.Constant is { } text
             ? (uint)text.Bits : receiver.Type.Kind == PrimitiveKind.Slice ? uint.MaxValue : receiver.Type.Extent;
         ConstantValue? constant = null;
-        if (index.Constant is { } value)
+        if (index.Constant is { Address: null } value)
         {
             var number = _constants.MathematicalInteger(value);
             if (number < 0 || number >= limit)
@@ -372,10 +378,11 @@ internal sealed partial class Binder
 
     private static (bool Addressable, bool Readonly, bool Layout, bool Volatile) GetStoragePath(BoundExpression value) => value switch
     {
-        BoundRead read => (true, !read.Variable.IsMutable, false, false),
+        BoundRead read => (true, !read.Variable.IsMutable, false, read.Variable.IsVolatile),
+        BoundDereference access => (true, !access.Reference.Type.WritableAccess, false, access.Reference.Type.VolatileAccess),
         BoundCompositeField field => (field.Addressable, field.ReadonlyPath, field.LayoutPath, field.VolatilePath),
         BoundCollectionIndex { Receiver.Type.Kind: PrimitiveKind.Slice } index =>
-            (true, !index.Receiver.Type.WritableSlice, false, false),
+            (true, !index.Receiver.Type.WritableAccess, false, index.Receiver.Type.VolatileAccess),
         BoundCollectionIndex index => GetStoragePath(index.Receiver),
         _ => default,
     };

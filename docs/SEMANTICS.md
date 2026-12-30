@@ -31,6 +31,7 @@ hardware result applies to the separate handwritten IR image.
 
 C-007 extends the compiler with [composite types, layouts and enums](COMPOSITES.md).
 C-008 adds [fixed arrays, qualified slices and inline strings](COLLECTIONS.md).
+C-009 adds [ordinary bindings, mapped storage, qualifiers and addresses](STORAGE.md).
 The respective O0 and O2 physical results are recorded in the
 [C-007 hardware acceptance record](#hardware-acceptance--c-007) and
 [C-008 hardware acceptance record](#hardware-acceptance--c-008) below.

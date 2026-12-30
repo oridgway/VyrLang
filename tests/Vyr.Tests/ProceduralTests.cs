@@ -103,7 +103,7 @@ public sealed class ProceduralTests
     [InlineData("const X = f32.fma(1, 2);", "argument count")]
     [InlineData("const X = f32.fma(1, 2 as f64, 3);", "Expected 'f32'")]
     [InlineData("const X = C.b; class[static] C { public var b: u32 = 1; }", "fully evaluable")]
-    [InlineData("class[static] C { public var b: u32 = uninitialized; }", "outside")]
+    [InlineData("class[static] C { public readonly var b: u32 = uninitialized; }", "mutable storage")]
     [InlineData("class[static] C { private var b: u32 = C.compute(); private function compute(): u32 { return 0; } }", "constant value")]
     [InlineData("class[static] C { public function f(): void { switch (true) {} } }", "requires an integer or char")]
     [InlineData("class[static] C { public function f(n: u32): void { switch (n) { case 1, 1+0: {} } } }", "Duplicate switch")]

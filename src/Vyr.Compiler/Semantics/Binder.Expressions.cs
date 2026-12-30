@@ -9,7 +9,7 @@ namespace Vyr.Compiler.Semantics;
 
 internal sealed partial class Binder
 {
-    private BoundExpression BindExpression(ExpressionSyntax input, PrimitiveType? expected = null, bool storagePath = false, bool stringCopy = true)
+    private BoundExpression BindExpression(ExpressionSyntax input, PrimitiveType? expected = null, bool storagePath = false, bool stringCopy = true, bool preserveAccess = false)
     {
         var syntax = Unwrap(input);
         if (++_depth > 220)
@@ -28,6 +28,7 @@ internal sealed partial class Binder
                 ConditionalSyntax conditional => BindConditional(conditional, expected),
                 CastSyntax cast => BindCast(cast),
                 MemberSyntax member => BindMember(member),
+                MappingSyntax mapping => BindMapping(mapping),
                 SelectionSyntax selection => BindIndex(selection),
                 ArrayLiteralSyntax array => BindArrayLiteral(array, expected),
                 CompositeLiteralSyntax literal => BindCompositeLiteral(literal, expected),
@@ -35,8 +36,12 @@ internal sealed partial class Binder
                 PanicSyntax panic => new BoundPanic(panic.Location, _types["never"], panic.Message.DecodedText!),
                 _ => UnsupportedExpression(syntax),
             };
-            if (!storagePath && (bound is BoundCompositeField { VolatilePath: true } || bound.Type.ContainsVolatile))
-                return Fail(syntax, "Volatile field access or composite copy is outside C-007.");
+            bool designatesStorage = storagePath || input is ParenthesizedSyntax && bound is BoundMappedReference;
+            if (bound.Type.Kind == PrimitiveKind.Binding && expected?.Kind != PrimitiveKind.Binding &&
+                !preserveAccess && designatesStorage)
+                bound = new BoundDereference(bound.Location, bound.Type.Element!, bound);
+            if (!storagePath && bound.Type.Kind != PrimitiveKind.Binding)
+                ValidateStorageOperation(bound);
             if (stringCopy && expected?.Kind == PrimitiveKind.String && IsCharacterSequence(bound.Type))
                 return BindStringCopy(syntax, bound, expected);
             if (expected is not null && expected != Error && bound.Type != Error && bound.Type != expected)
@@ -102,7 +107,7 @@ internal sealed partial class Binder
         var symbol = _scope.Find(spelling) ?? _module.GetValueOrDefault(spelling);
         return symbol switch
         {
-            VariableSymbol variable => new BoundRead(name.Location, variable),
+            VariableSymbol variable => ReadVariable(name.Location, variable),
             ConstantSymbol constant => UseConstant(name, constant),
             _ => Fail(name, $"'{spelling}' does not name a local, parameter or module constant."),
         };
@@ -124,17 +129,9 @@ internal sealed partial class Binder
     {
         var op = syntax.Operator.Kind;
         if (op is TokenKind.ViewKeyword or TokenKind.WritableKeyword)
-            return BindSlice(syntax, expected);
+            return BindAccess(syntax, expected);
         if (op == TokenKind.AddrKeyword)
-        {
-            var designator = BindExpression(syntax.Operand, storagePath: true);
-            if (designator.Type.Kind == PrimitiveKind.Slice)
-                return new BoundSliceAddress(syntax.Location, _types["address"], designator);
-            if ((designator.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String || designator is BoundCollectionIndex) &&
-                GetStoragePath(designator).Addressable)
-                return new BoundCollectionAddress(syntax.Location, _types["address"], designator);
-            return UnsupportedExpression(syntax);
-        }
+            return BindAddress(syntax);
         var type = op == TokenKind.Bang ? Boolean : Probe(syntax.Operand) ?? expected;
 
         if (op == TokenKind.Minus && type?.IsInteger == true &&
@@ -158,7 +155,7 @@ internal sealed partial class Binder
             return Fail(syntax, $"Unary operator is not defined for '{operand.Type}'.");
         return new BoundUnary(syntax.Location, operand.Type, op, operand)
         {
-            Constant = operand.Constant is { } value ? _constants.Unary(op, value) : null,
+            Constant = operand.Constant is { Address: null } value ? _constants.Unary(op, value) : null,
         };
     }
 
@@ -207,13 +204,13 @@ internal sealed partial class Binder
                 return Fail(syntax, $"Binary operator is not defined for '{type}'.");
         }
 
-        if (right.Constant is { } r && _constants.InvalidRight(op, left.Type, r) is { } error)
+        if (right.Constant is { Address: null } r && _constants.InvalidRight(op, left.Type, r) is { } error)
             return Fail(syntax, error);
         var result = comparison ? Boolean : type;
         return new BoundBinary(syntax.Location, result, op, left, right)
         {
             Constant = left.Constant is { } lc && right.Constant is { } rc
-                ? _constants.Binary(op, result, lc, rc) : null,
+                ? FoldAddressBinary(op, result, lc, rc) : null,
         };
     }
 
@@ -268,7 +265,9 @@ internal sealed partial class Binder
     private BoundExpression Converted(ExpressionSyntax syntax, BoundExpression operand, PrimitiveType type, ConversionKind kind)
     {
         ConstantValue? result = null;
-        if (operand.Constant is { } value)
+        if (operand.Constant is { Address: not null } relocation && kind == ConversionKind.Identity)
+            result = relocation with { Type = type };
+        else if (operand.Constant is { Address: null } value)
         {
             result = _constants.Convert(kind, value, type);
             if (result is null)
@@ -307,7 +306,7 @@ internal sealed partial class Binder
                 return FindMember(owner, member, syntax.Location, report: true) switch
                 {
                     ConstantSymbol constant => UseConstant(syntax, constant),
-                    StaticFieldSymbol slot => new BoundRead(syntax.Location, slot),
+                    StaticFieldSymbol slot => ReadVariable(syntax.Location, slot),
                     PropertySymbol property when VisibleAccessor(property.Getter) is { } getter =>
                         new BoundCall(syntax.Location, getter, []),
                     MethodSymbol method when !method.IsPanic && MethodReferenceType(method) is { } callableType =>
@@ -475,7 +474,7 @@ internal sealed partial class Binder
                 return new BoundError(syntax.Location, Error);
             return new BoundCanCast(syntax.Location, Boolean, operand, primitive, kind)
             {
-                Constant = operand.Constant is { } value ? new(Boolean, _constants.Convert(kind, value, primitive) is null ? 0UL : 1UL) : null,
+                Constant = operand.Constant is { Address: null } value ? new(Boolean, _constants.Convert(kind, value, primitive) is null ? 0UL : 1UL) : null,
             };
         }
         return Fail(syntax, "Unsupported primitive intrinsic or operand pair.");
@@ -520,10 +519,13 @@ internal sealed partial class Binder
             LiteralSyntax { Token.Kind: TokenKind.TrueKeyword or TokenKind.FalseKeyword } => Boolean,
             NameSyntax name => (_scope.Find(Text(name.Name)) ?? _module.GetValueOrDefault(Text(name.Name))) switch
             {
-                VariableSymbol variable => variable.Type,
+                VariableSymbol variable => ValueType(variable.Type),
                 ConstantSymbol constant => ProbeConstant(constant),
                 _ => null,
             },
+            MappingSyntax mapping when mapping.Type is CollectionTypeSyntax slice && Text(slice.Name) == "Slice" =>
+                ResolveCollection(slice, new(mapping.Location, mapping.Mode, mapping.Volatile, slice)),
+            MappingSyntax mapping => ResolveType(mapping.Type),
             CastSyntax { Type: PrimitiveTypeSyntax primitive } => _types.Find(Text(primitive.Keyword)),
             CastSyntax { Type: NamedTypeSyntax named } => _types.Find(Text(named.Name)) ??
                 (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type,
@@ -590,7 +592,7 @@ internal sealed partial class Binder
                 return owner.Members.GetValueOrDefault(Text(member.Name)) switch
                 {
                     ConstantSymbol constant => ProbeConstant(constant),
-                    StaticFieldSymbol field => field.Type,
+                    StaticFieldSymbol field => ValueType(field.Type),
                     PropertySymbol property => VisibleAccessor(property.Getter)?.Result,
                     MethodSymbol method => MethodReferenceType(method),
                     _ => null,

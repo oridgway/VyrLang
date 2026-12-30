@@ -68,16 +68,15 @@ range and capacity panic reasons and check that failed string capacity
 operations preserve the destination. The host tests also exercise overlapping
 array copies and check that string indexing and ranges observe the occupied
 length after side-effecting operands. The derived address overflow guard is
-inspected in IR. Direct mappings that can supply invalid addresses remain
-C-009 work. Physical execution of the
+inspected in IR. Physical execution of the
 [Teensy collection witness](../examples/teensy41-collections/README.md)
 at both optimisation levels is now user-confirmed; see the acceptance
 record below.
 
-Explicit address mapping, general storage bindings and volatile collection
-operations remain C-009 work. Object and voidable-reference collections,
-complete errors and general native ABI verification remain assigned to
-later phases.
+C-009 extends collections with explicit slice mappings and volatile-qualified
+access. See [storage access and verification](STORAGE.md). Object and
+voidable-reference collections, complete errors and general native ABI
+verification remain assigned to later phases.
 
 ## Hardware acceptance — C-008
 
