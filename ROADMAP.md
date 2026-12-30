@@ -8,6 +8,12 @@ C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
+The compiler's v0.3.0 development snapshot was published following M3.
+The next planned tagged release is v0.4.0, following C-010–C-012,
+C-012R, physical M4 verification and Apache 2.0 licensing. Compiler
+release versions are independent of the normative Vyr V1.0 language
+specification.
+
 The phases below are work packages, not strict chapter dependencies. Introduce necessary foundations early: minimal entry/panic boundaries, target representation, linking, checked operations and scope cleanup may precede full feature implementation. Each phase must state its supported subset and remaining gaps; do not silently treat unsupported features as valid, implemented or tested.
 
 ## Phases
@@ -27,6 +33,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-010 | Classes, constructors and embedded composition | Planned |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Planned |
 | C-012 | Allocators, providers, acquisition and release | Planned |
+| C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Planned |
 | C-013 | Voidability, recoverable failure, panic and defer | Planned |
 | C-014 | Compile-time aspects and signals | Planned |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Planned |
@@ -330,12 +337,136 @@ See [storage hardware acceptance](docs/STORAGE.md#hardware-acceptance--c-009)
 and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-009).
 C-010 awaits approval.
 
+## C-012R — Runtime dependency migration
+
+**Status:** Planned. **Schedule:** After C-012, before final M4 acceptance
+and the v0.4.0 release. This is a toolchain engineering work package, not
+a new language feature or a change to the V1 specification.
+
+The initial Teensy toolchain uses the ARM GNU libgcc archive because a
+compatible bare-metal compiler-rt builtins archive was unavailable in the
+reference Fedora LLVM installation. Preserve that working baseline until
+the replacement is verified. The goal is to remove the mandatory ARM GNU
+toolchain dependency and use LLVM compiler-rt builtins as the default
+runtime helper provider for the supported Cortex-M7 target.
+
+### Work packages
+
+1. **C-012R-A — Runtime inventory.** Inventory helper dependencies in
+   representative O0 and O2 objects and linked firmware, including
+   existing 64-bit signed/unsigned division and remainder, plus any helpers
+   introduced by C-010–C-012. Identify compiler-generated helper symbols,
+   Vyr-required native boundaries and platform-owned functions separately.
+2. **C-012R-B — Compatible compiler-rt builtins.** Obtain or reproducibly
+   build a pinned compiler-rt builtins archive compatible with the selected
+   LLVM version, Thumb-2 Cortex-M7, little-endian ELF32, fpv5-d16 and
+   hard-float AAPCS32 VFP ABI. Verify the archive's actual contents,
+   target attributes and helper availability. Do not treat a reported
+   resource path as proof of availability or substitute an incompatible
+   host archive. Do not write a new arithmetic runtime merely to avoid
+   using a standard helper implementation.
+3. **C-012R-C — Driver and configuration.** Make validated compiler-rt
+   discovery or explicit configuration the default. Retain existing
+   libgcc support temporarily as an explicit alternative if still needed,
+   but do not require arm-none-eabi-gcc or libgcc for the default build
+   and firmware path. Missing or incompatible helpers must fail with
+   actionable diagnostics; never silently fall back to an unvalidated
+   provider. Preserve the external LLVM/textual IR architecture.
+4. **C-012R-D — Verification.** Run the complete opt-in host regression
+   suite and native artifact inspections for both optimisation levels.
+   Verify helper arithmetic results, calling conventions, symbol
+   resolution, linker placement, startup and absence of unexpected
+   dependencies. Rebuild representative prior firmware and the M4
+   witnesses with compiler-rt, inspect their ELF/HEX artifacts and test
+   reproducibility. Confirm the default builds do not rely on ARM GNU
+   tools or libgcc. Verify on the physical Teensy 4.1 at O0 and O2,
+   including at least one helper-dependent witness.
+5. **C-012R-E — Documentation and acceptance.** Update the toolchain guide,
+   setup instructions, configuration and tests, record actual versions,
+   library provenance, licensing and remaining optional dependencies.
+   If a required helper or ABI path cannot be validated, stop and record
+   the blocking defect rather than claiming migration complete.
+
+**Acceptance:** compiler-rt supplies the required helpers for the supported
+subset; the default Teensy firmware pipeline succeeds without libgcc or
+ARM GCC; previous regressions pass; O0/O2 native and physical tests pass.
+Any optional legacy libgcc route must be clearly documented as such.
+Full ABI, native interoperability and hardware/performance verification
+retain their C-015/C-016 assignments.
+
+## M4 and v0.4.0 release gate
+
+**Status:** Planned. The v0.3.0 tag remains the published M3 development
+checkpoint. No phase or release is marked complete until verified.
+
+### M4 — Physical hardware verification
+
+- Complete C-010, C-011 and C-012, and verify the C-012R runtime migration.
+- Exercise the supported object model, constructors and embedded
+  composition, inheritance, virtual/interface dispatch and metadata,
+  explicit allocation, provider use, destruction and release paths
+  within the implemented subset.
+- Add dedicated source-authored firmware witness(es) covering these
+  operations and their observable results, plus a helper-dependent
+  path under the migrated runtime.
+- Build and inspect O0 and O2 firmware, run the complete host and opt-in
+  toolchain tests, and flash both optimisation levels on a physical
+  Teensy 4.1. Record the actual success/failure indication and any
+  limitations or defects separately from the host and artifact results.
+- Close blocking defects before accepting M4. This is scoped object-model
+  and allocation witness evidence, not full V1 or target conformance.
+  Later language features remain assigned to C-013 onwards.
+
+### Apache 2.0 licensing
+
+Adopt Apache License 2.0 (`Apache-2.0`) for the Vyr-owned compiler,
+specification, documentation, reference platform and examples for
+v0.4.0 onwards, subject to third-party rights and licensing obligations.
+The published v0.3.0 snapshot has no explicit project-wide licence and
+its tag is not to be rewritten. Licensing earlier releases is a separate
+decision.
+
+- Add the unmodified Apache 2.0 licence text as root `LICENSE`.
+- Include a `NOTICE` file with accurate copyright and attribution details,
+  and add SPDX identifiers to owned source files where appropriate.
+- Audit dependencies and any redistributed runtime or native code.
+  Preserve applicable third-party licences, exceptions and notices;
+  the project licence does not relicense third-party code.
+- Update the root README and distribution metadata to identify the project
+  licence. Do not propagate Vyr's project licence onto user-authored
+  applications or independently licensed projects.
+- Record the licensing change and the scope of the release.
+
+### Tagged v0.4.0 checkpoint
+
+Release only after the following are complete:
+
+- [ ] C-010 — Classes, constructors and embedded composition.
+- [ ] C-011 — Inheritance, class polymorphism, interfaces and metadata.
+- [ ] C-012 — Allocators, providers, acquisition and release.
+- [ ] C-012R — Runtime dependency migration.
+- [ ] Clean Release build and complete automated regression suite,
+      including opt-in LLVM/toolchain checks.
+- [ ] M4 physical hardware verification at O0 and O2.
+- [ ] Apache 2.0 licensing and applicable third-party notices.
+- [ ] Update the compiler version to 0.4.0, the README, roadmap,
+      implementation/toolchain notes and release notes.
+- [ ] Create and publish annotated Git tag `v0.4.0` on the verified
+      release commit and publish the corresponding GitHub developer
+      preview/pre-release.
+
+v0.4.0 is the planned first formally open-source Vyr compiler release,
+not the final V1 compiler. Maintain clear distinction between implemented
+semantics, tested behaviour and deferred conformance. A possible future
+repository or organisation migration is independent of this release gate.
+
 ## Phase-level acceptance direction
 
 - C-002–003: source/lexical and syntax fixtures, invalid-input recovery, diagnostics and traceable source spans. Build progressively from the formal grammar; do not claim acceptance of unimplemented syntax.
 - C-004–005: native Vyr programs with a demonstrable subset of static methods, primitive operations, evaluation, control flow and required entry/check behaviour. Verify IR and target execution early.
 - C-006–009: participating-module resolution, nominal data and representations, collections, checked operations and storage permissions; verify layouts/ABI and observable memory behaviour.
 - C-010–012: construction and object model, dispatch, storage providers and release; verify specified metadata/identity, pointer representations, allocation paths and explicit lifetime responsibility.
+- C-012R: validated LLVM compiler-rt builtins, no mandatory ARM GNU runtime/toolchain dependency, helper ABI/symbol and reproducibility regressions, O0/O2 physical verification and v0.4.0 release prerequisites.
 - C-013–014: absence, recoverable failure, panic, defer, aspects and signals; test evaluation, result capture, cleanup order and non-return semantics under optimisation.
 - C-015: native boundaries, assembly, volatile, atomics, target capabilities, sections, relocations and platform contracts. Ensure no illegal fallback behaviour.
 - C-016: close all required V1 coverage gaps and verify actual hardware, ABI and representative workloads. Compare Vyr with equivalent defined Clang workloads, including DSP, memory, dispatch, stack and code size; investigate major regressions.
@@ -348,7 +479,7 @@ C-010 awaits approval.
 | M1 | Met in C-004. Source-authored Vyr produced verified native ARM code and linked Teensy firmware. |
 | M2 | Met in C-004 on 29 December 2026. The user confirmed the solid orange success LED after running source-authored Vyr firmware on a physical Teensy 4.1. |
 | M3 | Met in C-009 on 30 December 2026. Core structured data, collections, methods, modules and memory operations are operational for the supported subset; the user confirmed solid orange success LEDs on O0 and O2 storage firmware after the startup ordering fix. |
-| M4 | Object model, dispatch and explicit allocation operational |
+| M4 | Planned after C-010–C-012R. Object model, dispatch and explicit allocation operational for the supported subset; O0/O2 native and physical Teensy 4.1 witnesses verified with the migrated runtime. M4 acceptance precedes the v0.4.0 release gate. |
 | M5 | All required V1 language features implemented; remaining verification explicitly identified |
 | M6 | V1 release: required conformance and ABI verified, actual target execution and performance validated |
 
