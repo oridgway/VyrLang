@@ -25,29 +25,29 @@ firmware. A downstream application retains its own licensing.
 
 ## Teensy reference platform
 
-- `boot.S` uses flash parameters and image record values referenced to PJRC's
-  `bootdata.c` and the NXP i.MX RT1060 reference manual. Retain PJRC's
-  copyright and exact [Teensyduino terms](licenses/PJRC-Teensyduino.txt) for
-  the referenced material and include them with reference images containing
-  that material. The upstream grant includes a condition about the selection
-  of similar PJRC devices in a multi-target build system.
-  [Boot configuration source](https://github.com/PaulStoffregen/cores/blob/master/teensy4/bootdata.c).
-- `startup.S` and `smoke.ld` are recorded as written for the Vyr harness.
-  The cited PJRC startup, register definitions and linker layout informed the
-  implementation. The startup and register sources carry the same PJRC terms
-  as the boot source. The consulted linker script has no file-level licence
-  header. [Vyr provenance record](platforms/teensy41/README.md) ·
-  [PJRC startup](https://github.com/PaulStoffregen/cores/blob/master/teensy4/startup.c) ·
-  [PJRC registers](https://github.com/PaulStoffregen/cores/blob/master/teensy4/imxrt.h) ·
-  [PJRC linker script](https://github.com/PaulStoffregen/cores/blob/master/teensy4/imxrt1062_t41.ld).
-- The platform guide also names the NXP manual and Raenix's memory-layout
-  documentation as references. The manual, register header and Raenix code
-  are not bundled. The original reference revisions and the boundary between
-  hardware facts, original Vyr expression and any adapted expression are
-  incompletely recorded. Confirm that boundary before release, especially
-  for any expression adapted from the PJRC linker script or Raenix. The
-  Apache grant covers only Vyr-owned material in those files.
-  [NXP reference manual](https://www.pjrc.com/teensy/IMXRT1060RM_rev3_annotations.pdf).
+The project owner confirmed that Raenix's Teensy platform implementation was
+independently written using hardware documentation and PJRC material as
+references, without copying or adapting substantial portions of PJRC's
+implementation. For Vyr, the original harness record identifies its sources
+as written for the harness and credits Raenix's documented separation of
+copied, cleared and retained RAM as a design reference.
+[Vyr platform provenance](platforms/teensy41/README.md#source-provenance).
+
+`boot.S` incorporates board-specific FlexSPI flash configuration values
+and lookup table words from PJRC's `bootdata.c`, alongside the ROM-defined
+boot record layout. The Apache grant covers Vyr-owned implementation
+expression. Retain Copyright (c) 2019 PJRC.COM, LLC and the
+[Teensyduino terms](licenses/PJRC-Teensyduino.txt) with the incorporated
+material, including reference images containing it. The upstream terms
+include a condition on selection of similar PJRC devices in a multi-target
+build system. [PJRC boot configuration](https://github.com/PaulStoffregen/cores/blob/master/teensy4/bootdata.c).
+
+The review identified the PJRC-derived boot configuration values and found
+no further identifiable third-party expression with uncertain licensing in
+the three harness files. The PJRC linker script was a layout reference. Its
+lack of a file-level licence header does not grant permission to reuse its
+expression. PJRC and NXP reference material remains attributed in the
+[platform guide](platforms/teensy41/README.md#source-provenance).
 
 ## Externally installed tools
 

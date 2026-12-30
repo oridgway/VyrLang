@@ -11,8 +11,8 @@ Status: **Planned**, **In progress**, **Implemented** (verification incomplete),
 The compiler's v0.3.0 development snapshot was published following M3.
 The next planned tagged release is v0.4.0, following C-010–C-012,
 C-012R, physical M4 verification and Apache 2.0 licensing. M4 is met and
-project licensing is in place. Platform provenance review and final release
-preparation remain open. Compiler
+project licensing and platform provenance review are complete. Final release
+preparation remains open. Compiler
 release versions are independent of the normative Vyr V1.0 language
 specification.
 
@@ -451,7 +451,7 @@ or instrumented execution traces were separately reported.
 C-013 retains general user errors, voidability, general failable
 callables, provider absence handlers and defer integration. C-012R
 runtime migration and post-migration M4 verification are now complete.
-Platform provenance review and the remaining v0.4.0 release gates remain open.
+The remaining v0.4.0 release gates are listed below.
 Full V1, ABI and lifetime conformance remain later work.
 
 See the [allocator hardware acceptance record](docs/ALLOCATORS.md#hardware-acceptance--c-012)
@@ -541,10 +541,11 @@ passed 464 cases with 35 opt-in cases skipped, and all 499 passed with the
 toolchain suite enabled. The O0 and O2 runtime witness ELF and HEX matched
 the pre-licensing artifacts byte for byte.
 
-The remaining licensing review is the exact provenance of any expression
-adapted from the references used for the Teensy harness. The [platform
-audit](THIRD-PARTY-NOTICES.md#teensy-reference-platform) records the scope
-and retains PJRC's terms. Resolve that review before publishing the release.
+The Teensy platform provenance review is closed. The owner confirmed
+Raenix's independent implementation. The [platform audit](THIRD-PARTY-NOTICES.md#teensy-reference-platform)
+records the source boundaries and retains PJRC's terms for the boot
+configuration material. The review found no additional identifiable
+third-party expression with unresolved licensing.
 
 ### Tagged v0.4.0 checkpoint
 
@@ -558,7 +559,7 @@ Release only after the following are complete:
       including all 499 cases with opt-in LLVM/toolchain checks.
 - [x] M4 physical hardware verification at O0 and O2 (eight successful runs).
 - [x] Apache 2.0 project licensing, dependency audit and distribution notices.
-- [ ] Confirm the remaining Teensy platform provenance before release.
+- [x] Confirm Teensy platform provenance and record the applicable PJRC terms.
 - [ ] Update the compiler version to 0.4.0, the README, roadmap,
       implementation/toolchain notes and release notes.
 - [ ] Create and publish annotated Git tag `v0.4.0` on the verified

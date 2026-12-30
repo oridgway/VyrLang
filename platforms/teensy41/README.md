@@ -57,14 +57,19 @@ The manifest builds at O2.
   a `PanicInfo` with a null, zero-length message to the non-returning test
   handler. This packet is available at the handler entry in a debugger.
 
-References for the layout and register settings are the
-[NXP RT1060 reference manual with PJRC annotations](https://www.pjrc.com/teensy/IMXRT1060RM_rev3_annotations.pdf),
-[PJRC boot records](https://github.com/PaulStoffregen/cores/blob/master/teensy4/bootdata.c),
-[Teensy 4.1 linker layout](https://github.com/PaulStoffregen/cores/blob/master/teensy4/imxrt1062_t41.ld),
-[PJRC startup](https://github.com/PaulStoffregen/cores/blob/master/teensy4/startup.c),
-and [PJRC register definitions](https://github.com/PaulStoffregen/cores/blob/master/teensy4/imxrt.h).
-Raenix's documented separation of copied, cleared and retained RAM informed
-the layout. The harness sources were written for this package.
+## Source provenance
+
+| File | Provenance |
+| --- | --- |
+| [`boot.S`](boot.S) | The harness assembly emits the FlexSPI configuration block, IVT and boot data in the formats expected by the ROM. It incorporates Teensy 4.1 flash configuration values and lookup table words from PJRC's `bootdata.c`. The unsigned CSF reservation follows PJRC practice. [PJRC boot records](https://github.com/PaulStoffregen/cores/blob/master/teensy4/bootdata.c) · [NXP RT1060 reference manual with PJRC annotations](https://www.pjrc.com/teensy/IMXRT1060RM_rev3_annotations.pdf). |
+| [`startup.S`](startup.S) | Vyr-authored reset, vector, memory initialization and LED code for this harness. The register addresses, bit fields and pin mapping follow the MCU and board. PJRC startup and register definitions were references. [PJRC startup](https://github.com/PaulStoffregen/cores/blob/master/teensy4/startup.c) · [PJRC register definitions](https://github.com/PaulStoffregen/cores/blob/master/teensy4/imxrt.h). |
+| [`smoke.ld`](smoke.ld) | Vyr-authored linker script. The flash and DTCM addresses, Teensy boot offsets and flash limits follow the target layout. The section placement, retained storage, program headers and assertions implement this harness. The PJRC linker layout and Raenix's documented separation of copied, cleared and retained RAM informed the design. [PJRC Teensy 4.1 linker layout](https://github.com/PaulStoffregen/cores/blob/master/teensy4/imxrt1062_t41.ld). |
+
+The project owner confirmed Raenix's independent implementation. See the
+[third-party notices](../../THIRD-PARTY-NOTICES.md#teensy-reference-platform)
+for that confirmation and the scope of PJRC attribution. Retain the
+[PJRC copyright and licence terms](../../licenses/PJRC-Teensyduino.txt) with
+the incorporated boot configuration material.
 
 ## Verified smoke result
 

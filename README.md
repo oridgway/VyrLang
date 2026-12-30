@@ -35,8 +35,32 @@ expected in systems software.
 
 ## A taste of Vyr
 
-The following is an excerpt from the storage witness, running on the
-Teensy 4.1. It demonstrates explicit aliasing of existing typed storage:
+Vyr supports reference objects without a garbage collector. This excerpt
+from the [class witness](examples/teensy41-classes/main.vyr) shows a
+constructor, instance method and property:
+
+```typescript
+class Counter {
+    private var count: u32 = 2;
+    public readonly var seed: u32 = uninitialized;
+
+    public constructor(initial: u32) {
+        this.seed = initial;
+        this.count = this.count + initial;
+    }
+
+    public function add(delta: u32): void { this.count = this.count + delta; }
+    public function[get] total(): u32 { return this.count; }
+    public function[set] total(value: u32): void { this.count = value; }
+}
+```
+
+Inside a method, `new Counter(10)` constructs an object in local storage
+by default. An explicit provider selects other storage when needed.
+The [allocator witness](examples/teensy41-allocators/README.md)
+demonstrates allocator-backed acquisition, replacement and release.
+
+Hardware and memory access remain explicit:
 
 ```typescript
 var origin = addr Main.values;
@@ -51,50 +75,51 @@ var last: view u32 = view u32 at (origin + 8);
 The slice and ordinary view observe existing storage. Address arithmetic
 uses byte offsets. No allocation is implied by forming either binding.
 
-Hardware access is similarly explicit:
-
 ```typescript
 var direction: view volatile u32 =
     view volatile u32 at (Gpio7 + DirectionOffset);
 ```
 
-This excerpt reads the actual GPIO7 direction register when the binding
-is used, preserving the volatile access width. The surrounding declarations,
-startup prerequisites and complete runnable program are in the
-[storage witness](examples/teensy41-storage/main.vyr).
+This binding preserves the volatile access width when the GPIO7 direction
+register is read. See the [storage witness](examples/teensy41-storage/main.vyr)
+for the surrounding declarations and complete runnable program.
 
 ## Compiler status
 
-**v0.3.0 — Core language and memory operations (M3 developer preview)**
+**v0.4.0 — Object model, allocation and LLVM runtime (M4 developer preview)**
 
-The Vyr V1.0 language specification is defined; the compiler is still under
-active development and does not yet implement the full specification.
+The Vyr V1.0 language specification is defined; the compiler remains an
+early-stage implementation and does not yet implement the full specification.
 
-| Implemented in the current procedural subset | Defined in V1, not yet fully implemented |
+| Implemented for the current subset | Defined in V1, not yet fully implemented |
 | --- | --- |
-| Primitive types, expressions and control flow | Instance classes, constructors and embedded objects |
-| Static classes, methods, properties and callable references | Inheritance, interfaces and dynamic dispatch |
-| Modules, imports and visibility | Allocators, acquisition, replacement and release |
-| Nominal value types, exact layouts and enums | Complete voidability, recoverable failure and defer |
-| Fixed arrays, slices and inline strings | Compile-time aspects and signals |
-| Raw addresses, typed bindings and explicit memory mappings | Native atomics, assembly and broader native interoperation |
-| Readonly and volatile access, alignment and static storage | Full language, ABI and performance verification |
+| Primitive types, expressions, control flow and static methods | General voidability and recoverable failure |
+| Modules, imports and visibility | Complete panic and defer integration |
+| Nominal value types, exact layouts and enums | Compile-time aspects and signals |
+| Fixed arrays, slices and inline strings | Native atomics, assembly and broader native interoperation |
+| Raw addresses, typed mappings, readonly and volatile access | Full language, ABI and performance verification |
+| Classes, constructors, properties and embedded composition | |
+| Inheritance, virtual dispatch, interfaces and class metadata | |
+| Explicit allocators, storage providers, acquisition, replacement and release | |
 
-The M3 implementation recorded a clean .NET 10 Release build and 400
-passing automated tests with LLVM/toolchain checks enabled. Native ARM
-artifacts were inspected, and source-authored firmware witnesses have
-been verified on physical Teensy 4.1 hardware, including storage operations
-at O0 and O2 after a platform startup correction. These are milestone
-verification results, not a claim of complete target conformance.
+The M4 implementation recorded a clean .NET 10 Release build and 499
+passing automated tests with LLVM/toolchain checks enabled. Eight
+post-migration hardware runs on a physical Teensy 4.1 passed: runtime
+arithmetic, classes, dispatch and allocators at both O0 and O2.
+The corresponding ELF and HEX artifacts were reproducible. The default
+firmware pipeline now uses LLVM compiler-rt builtins 21.1.8 instead of
+ARM GCC and libgcc.
 
-Follow the [development roadmap](ROADMAP.md) for current milestones and
-verification evidence.
+These are milestone verification results for the supported witnesses,
+not a claim of full V1 or target conformance. Follow the
+[development roadmap](ROADMAP.md) for coverage and remaining work.
 
 ## Getting started
 
 The compiler is written in C# and runs on .NET 10. It emits textual LLVM IR,
-then invokes the external LLVM toolchain and linker to produce ARM objects,
-ELF executables and Intel HEX firmware.
+then invokes the external LLVM toolchain and LLD to produce ARM objects,
+ELF executables and Intel HEX firmware. The default Teensy build uses
+compiler-rt builtins; ARM GCC and libgcc are not required.
 
 The reference development environment is Fedora 43 with:
 
@@ -134,6 +159,12 @@ object code, linked ELF and firmware HEX. The
 [storage witness guide](examples/teensy41-storage/README.md) includes
 commands for both optimisation levels and physical flashing.
 
+To run the complete opt-in regression suite after toolchain setup:
+
+```sh
+VYR_TEST_TOOLCHAIN=1 dotnet test --solution Vyr.slnx --configuration Release --no-build
+```
+
 ## Examples
 
 | Example | Demonstrates |
@@ -145,6 +176,9 @@ commands for both optimisation levels and physical flashing.
 | [Composite data](examples/teensy41-composites/README.md) | Types, layouts, enums and representation |
 | [Collections](examples/teensy41-collections/README.md) | Arrays, slices and strings |
 | [Storage and hardware access](examples/teensy41-storage/README.md) | Addresses, bindings, mappings and volatile operations |
+| [Classes](examples/teensy41-classes/README.md) | Constructors, properties and embedded objects |
+| [Dispatch](examples/teensy41-dispatch/README.md) | Inheritance, interfaces and polymorphism |
+| [Allocators](examples/teensy41-allocators/README.md) | Explicit acquisition, storage providers and polymorphic release |
 
 ## Documentation
 
@@ -154,6 +188,8 @@ commands for both optimisation levels and physical flashing.
 - [Development roadmap](ROADMAP.md) — implementation milestones and acceptance.
 - [Implemented semantics](docs/SEMANTICS.md) — current compiler subset and evidence.
 - [Storage](docs/STORAGE.md) and [collections](docs/COLLECTIONS.md) — representation and access details.
+- [Classes](docs/CLASSES.md), [dispatch](docs/DISPATCH.md) and [allocators](docs/ALLOCATORS.md) — object model and explicit allocation.
+- [Toolchain](docs/TOOLCHAIN.md) — setup, runtime provenance and hardware verification.
 
 ## Direction
 
@@ -164,15 +200,16 @@ The compiler remains independent of Raenix. The minimal Teensy platform
 provided here is a reference firmware and verification environment, not
 an operating system dependency.
 
-The next compiler milestone introduces instance classes, constructors,
-embedded composition, polymorphism and explicit allocation. Future releases
-will expand the implementation toward full V1 conformance.
+The next compiler work package, C-013, addresses general voidability,
+recoverable failure, panic and defer. Subsequent work covers compile-time
+aspects and signals, native hardware operations, and full V1 conformance.
+Future development will also focus on editor integration and additional
+hardware targets.
 
 ---
 
 Vyr is an early-stage language implementation. Expect compiler changes and
 incomplete feature coverage until the V1 compiler release.
-
 
 ## Licence
 
