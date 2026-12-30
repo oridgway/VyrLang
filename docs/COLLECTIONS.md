@@ -175,3 +175,23 @@ and class witnesses. The recorded automated counts are 422 for C-010 and
 
 See [DISPATCH.md](DISPATCH.md#hardware-acceptance--c-011) for the C-011
 scope, native checks and remaining verification.
+
+## Hardware acceptance — C-012 collection integration
+
+On 30 December 2026, the user confirmed that both O0 and O2 C-012
+allocator firmware tests passed on a physical Teensy 4.1.
+
+The witness acquires an Array of three u16 elements through a Vyr-authored
+allocator, verifies a six-byte allocation request with alignment two,
+reads an initialized element and explicitly releases the allocation.
+It also establishes a writable Array of u32 over raw bytes, fills it
+and explicitly replaces its typed contents with a writable Slice of f32.
+A subsequent zero-length replacement mapping does not affect the
+established contents.
+
+This adds physical evidence for allocator-backed collections as single
+reservations and explicit replacement of mapped slices. The 494
+automated passing cases, verified ARM artifacts and host results are
+separate C-012 evidence. No additional automated test run is claimed.
+See [ALLOCATORS.md](ALLOCATORS.md#hardware-acceptance--c-012) for the full
+acceptance record and remaining limitations.

@@ -1,7 +1,5 @@
 # Source compilation and the procedural subset
 
-C-012 adds [storage providers, AllocationError handling, acquisition cleanup and release](ALLOCATORS.md).
-
 ## Build the source witness
 
 From the repository root with the pinned .NET and external LLVM toolchain:
@@ -36,12 +34,14 @@ C-008 adds [fixed arrays, qualified slices and inline strings](COLLECTIONS.md).
 C-009 adds [ordinary bindings, mapped storage, qualifiers and addresses](STORAGE.md).
 C-010 adds [root classes, constructors and embedded composition](CLASSES.md).
 C-011 adds [single inheritance, abstract contracts and interface dispatch](DISPATCH.md).
+C-012 adds [storage providers, AllocationError handling, acquisition cleanup and release](ALLOCATORS.md).
 The respective O0 and O2 physical results are recorded in the
 [C-007 hardware acceptance record](#hardware-acceptance--c-007),
 [C-008 hardware acceptance record](#hardware-acceptance--c-008),
 [C-009 hardware acceptance record](#hardware-acceptance--c-009),
-[C-010 hardware acceptance record](#hardware-acceptance--c-010) and
-[C-011 hardware acceptance record](#hardware-acceptance--c-011) below.
+[C-010 hardware acceptance record](#hardware-acceptance--c-010),
+[C-011 hardware acceptance record](#hardware-acceptance--c-011) and
+[C-012 hardware acceptance record](#hardware-acceptance--c-012) below.
 
 C-006 applies this procedural subset to the participating module graph.
 See [modules and imports](MODULES.md) for cross-module visibility,
@@ -98,15 +98,15 @@ that is fully evaluable under the source constant rules. Binding and
 mandatory diagnostics still run in statically skipped and unreachable
 subexpressions. Expression and statement nesting are bounded for recovery.
 
-Excluded declaration features produce diagnostics. These include persistent
-and allocator-backed construction, raw reservations, replacement and release,
-aggregate and collection categories outside the C-011 subset, unsupported storage
+Excluded declaration features produce diagnostics. These include general
+user-defined error declarations and aggregate and collection categories
+outside the C-012 subset, unsupported storage
 qualifications, binding or mapping forms,
 explicitly uninitialized static fields outside the supported subset
 (eligible static storage without an explicit section uses .vyr.noinit), nonempty static
 field definition-parameter lists, callable-valued properties, nested
-callable signatures, voidable/failable operations, general native
-interop, general defer, and assembly and atomic lowering. Configuration
+callable signatures, voidable operations, general failable operations
+beyond the supported AllocationError subset, general native interop, general defer, and assembly and atomic lowering. Configuration
 supports strict floating-point defaults and rejects unsupported keys.
 Text use includes char, fixed-capacity strings, supported literal-backed
 character slices and diagnostic literals.
@@ -138,6 +138,24 @@ implementation without modifying normal dispatch in nested calls.
 The concrete descriptor is installed before construction and is not
 replaced by base constructors. See [DISPATCH.md](DISPATCH.md) for the
 implementation-defined representation and verification evidence.
+
+## C-012 storage providers and allocation semantics
+
+C-012 supports `Memory.local`, `Memory.static`, static and instance
+allocator providers, fixed and runtime raw reservations, explicit typed
+replacement, allocator-backed passive values and objects, and explicit
+release. Persistent sites have one reservation with initialization on
+each execution. Allocation requests capture capacity and the provider
+before initialization, and AllocationError uses a private success
+status and outcome buffer independent of the returned address.
+A failed acquisition does not evaluate initializer or constructor
+arguments. Pending incomplete acquisitions are lowered with captured
+provider and base operands and cleaned up in reverse order on
+applicable control transfers; panic bypasses cleanup. Explicit release
+uses the original allocation base without consulting class descriptors,
+clearing reference slots or automatically releasing independent
+allocations. See [ALLOCATORS.md](ALLOCATORS.md) for implementation
+details, C-013 integration requirements and verification.
 
 ## C-005 procedural semantics
 
@@ -505,6 +523,38 @@ not separately supplied. The result confirms the witness as a whole, not
 exhaustive native ABI or target performance conformance.
 
 See [DISPATCH.md](DISPATCH.md#hardware-acceptance--c-011) for the detailed
-record. C-012 (allocators and release), C-012R (runtime migration), M4 and
-the v0.4.0 release gate remain pending. Later language facilities and full
+record. Allocators and release were deferred at C-011 and are implemented
+within the C-012 subset. C-012R (runtime migration), M4 and the v0.4.0
+release gate remain pending. Later language facilities and full
 conformance verification retain their scheduled work packages.
+
+## Hardware acceptance — C-012
+
+On 30 December 2026, the user confirmed successful physical execution
+of both O0 and O2 allocator witness firmware images
+(`examples/teensy41-allocators/main.vyr`) on a Teensy 4.1.
+
+| Optimisation | Host execution and ARM artifact verification | Physical witness |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The witness exercises Vyr-authored static and instance allocators,
+persistent passive and object initialization, aligned raw reservations
+and typed replacement, exact allocation size and alignment, provider
+capture, allocator-backed passive values and objects, explicit
+polymorphic release, AllocationError recovery and yielded replacement
+references, and reverse-order cleanup of two nested abandoned acquisitions.
+The separate host fixture verifies panic bypass of cleanup.
+
+**C-012 physical smoke acceptance is complete.** The recorded clean
+Release build, 494 automated passing cases, host execution, verified
+IR, ARM artifact inspection and reproducible HEX are separate baseline
+LLVM/libgcc evidence. No additional automated test run, exact LED states
+or instrumented target trace is claimed. See
+[ALLOCATORS.md](ALLOCATORS.md#hardware-acceptance--c-012) for full scope.
+
+General user errors, voidability, general failable callables, provider
+absence handlers and defer integration remain C-013 work. C-012R runtime
+migration, post-migration M4 acceptance, Apache 2.0 licensing and the
+v0.4.0 release gate remain pending.

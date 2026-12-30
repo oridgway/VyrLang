@@ -138,9 +138,28 @@ inspection and reproducible HEX are previously recorded results. No
 additional automated test run, exact LED states, instruction trace or
 measured dispatch latency is claimed.
 
-C-012 and C-012R remain pending, as do complete voidability and failure
-contracts, wider native interoperability, and full target and performance
-verification. M4 has not yet been accepted.
+C-012 acquisition and release were deferred at C-011 and are implemented
+within the C-012 subset. C-012R remains pending, as do complete voidability
+and failure contracts, wider native interoperability, and full target and
+performance verification. M4 has not yet been accepted.
 
 See the [roadmap](../ROADMAP.md#c-011-physical-hardware-acceptance)
 and [semantic notes](SEMANTICS.md#hardware-acceptance--c-011).
+
+## Hardware acceptance — C-012 polymorphic release
+
+On 30 December 2026, the user confirmed successful physical execution
+of both O0 and O2 C-012 allocator firmware variants. The witness
+allocates derived objects, dispatches through base references and releases
+through base and interface references. In each release, it verifies that
+the allocator receives the original complete-object address. The lowering
+uses the thin reference itself; no descriptor lookup, size query or
+provider metadata is required for release.
+
+This extends C-011 physical dispatch evidence with explicit release,
+without changing the descriptor or interface-table representation.
+C-012 records 494 passing automated cases; no additional automated
+run or measured dispatch/release latency is claimed.
+
+See [ALLOCATORS.md](ALLOCATORS.md#hardware-acceptance--c-012). C-012R
+and final M4 acceptance remain pending.

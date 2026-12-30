@@ -124,10 +124,33 @@ independent red bootloader LED observation is claimed.
 
 The physical result does not establish exhaustive lifetime, mapping,
 alignment, volatile ordering, panic, section or native ABI conformance.
-General raw reservations and replacement remain C-012 work, atomic and
-wider native interoperability remain C-015 work, and full conformance and
+General raw reservations and replacement were deferred at C-009 and
+are implemented within the C-012 subset. Atomic and wider native
+interoperability remain C-015 work, and full conformance and
 performance verification remain C-016 work.
 
 See the [roadmap](../ROADMAP.md#c-009-physical-hardware-acceptance--m3),
 [semantic notes](SEMANTICS.md#hardware-acceptance--c-009) and
 [witness guide](../examples/teensy41-storage/README.md).
+
+## Hardware acceptance — C-012 storage integration
+
+On 30 December 2026, the user confirmed physical O0 and O2 execution
+of the C-012 allocator witness on the Teensy 4.1. This extends the
+C-009 storage witness with persistent reservation reuse and repeated
+initialization, aligned raw reservations, non-initializing typed
+replacement, allocator-backed passive storage and runtime raw capacity.
+
+The witness observes exact allocation size and alignment independently:
+four bytes at alignment 16, six bytes at alignment 2, and a 13-byte raw
+reservation at alignment 1. It also verifies that raw reservation
+metadata remains queryable after release without reading expired
+contents. The zero-length replacement mapping affects no live contents.
+
+The 494 passing automated cases, native inspections and host execution
+are separate C-012 evidence. No post-implementation automated rerun is
+claimed. This physical result is not exhaustive verification of stale
+access, replacement coverage, lifetime or ABI rules.
+
+See [ALLOCATORS.md](ALLOCATORS.md#hardware-acceptance--c-012) for the
+full acceptance record. C-012R and final M4 acceptance remain pending.

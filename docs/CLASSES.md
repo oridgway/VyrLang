@@ -140,7 +140,9 @@ and instrumented execution traces were not separately reported.
 
 Inheritance, overrides, abstract classes and interfaces were deferred at
 C-010 and are now implemented within the C-011 subset; persistent and
-allocator-backed construction, replacement and release remain C-012 work. C-012R and full M4 acceptance remain pending. Exhaustive
+allocator-backed construction, replacement and release were deferred at C-010
+and are implemented within the C-012 subset. C-012R and full M4 acceptance
+remain pending. Exhaustive
 object layout, lifetime, native ABI and performance conformance remain
 subject to later verification.
 
@@ -164,4 +166,24 @@ target dispatch latency is claimed.
 **C-011 physical smoke acceptance is complete.** See
 [DISPATCH.md](DISPATCH.md#hardware-acceptance--c-011) for the full
 record. The C-010 evidence above remains unchanged. Explicit memory
-providers and release are C-012 work; C-012R and M4 remain pending.
+providers and release were deferred at C-011 and are implemented within
+the C-012 subset; C-012R and M4 remain pending.
+
+## Hardware acceptance — C-012 class integration
+
+On 30 December 2026, the user confirmed that both O0 and O2 C-012
+allocator firmware tests passed on physical Teensy 4.1 hardware.
+
+The witness extends the local and embedded class results with repeated
+persistent construction, allocator-backed ordinary and derived objects,
+allocator instance construction and release, exact complete-object
+size and alignment requests, and release via base and interface
+references. Failure suppresses construction effects, and a handler
+can yield an existing compatible object reference.
+
+The 494 passing automated cases, host-retargeted execution and ARM
+artifact checks are previously recorded C-012 evidence; no additional
+automated run is claimed. The result confirms the witness as a whole.
+See [ALLOCATORS.md](ALLOCATORS.md#hardware-acceptance--c-012) for the
+full acceptance record. General voidability and failure/defer integration,
+C-012R and final M4 acceptance remain pending.

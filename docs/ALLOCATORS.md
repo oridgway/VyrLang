@@ -90,8 +90,8 @@ ELF/HEX. Both images have a 16-byte-aligned NOBITS no-initialisation section,
 retain the class and interface metadata, and have no undefined symbols.
 Repeated builds at each optimisation level produced byte-identical HEX.
 A separate host fixture distinguishes explicit release from
-Panic during an incomplete acquisition. Physical verification is
-pending for both firmware variants.
+Panic during an incomplete acquisition. Physical verification is now
+user-confirmed for both firmware variants; see the record below.
 
 General user errors, voidability, general failable callables, provider
 absence handlers and defer integration remain C-013 work. The cleanup
@@ -101,3 +101,52 @@ and platform-specific startup placement beyond the supported sections
 remain separate. The baseline LLVM and ARM libgcc toolchain remains in
 use. C-012R, licensing, physical M4 acceptance and the v0.4.0 release
 gate remain pending.
+
+## Hardware acceptance — C-012
+
+**Date:** 30 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witness:** `examples/teensy41-allocators/main.vyr`, using
+`vyr.O0.json` and `vyr.O2.json`.
+
+Following the manual build and flash instructions, the user confirmed:
+“OK both tests pass.”
+
+| Optimisation | Host execution and ARM artifact verification | Physical witness |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The source witness uses two bounded Vyr-authored providers: a static
+Pool with aligned raw backing storage and a headerless Small instance
+allocator. It verifies repeated persistent passive and object initialization,
+stable persistent reservation addresses, aligned local raw storage,
+explicit scalar and slice replacement, and zero-length replacement.
+Acquisitions check exact requests of four bytes at alignment 16, six
+bytes at alignment 2, and runtime raw capacity 13 at alignment 1. It
+also checks allocator instance construction, one evaluation of a provider
+per acquisition or release, and release through base and interface
+references using the complete allocation address.
+
+The witness observes AllocationError identifiers and payloads on
+unsatisfied requests, confirms that a failed construction suppresses
+constructor effects, yields an existing compatible replacement reference,
+and verifies two nested abandoned reservations are deallocated exactly
+once each in reverse order. A separate host fixture verifies that a
+panic during an incomplete acquisition performs no cleanup. That panic
+case is not claimed as a board test.
+
+**C-012 physical smoke acceptance is complete.** The previously recorded
+clean Release build, 494 automated passing cases, host execution, ARM
+artifact checks and reproducible HEX use the existing LLVM/ARM libgcc
+baseline. No new automated test run, exact LED states or instrumented
+target trace is claimed. The board result confirms the witness as a
+whole, not exhaustive lifetime, allocator, ABI or failure conformance.
+
+General failable callables, voidability, provider absence handling,
+user-defined errors and defer integration remain C-013 work. C-012R
+runtime migration must be verified before the final physical M4
+acceptance and v0.4.0 release. Apache 2.0 licensing remains pending.
+
+See the [roadmap](../ROADMAP.md#c-012-physical-hardware-acceptance)
+and [semantic notes](SEMANTICS.md#hardware-acceptance--c-012).

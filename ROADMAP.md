@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-011 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-012 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -32,7 +32,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Verified |
 | C-010 | Classes, constructors and embedded composition | Verified |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Verified |
-| C-012 | Allocators, providers, acquisition and release | Host and ARM artifacts verified; board witness pending |
+| C-012 | Allocators, providers, acquisition and release | Verified |
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Planned |
 | C-013 | Voidability, recoverable failure, panic and defer | Planned |
 | C-014 | Compile-time aspects and signals | Planned |
@@ -422,11 +422,40 @@ AllocationError handling, explicit release and incomplete acquisition cleanup.
 The clean Release build passed with zero warnings and errors. All 494
 tests passed with opt-in toolchain checks. The O0 and O2 allocator witness
 passed host execution and ARM artifact checks and produced reproducible HEX.
-Physical verification is pending. See the [allocator implementation record](docs/ALLOCATORS.md)
-and [build and flashing instructions](examples/teensy41-allocators/README.md).
+The 494 passing cases include 38 additional cases since C-011.
+See the [allocator implementation record](docs/ALLOCATORS.md) and
+[build and flashing instructions](examples/teensy41-allocators/README.md).
 
-C-012R awaits approval. Final M4 acceptance and v0.4.0 also remain pending
-licensing and release verification.
+### C-012 physical hardware acceptance
+
+On 30 December 2026, the user confirmed that both the O0 and O2
+allocator firmware tests passed on a physical Teensy 4.1. The witness
+uses bounded Vyr-authored static and instance allocators, repeated
+persistent initialization, aligned raw storage, typed and slice
+replacement, exact acquisition size and alignment, runtime raw capacity,
+allocator-backed passive values and objects, provider capture, release
+through concrete, base and interface references, recoverable
+AllocationError handling and yielded replacement references, and
+reverse-order cleanup of two nested abandoned acquisitions.
+
+The reported results establish successful execution of the witness as
+a whole at both optimisation levels. They supplement the recorded 494
+passing automated cases, clean Release build, host execution and native
+artifact verification under the existing LLVM/ARM libgcc baseline.
+The separate host panic fixture establishes panic bypass of incomplete
+acquisition cleanup. No additional automated test run, exact LED states
+or instrumented execution traces were separately reported.
+
+**C-012 is complete and hardware-verified for its allocator witness.**
+C-013 retains general user errors, voidability, general failable
+callables, provider absence handlers and defer integration. C-012R
+runtime migration, post-migration M4 verification, Apache 2.0 licensing
+and the v0.4.0 release gate remain pending. Full V1, ABI and lifetime
+conformance remain later work.
+
+See the [allocator hardware acceptance record](docs/ALLOCATORS.md#hardware-acceptance--c-012)
+and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-012).
+C-012R awaits approval.
 
 ## C-012R — Runtime dependency migration
 
@@ -534,7 +563,7 @@ Release only after the following are complete:
 
 - [x] C-010 — Classes, constructors and embedded composition (host and physical O0/O2 witness verification complete).
 - [x] C-011 — Inheritance, class polymorphism, interfaces and metadata (host and physical O0/O2 witness verification complete).
-- [ ] C-012 — Allocators, providers, acquisition and release.
+- [x] C-012 — Allocators, providers, acquisition and release (host and physical O0/O2 witness verification complete).
 - [ ] C-012R — Runtime dependency migration.
 - [ ] Clean Release build and complete automated regression suite,
       including opt-in LLVM/toolchain checks.
