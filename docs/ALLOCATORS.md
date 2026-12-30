@@ -55,11 +55,12 @@ evaluating arguments. Passive initialisation writes the captured storage
 directly. The new slot designates storage when establishment completes.
 
 A pending incomplete acquisition records the captured provider and base
-address as lowering operands. Transfers release the affected reservations
-inner-to-outer. The stack is a compiler structure and has no runtime
-registration. Successful establishment removes the pending operation.
-Panic bypasses cleanup. A failed allocation never registers a pending
-reservation.
+address in the lexical cleanup list. Transfers execute inner defers,
+deallocate each abandoned acquisition and continue outer cleanup.
+Successful establishment removes its pending operation. Panic bypasses
+cleanup and failed allocation registers no reservation. Grouped
+voidable and failable provider expressions resolve before allocation.
+See [FAILURE.md](FAILURE.md) for the shared completion and cleanup ABI.
 
 Explicit release captures the base address before evaluating the selected
 provider and invokes `deallocate` with that address alone. Class, base,
@@ -94,9 +95,8 @@ Panic during an incomplete acquisition. Physical verification is now
 user-confirmed for both firmware variants; see the record below.
 
 General user errors, voidability, general failable callables, provider
-absence handlers and defer integration remain C-013 work. The cleanup
-ordering infrastructure will need to interleave pending defers with
-incomplete acquisitions when defer is enabled. Native interoperability
+absence handlers and defer integration were assigned to C-013. See
+[FAILURE.md](FAILURE.md) for their implementation. Native interoperability
 and platform-specific startup placement beyond the supported sections
 remain separate. The original hardware acceptance used LLVM and ARM
 libgcc. See the [C-012R toolchain record](TOOLCHAIN.md#11-c-012r-host-verification)
@@ -143,10 +143,8 @@ baseline. No new automated test run, exact LED states or instrumented
 target trace is claimed. The board result confirms the witness as a
 whole, not exhaustive lifetime, allocator, ABI or failure conformance.
 
-General failable callables, voidability, provider absence handling,
-user-defined errors and defer integration remain C-013 work. C-012R
-runtime migration must be verified before the final physical M4
-acceptance and v0.4.0 release. Apache 2.0 licensing remains pending.
+The later [C-013 implementation](FAILURE.md) covers general failure,
+provider resolution and deferred cleanup.
 
 See the [roadmap](../ROADMAP.md#c-012-physical-hardware-acceptance)
 and [semantic notes](SEMANTICS.md#hardware-acceptance--c-012).

@@ -21,7 +21,6 @@ public static partial class SemanticLowering
         private readonly List<VariableSymbol> _persistentReservations = [];
         private readonly Dictionary<VariableSymbol, MemoryPlace> _allocatedLocals = [];
         private readonly Dictionary<VariableSymbol, Operand> _rawCapacities = [];
-        private readonly List<(CapturedProvider Provider, Operand Address)> _incomplete = [];
         private readonly Stack<(VariableSymbol? Result, int Join, int Cleanup)> _yieldTargets = new();
 
         private void ReservePersistent(VariableSymbol reservation)
@@ -33,26 +32,20 @@ public static partial class SemanticLowering
         private CapturedProvider Capture(BoundProvider provider) =>
             new(provider, provider.Receiver is { } expression ? Value(expression) : null);
 
-        private void LowerRelease(BoundRelease release)
+        private void LowerRelease(BoundRelease release) => CaptureRelease(release)(release.Location);
+
+        private Action<SourceLocation> CaptureRelease(BoundRelease release)
         {
             var location = release.Location;
             var address = release.AddressableReservation
                 ? ObjectAddress(location, CollectionPlace(release.Target), types["address"])
                 : ConvertInteger(location, Value(release.Target), types["address"]);
-            Deallocate(location, Capture(release.Provider), address);
+            var provider = Capture(release.Provider);
+            return transfer => Deallocate(transfer, provider, address);
         }
 
         private void Deallocate(SourceLocation location, CapturedProvider provider, Operand address) =>
             Add(new Call(location, null, provider.Contract.Deallocate, provider.Arguments([address])));
-
-        private void EmitAcquisitionCleanup(SourceLocation location, int targetDepth)
-        {
-            for (int index = _incomplete.Count - 1; index >= targetDepth; index--)
-            {
-                var (provider, address) = _incomplete[index];
-                Deallocate(location, provider, address);
-            }
-        }
 
         private void LowerYield(BoundYield yield)
         {
@@ -60,8 +53,10 @@ public static partial class SemanticLowering
             var value = Value(yield.Value);
             if (_current.Exit is not null)
                 return;
-            Add(new Store(yield.Location, slot!, value));
-            EmitAcquisitionCleanup(yield.Location, depth);
+            if (slot!.Type.PresentType == value.Type)
+                value = PackPresent(yield.Location, slot.Type, value);
+            Add(new Store(yield.Location, slot, value));
+            EmitCleanup(yield.Location, depth);
             End(new Jump(yield.Location, join));
         }
 
@@ -84,10 +79,10 @@ public static partial class SemanticLowering
             return LowerFailable(location, provider, [Integer(usize, (ulong)representation.Size),
                 Integer(usize, (ulong)representation.Alignment)], acquisition.Handler, creation.Type, address =>
             {
-                _incomplete.Add((provider, address));
+                _cleanups.Add(transfer => Deallocate(transfer, provider, address));
                 var place = new MemoryPlace(null, null, owner.ObjectStorage!, 0, representation.Alignment, IndirectAddress: address);
                 var reference = ConstructObject(location, owner, place, Arguments);
-                _incomplete.RemoveAt(_incomplete.Count - 1);
+                _cleanups.RemoveAt(_cleanups.Count - 1);
                 return reference;
             });
         }
@@ -104,12 +99,12 @@ public static partial class SemanticLowering
             var address = LowerFailable(location, provider, [capacity, Integer(types["usize"], (uint)alignment)],
                 acquisition.Acquisition.Handler, types["address"], allocated =>
             {
-                _incomplete.Add((provider, allocated));
+                _cleanups.Add(transfer => Deallocate(transfer, provider, allocated));
                 var place = new MemoryPlace(null, null, variable.Type, 0, alignment, IndirectAddress: allocated,
                     Volatile: variable.IsVolatile);
                 if (acquisition.Initializer is { } initializer)
                     InitializeValue(initializer, place);
-                _incomplete.RemoveAt(_incomplete.Count - 1);
+                _cleanups.RemoveAt(_cleanups.Count - 1);
                 return allocated;
             });
             _allocatedLocals.Add(variable, new(null, null, variable.Type, 0, alignment, IndirectAddress: address,
@@ -133,11 +128,38 @@ public static partial class SemanticLowering
             return BinaryValue(location, comparison.Negated ? TokenKind.Pipe : TokenKind.Ampersand, ids, payloads, comparison.Type);
         }
 
-        private Operand LowerHandledAllocation(BoundHandledAllocation handled)
+        private Operand? LowerHandledCall(BoundHandledCall handled)
         {
-            var provider = Capture(handled.Provider);
-            return LowerFailable(handled.Location, provider, [.. handled.Arguments.Select(Value)], handled.Handler,
-                handled.Type, address => address);
+            var location = handled.Location;
+            var outcome = Temp(handled.FailureType);
+            var success = Temp(types["boolean"]);
+            var invoke = handled.Call switch
+            {
+                BoundCall call => new InvokeFailable(location, success, call.Method, outcome,
+                    [.. call.Arguments.Select(Value)], call.Type),
+                BoundObjectCall call => CaptureObjectFailureCall(call, outcome, success),
+                BoundIndirectCall call => CaptureIndirectFailureCall(call, outcome, success),
+                _ => throw new InvalidOperationException("Expected a failable call."),
+            };
+            Add(invoke);
+            return ResolveFailure(location, outcome, success, handled.Handler, handled.Type, value =>
+                handled.Absence is { } absence ? ResolvePresence(location, value, absence, handled.Type) : value,
+                handled.Call.Type);
+        }
+
+        private InvokeFailable CaptureObjectFailureCall(BoundObjectCall call, Operand outcome, Operand success)
+        {
+            var receiver = Value(call.Receiver);
+            ImmutableArray<Operand> arguments = [.. call.Arguments.Select(Value)];
+            return !call.Direct && (call.Method.DispatchSlot >= 0 || call.Method.InterfaceSlot >= 0)
+                ? new(call.Location, success, call.Method, outcome, arguments, call.Type, Receiver: receiver)
+                : new(call.Location, success, call.Method, outcome, [receiver, .. arguments], call.Type);
+        }
+
+        private InvokeFailable CaptureIndirectFailureCall(BoundIndirectCall call, Operand outcome, Operand success)
+        {
+            var callee = Value(call.Callee);
+            return new(call.Location, success, null, outcome, [.. call.Arguments.Select(Value)], call.Type, Callee: callee);
         }
 
         private Operand LowerFailable(SourceLocation location, CapturedProvider provider, ImmutableArray<Operand> arguments,
@@ -145,20 +167,36 @@ public static partial class SemanticLowering
         {
             var outcome = Temp(provider.Contract.Allocate.FailureType!);
             var success = Temp(types["boolean"]);
-            Add(new InvokeFailable(location, success, provider.Contract.Allocate, outcome, provider.Arguments(arguments)));
+            Add(new InvokeFailable(location, success, provider.Contract.Allocate, outcome,
+                provider.Arguments(arguments), types["address"]));
+            return ResolveFailure(location, outcome, success, handler, result,
+                address => establish(address!.Value), types["address"], preserveResult: true)!.Value;
+        }
+
+        private Operand? ResolveFailure(SourceLocation location, Operand outcome, Operand success,
+            BoundFailureHandler handler, PrimitiveType result, Func<Operand?, Operand?> establish,
+            PrimitiveType storedType, bool preserveResult = false)
+        {
+            if (_current.Exit is not null)
+                return result.Kind == PrimitiveKind.Void ? null : Operand.From(new(result, 0));
             var establishBlock = NewBlock();
             var failureBlock = NewBlock();
             var join = NewBlock();
-            var slot = new VariableSymbol("", location, result, false);
-            _slots.Add(slot);
+            VariableSymbol? slot = null;
+            if (result.Kind != PrimitiveKind.Void && (preserveResult || handler.YieldType is not null))
+            {
+                slot = new VariableSymbol("", location, result, false);
+                _slots.Add(slot);
+            }
             End(new Branch(location, success, establishBlock.Id, failureBlock.Id));
 
             _current = establishBlock;
-            var baseAddress = ReadAt(location, Place(outcome) with { Type = types["address"] });
-            var value = establish(baseAddress);
+            var value = establish(storedType.Kind == PrimitiveKind.Void ? null :
+                ReadAt(location, Place(outcome) with { Type = storedType }));
             if (_current.Exit is null)
             {
-                Add(new Store(location, slot, value));
+                if (slot is not null && value is { } established)
+                    Add(new Store(location, slot, established));
                 End(new Jump(location, join.Id));
             }
 
@@ -168,16 +206,19 @@ public static partial class SemanticLowering
                 _slots.Add(error);
                 Add(new Store(location, error, ReadAt(location, Place(outcome))));
             }
-            _yieldTargets.Push((handler.YieldType is null ? null : slot, join.Id, _incomplete.Count));
+            _yieldTargets.Push((handler.YieldType is null ? null : slot, join.Id, _cleanups.Count));
             Statement(handler.Body);
             _yieldTargets.Pop();
             if (_current.Exit is null)
             {
-                Add(new Store(location, slot, Integer(result, 0)));
                 End(new Jump(location, join.Id));
             }
 
             _current = join;
+            if (slot is null)
+                return null;
+            if (handler.YieldType is null && Binder.CanComplete(handler.Body))
+                return Operand.From(new(result, 0));
             var resolved = Temp(result);
             Add(new Load(location, resolved, slot));
             return resolved;

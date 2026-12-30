@@ -77,6 +77,6 @@ public sealed record InstallDescriptor(SourceLocation Location, MemoryPlace Plac
 public sealed record DispatchCall(SourceLocation Location, Operand? Result, MethodSymbol Method, Operand Receiver,
     ImmutableArray<Operand> Arguments) : Instruction(Location);
 
-public sealed record InvokeFailable(SourceLocation Location, Operand Success, MethodSymbol Method, Operand Outcome,
-    ImmutableArray<Operand> Arguments) : Instruction(Location);
+public sealed record InvokeFailable(SourceLocation Location, Operand Success, MethodSymbol? Method, Operand Outcome,
+    ImmutableArray<Operand> Arguments, PrimitiveType ResultType, Operand? Callee = null, Operand? Receiver = null) : Instruction(Location);
 public sealed record FailureReturn(SourceLocation Location, Operand Error) : Terminator(Location);

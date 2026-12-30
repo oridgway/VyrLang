@@ -62,7 +62,7 @@ internal sealed partial class Binder
         _executable = executable;
         _types = new(target);
         _constants = new(_types);
-        (_allocationError, _allocationId) = CreateAllocationError();
+        _allocationError = CreateAllocationError();
     }
 
     internal SemanticResult Bind()
@@ -164,7 +164,7 @@ internal sealed partial class Binder
                     Report(declaration.Location, "The target requires a .vyr.noinit section for uninitialised static storage.");
                 continue;
             }
-            if (declaration.Value is not { } initializer || initializer is MarkerSyntax)
+            if (declaration.Value is not { } initializer || initializer is MarkerSyntax { Token.Kind: not TokenKind.VoidKeyword })
             {
                 Unsupported(declaration, "Static storage without an explicit initialized value");
                 continue;
@@ -243,6 +243,9 @@ internal sealed partial class Binder
                 case EnumSyntax enumeration when enumeration.Underlying is not null:
                     DeclareNominal(enumeration.Name, enumeration, exported, PrimitiveKind.Enum, false);
                     break;
+                case EnumSyntax error:
+                    DeclareError(error, exported);
+                    break;
                 case ConstantSyntax constant:
                     var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, exported);
                     if (DeclareModule(symbol, exported))
@@ -317,7 +320,7 @@ internal sealed partial class Binder
                 case FieldSyntax field when owner.ReferenceType is not null && !HasFlag(field.Parameters, "static"):
                     break;
                 case FieldSyntax field:
-                    var fieldType = field.Type is { } explicitType ? ResolveType(explicitType) : Error;
+                    var fieldType = field.Type is { } explicitType ? ResolveSlotType(explicitType, HasFlag(field.Parameters, "voidable")) : Error;
                     if (fieldType.Kind is PrimitiveKind.Slice or PrimitiveKind.Binding &&
                         field.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword))
                         Report(field.Location, "An access slot cannot be readonly.");
@@ -374,7 +377,7 @@ internal sealed partial class Binder
         }
         var other = getter ? property.Setter : property.Getter;
         if (other is not null && ((method.Receiver is null) != (other.Receiver is null) ||
-            (getter ? method.Result != other.Parameters[0].Type : method.Parameters[0].Type != other.Result)))
+            (getter ? Present(method.Result) != Present(other.Parameters[0].Type) : Present(method.Parameters[0].Type) != Present(other.Result))))
             Report(method.Location, "Getter and setter types must match exactly.");
         if (getter)
             property.Getter = method;
@@ -409,30 +412,26 @@ internal sealed partial class Binder
                     Report(flag.Location, "Members of a static class are implicitly static.");
                 else if (name == "final" && !instance)
                     Report(flag.Location, "Only an instance method can be final.");
-                else if (name == "failable" && owner.IsAllocator && Text(function.Name) == "allocate" &&
-                    flag.Value is NamedTypeSyntax error && Text(error.Name) == "AllocationError")
-                    continue;
-                else if (name is not ("static" or "abstract" or "override" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set"))
+                else if (name is not ("static" or "abstract" or "override" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set" or "failable" or "voidable"))
                     Unsupported(flag, $"Method flag '{name}'");
             }
         }
-        bool allocationContract = owner.IsAllocator && Text(function.Name) == "allocate" &&
-            function.Parameters?.Items.Any(flag => Text(flag.Name) == "failable" &&
-                flag.Value is NamedTypeSyntax error && Text(error.Name) == "AllocationError") == true;
         var result = ResolveType(function.ReturnType, returnType: true);
+        if (HasFlag(function.Parameters, "voidable"))
+            result = ResolveVoidableResult(result, function.ReturnType.Location);
         var parameters = ImmutableArray.CreateBuilder<VariableSymbol>();
         foreach (var parameter in function.Arguments)
         {
-            if (parameter.Voidable is not null)
-                Unsupported(parameter, "Voidable parameters");
-            var type = ResolveType(parameter.Type, panicInfo: panic);
+            var type = parameter.Voidable is null ? ResolveType(parameter.Type, panicInfo: panic) :
+                ResolveSlotType(parameter.Type, true);
             parameters.Add(new(Text(parameter.Name!), parameter.Location, type, type.Kind == PrimitiveKind.Slice));
         }
         var method = new MethodSymbol(Text(function.Name), function.Location, owner, result, parameters.ToImmutable(), visible, entry, panic,
             HasFlag(function.Parameters, "inline"), HasFlag(function.Parameters, "noinline"),
             HasFlag(function.Parameters, "get") ? "get" : HasFlag(function.Parameters, "set") ? "set" : null);
-        if (allocationContract)
-            method.FailureType = _allocationError;
+        method.FailureType = ResolveFailureType(function.Parameters);
+        if (method.FailureType is not null && (result.Kind == PrimitiveKind.Never || entry || panic || method.Accessor is not null))
+            Report(function.Location, "This method cannot declare a failable contract.");
         if (instance)
             method.Receiver = new("this", function.Location, owner.ReferenceType!, false);
         if (entry)
@@ -480,24 +479,23 @@ internal sealed partial class Binder
         }
         if (syntax is CallableTypeSyntax callable)
         {
-            if (callable.Parameters is { Items.IsEmpty: false } || callable.Arguments.Any(parameter => parameter.Voidable is not null))
-                Unsupported(callable, "Qualified callable contracts");
             var result = ResolveType(callable.ReturnType, returnType: true);
-            var parameters = callable.Arguments.Select(parameter => ResolveType(parameter.Type)).ToImmutableArray();
+            if (HasFlag(callable.Parameters, "voidable"))
+                result = ResolveVoidableResult(result, callable.ReturnType.Location);
+            var parameters = callable.Arguments.Select(parameter => ResolveSlotType(parameter.Type, parameter.Voidable is not null)).ToImmutableArray();
             if (result == Error || parameters.Contains(Error))
                 return Error;
-            if (result.Kind == PrimitiveKind.Callable || parameters.Any(type => type.Kind == PrimitiveKind.Callable))
-            {
-                Unsupported(callable, "Nested callable signatures");
-                return Error;
-            }
-            return _types.Callable(result, parameters);
+            var failure = ResolveFailureType(callable.Parameters);
+            if (failure is not null && result.Kind == PrimitiveKind.Never)
+                Report(callable.Location, "A never callable cannot declare a failable contract.");
+            return _types.Callable(result, parameters, failure);
         }
         var type = syntax switch
         {
             PrimitiveTypeSyntax primitive => _types.Find(Text(primitive.Keyword)),
             ReturnMarkerTypeSyntax marker when returnType => _types.Find(Text(marker.Keyword)),
-            NamedTypeSyntax named when Text(named.Name) == "AllocationError" => named.Id is null ? _allocationError : _allocationId,
+            NamedTypeSyntax named when ErrorType(Text(named.Name)) is { } error =>
+                named.Id is null ? error.Type : error.ErrorIdentifier!.Type,
             NamedTypeSyntax { Id: null } named => _types.Find(Text(named.Name)) ??
                 (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type ??
                 (_module.GetValueOrDefault(Text(named.Name)) as ClassSymbol)?.ReferenceType,
@@ -507,6 +505,17 @@ internal sealed partial class Binder
             return type;
         Unsupported(syntax, "This type");
         return Error;
+    }
+
+    private PrimitiveType? ResolveFailureType(DefinitionListSyntax? flags)
+    {
+        var flag = flags?.Items.FirstOrDefault(item => Text(item.Name) == "failable");
+        if (flag is null)
+            return null;
+        if (flag.Value is NamedTypeSyntax { Id: null } type && ErrorType(Text(type.Name)) is { } error)
+            return error.Type;
+        Report(flag.Location, "A failable contract requires one complete error type.");
+        return null;
     }
 
     private void BindConstant(ConstantSymbol symbol, ConstantSyntax syntax)
@@ -594,12 +603,28 @@ internal sealed partial class Binder
                 return BindBlock(block);
             case VariableSyntax variable:
                 return BindVariable(variable);
+            case DeferSyntax defer:
+                if (defer.Action is ReleaseSyntax deferredRelease)
+                    return new BoundDefer(defer.Location, BindRelease(deferredRelease));
+                var deferredCall = BindExpression(((ExpressionStatementSyntax)defer.Action).Expression);
+                if (deferredCall.Type.Kind == PrimitiveKind.Never || deferredCall switch
+                {
+                    BoundCall call => !EligibleDeferredMethod(call.Method),
+                    BoundObjectCall call => !EligibleDeferredMethod(call.Method),
+                    BoundIndirectCall => false,
+                    _ => true,
+                })
+                {
+                    Report(defer.Location, "defer requires a non-failable ordinary invocation returning a type other than never, or a release.");
+                    return new BoundCompileTimeStatement(defer.Location);
+                }
+                return new BoundDefer(defer.Location, new BoundExpressionStatement(defer.Location, deferredCall));
             case ReleaseSyntax release:
                 return BindRelease(release);
             case TransferSyntax { Keyword.Kind: TokenKind.FailKeyword } fail:
                 if (_method?.FailureType is not { } failure || fail.Value is null || _iterations != 0)
                 {
-                    Report(fail.Location, "fail requires the enclosing allocation failure contract and an error value.");
+                    Report(fail.Location, "fail requires an enclosing failable contract and an error value.");
                     return new BoundCompileTimeStatement(fail.Location);
                 }
                 return new BoundFail(fail.Location, BindExpression(fail.Value, failure));
@@ -609,6 +634,7 @@ internal sealed partial class Binder
                     Report(yield.Location, "yield requires a value-producing failure handler.");
                     return new BoundCompileTimeStatement(yield.Location);
                 }
+                RequireExplicitSliceAccess(yield.Value, _failureYieldType);
                 return new BoundYield(yield.Location, BindExpression(yield.Value, _failureYieldType));
             case ConstantSyntax constant:
                 var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, false);
@@ -668,10 +694,11 @@ internal sealed partial class Binder
                     Report(transfer.Location, "Only return void may advance a forEach iteration.");
                 return new BoundNextElement(transfer.Location);
             case TransferSyntax { Keyword.Kind: TokenKind.ReturnKeyword } transfer:
-                if (transfer.Value is { } returned)
-                    RequireExplicitSliceAccess(returned, _method!.Result);
-                var actual = transfer.Value is MarkerSyntax { Token.Kind: TokenKind.VoidKeyword } or null
-                    ? null : BindExpression(transfer.Value, _method!.Result);
+                if (transfer.Value is { } returned and not MarkerSyntax)
+                    RequireExplicitSliceAccess(returned, Present(_method!.Result));
+                var actual = transfer.Value is null ||
+                    transfer.Value is MarkerSyntax { Token.Kind: TokenKind.VoidKeyword } && _method!.Result.PresentType is null
+                    ? null : BindExpression(transfer.Value, _method!.Result, returning: true);
                 if (actual is BoundNewObject { Acquisition: null, Persistent: false })
                     _diagnostics.Add(new("VYR2311", DiagnosticSeverity.Warning, DiagnosticCategory.Semantic,
                         "Returning this locally constructed object does not extend its lifetime.", _tree.Source.Identity, actual.Location));
@@ -711,6 +738,9 @@ internal sealed partial class Binder
         }
         return new BoundCompileTimeStatement(syntax.Location);
     }
+
+    private static bool EligibleDeferredMethod(MethodSymbol method) =>
+        method.FailureType is null && !method.IsConstructor && method.Accessor is null;
 
     // Track definitely unwritten slots. Intersect facts at joins and discard
     // them after loops; a possible UB read never makes code invalid.
@@ -759,6 +789,13 @@ internal sealed partial class Binder
                 if (ret.Value is not null)
                     Visit(ret.Value);
                 return false;
+            case BoundDefer deferred:
+                return WarnOnUninitializedReads(deferred.Action, unwritten);
+            case BoundRelease release:
+                Visit(release.Target);
+                if (release.Provider.Receiver is { } provider)
+                    Visit(provider);
+                break;
             case BoundExpressionStatement expression:
                 Visit(expression.Expression);
                 return expression.Expression.Type.Kind != PrimitiveKind.Never;

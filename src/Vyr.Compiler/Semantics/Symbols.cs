@@ -23,6 +23,7 @@ public sealed class PrimitiveType
     public bool IsSigned => Kind == PrimitiveKind.Signed || (Kind == PrimitiveKind.Enum && Nominal?.Underlying?.IsSigned == true);
     public bool IsComposite => Kind == PrimitiveKind.Composite;
     public bool IsAggregate => Kind is PrimitiveKind.Composite or PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice or PrimitiveKind.ObjectStorage;
+    internal PrimitiveType? PresentType { get; set; }
     public PrimitiveType? Element { get; internal init; }
     public uint Extent { get; internal init; }
     public bool WritableAccess { get; internal init; }
@@ -32,7 +33,7 @@ public sealed class PrimitiveType
     public override string ToString() => Name;
 }
 
-public sealed record CallableSignature(PrimitiveType Result, ImmutableArray<PrimitiveType> Parameters);
+public sealed record CallableSignature(PrimitiveType Result, ImmutableArray<PrimitiveType> Parameters, PrimitiveType? FailureType);
 
 public readonly record struct TypeRepresentation(long Size, int Alignment, int ValueBits)
 {
@@ -67,15 +68,50 @@ public sealed class PrimitiveTypes
     }
 
     private readonly List<PrimitiveType> _callables = [];
+    private readonly Dictionary<PrimitiveType, PrimitiveType> _voidables = [];
 
-    internal PrimitiveType Callable(PrimitiveType result, ImmutableArray<PrimitiveType> parameters)
+    internal PrimitiveType Voidable(PrimitiveType value, SourceLocation location)
+    {
+        if (_voidables.TryGetValue(value, out var existing))
+            return existing;
+        var representation = Representation(value);
+        PrimitiveType type;
+        if (value.Kind == PrimitiveKind.ObjectReference)
+        {
+            type = new($"voidable {value}", PrimitiveKind.ObjectReference);
+            SetRepresentation(type, representation);
+        }
+        else
+        {
+            var storage = new NominalTypeSymbol($"voidable {value}", location, false, PrimitiveKind.Composite, false);
+            storage.Fields =
+            [
+                new("present", location, this["boolean"], 0, true, false),
+                new("value", location, value, 1, true, false) { Offset = representation.Alignment },
+            ];
+            type = storage.Type;
+            SetRepresentation(type, new(representation.Size + representation.Alignment, representation.Alignment, 0));
+        }
+        type.PresentType = value;
+        _voidables.Add(value, type);
+        return type;
+    }
+
+    internal PrimitiveType Callable(PrimitiveType result, ImmutableArray<PrimitiveType> parameters, PrimitiveType? failure = null)
     {
         foreach (var candidate in _callables)
-            if (candidate.Signature!.Result == result && candidate.Signature.Parameters.SequenceEqual(parameters))
+            if (candidate.Signature!.Result == result && candidate.Signature.FailureType == failure && candidate.Signature.Parameters.SequenceEqual(parameters))
                 return candidate;
-        var type = new PrimitiveType($"function({string.Join(", ", parameters)}): {result}", PrimitiveKind.Callable)
+        var flags = (result.PresentType is not null, failure) switch
         {
-            Signature = new(result, parameters),
+            (true, null) => "[voidable]",
+            (true, { } error) => $"[voidable, failable: {error}]",
+            (false, { } error) => $"[failable: {error}]",
+            _ => "",
+        };
+        var type = new PrimitiveType($"function{flags}({string.Join(", ", parameters)}): {result.PresentType ?? result}", PrimitiveKind.Callable)
+        {
+            Signature = new(result, parameters, failure),
         };
         _callables.Add(type);
         _representations.Add(type, new(Target.PointerSize, Target.PointerSize, Target.PointerSize * 8));
@@ -258,6 +294,8 @@ public sealed class NominalTypeSymbol : Symbol
     public ImmutableArray<CompositeField> Fields { get; internal set; } = [];
     public ImmutableArray<PaddingRange> Padding { get; internal set; } = [];
     public ImmutableArray<ConstantValue> EnumValues { get; internal set; } = [];
+    internal NominalTypeSymbol? ErrorIdentifier { get; set; }
+    internal bool IsErrorIdentifier { get; set; }
     public bool ContainsReadonly { get; internal set; }
     public bool ContainsVolatile { get; internal set; }
     internal Dictionary<string, Symbol> Members { get; } = new(StringComparer.Ordinal);

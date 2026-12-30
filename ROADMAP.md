@@ -4,17 +4,14 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-012R handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-013 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
-The compiler's v0.3.0 development snapshot was published following M3.
-The next planned tagged release is v0.4.0, following C-010–C-012,
-C-012R, physical M4 verification and Apache 2.0 licensing. M4 is met and
-project licensing and platform provenance review are complete. Final release
-preparation remains open. Compiler
-release versions are independent of the normative Vyr V1.0 language
-specification.
+The v0.3.0 development snapshot records M3. The `V0.4.0` M4 developer
+preview tag records C-010–C-012R, physical M4 verification and Apache 2.0
+licensing. C-013 work follows that checkpoint. Compiler release versions
+are independent of the normative Vyr V1.0 language specification.
 
 The phases below are work packages, not strict chapter dependencies. Introduce necessary foundations early: minimal entry/panic boundaries, target representation, linking, checked operations and scope cleanup may precede full feature implementation. Each phase must state its supported subset and remaining gaps; do not silently treat unsupported features as valid, implemented or tested.
 
@@ -36,7 +33,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Verified |
 | C-012 | Allocators, providers, acquisition and release | Verified |
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Verified |
-| C-013 | Voidability, recoverable failure, panic and defer | Planned |
+| C-013 | Voidability, recoverable failure, panic and defer | Host-verified, physical pending |
 | C-014 | Compile-time aspects and signals | Planned |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Planned |
 | C-016 | Complete language conformance, ABI and hardware/performance verification | Planned |
@@ -448,7 +445,7 @@ acquisition cleanup. No additional automated test run, exact LED states
 or instrumented execution traces were separately reported.
 
 **C-012 is complete and hardware-verified for its allocator witness.**
-C-013 retains general user errors, voidability, general failable
+C-013 extends this baseline with general user errors, voidability, general failable
 callables, provider absence handlers and defer integration. C-012R
 runtime migration and post-migration M4 verification are now complete.
 The remaining v0.4.0 release gates are listed below.
@@ -500,8 +497,8 @@ assigned to C-015/C-016. Apache 2.0 adoption and v0.4.0 release gates remain ope
 
 ## M4 and v0.4.0 release gate
 
-**Status:** M4 verified; release preparation pending. The v0.3.0 tag remains
-the published M3 development checkpoint. v0.4.0 has not yet been tagged.
+**Status:** M4 verified. The `V0.4.0` tag identifies the developer-preview
+checkpoint used as the C-013 baseline.
 
 ### M4 — Physical hardware verification
 
@@ -570,6 +567,20 @@ v0.4.0 is the planned first formally open-source Vyr compiler release,
 not the final V1 compiler. Maintain clear distinction between implemented
 semantics, tested behaviour and deferred conformance. A possible future
 repository or organisation migration is independent of this release gate.
+
+## C-013 — Voidability, recoverable failure, panic and defer
+
+The source compiler supports nominal complete errors, explicit voidability,
+failable ordinary and dispatched calls, handlers and lexical defers. The
+[implementation record](docs/FAILURE.md) documents the completion ABI,
+cleanup ordering, conformance coverage and C-014/C-015 boundaries.
+
+Both [normal](examples/teensy41-failure/README.md) and
+[panic](examples/teensy41-panic/README.md) witnesses passed Cortex-M7
+emulation at O0 and O2. Native ELF and HEX reproducibility was checked
+at each level. The Release build passed without warnings. The managed run
+passed 488 tests with 41 opt-in cases skipped, and all 529 passed with LLVM
+checks enabled. Physical verification remains pending.
 
 ## Phase-level acceptance direction
 

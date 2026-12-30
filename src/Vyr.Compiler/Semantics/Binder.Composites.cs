@@ -70,7 +70,7 @@ internal sealed partial class Binder
 
     private BoundExpression BindCompositeLiteral(CompositeLiteralSyntax syntax, PrimitiveType? expected)
     {
-        if (expected?.IsComposite != true)
+        if (expected?.IsComposite != true || expected.Nominal?.ErrorIdentifier is not null)
             return Fail(syntax, "A composite literal requires a nominal type or layout context.");
         var nominal = expected.Nominal!;
         if (!EnsureRepresentation(nominal, syntax.Location))

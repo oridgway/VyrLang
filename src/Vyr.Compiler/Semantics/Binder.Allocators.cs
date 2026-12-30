@@ -11,12 +11,11 @@ namespace Vyr.Compiler.Semantics;
 internal sealed partial class Binder
 {
     private readonly PrimitiveType _allocationError;
-    private readonly PrimitiveType _allocationId;
     private PrimitiveType? _failureYieldType;
     private ExpressionSyntax? _discardedOperand;
     private MappingSyntax? _replacement;
 
-    private (PrimitiveType Error, PrimitiveType Id) CreateAllocationError()
+    private PrimitiveType CreateAllocationError()
     {
         var source = SourceText.Decode([]).Source!;
         var location = new SourceLocation(source, default);
@@ -30,7 +29,13 @@ internal sealed partial class Binder
             id.Members.Add(name, new ConstantSymbol(name, location, true) { Value = id.EnumValues[index], ResolvedType = id.Type });
         _types.SetRepresentation(id.Type, new(4, 4, 32));
         _enumsComplete.Add(id);
-        var error = new NominalTypeSymbol("AllocationError", location, true, PrimitiveKind.Composite, false);
+        return CreateErrorType("AllocationError", location, true, id).Type;
+    }
+
+    private NominalTypeSymbol CreateErrorType(string name, SourceLocation location, bool exported, NominalTypeSymbol id)
+    {
+        id.IsErrorIdentifier = true;
+        var error = new NominalTypeSymbol(name, location, exported, PrimitiveKind.Composite, false) { ErrorIdentifier = id };
         var code = new CompositeField("id", location, id.Type, 0, true, false);
         var data = new CompositeField("data", location, _types["usize"], 1, true, false) { Offset = 4 };
         error.Fields = [code, data];
@@ -38,7 +43,7 @@ internal sealed partial class Binder
         error.Members.Add("id", code);
         error.Members.Add("data", data);
         _types.SetRepresentation(error.Type, new(8, 4, 0));
-        return (error.Type, id.Type);
+        return error;
     }
 
     private void ValidateAllocators()
@@ -110,7 +115,7 @@ internal sealed partial class Binder
         return BindFailureHandler(failure, discarded ? null : success, discarded);
     }
 
-    private BoundFailureHandler BindFailureHandler(HandlerSyntax syntax, PrimitiveType? success, bool allowFallthrough)
+    private BoundFailureHandler BindFailureHandler(HandlerSyntax syntax, PrimitiveType? success, bool allowFallthrough, PrimitiveType? failureType = null)
     {
         var previous = _scope;
         var previousYield = _failureYieldType;
@@ -118,7 +123,7 @@ internal sealed partial class Binder
         _failureYieldType = success;
         try
         {
-            var error = syntax.Binding is { } name ? new VariableSymbol(Text(name), syntax.Location, _allocationError, false) : null;
+            var error = syntax.Binding is { } name ? new VariableSymbol(Text(name), syntax.Location, failureType ?? _allocationError, false) : null;
             if (error is not null)
                 DeclareLocal(error);
             var body = BindBlock(syntax.Body);
@@ -151,7 +156,9 @@ internal sealed partial class Binder
             expected = _types.Collection(PrimitiveKind.RawStorage, _types["u8"], 1);
         }
         else
-            expected = syntax.Type is null ? null : ResolveType(syntax.Type);
+            expected = syntax.Type is null ? null : ResolveSlotType(syntax.Type, HasFlag(syntax.Parameters, "voidable"));
+        if (HasFlag(syntax.Parameters, "voidable") && (expected is null || syntax.Initializer is null))
+            Report(syntax.Location, "A voidable local requires an explicit type and initial state.");
 
         bool uninitialized = syntax.Initializer is MarkerSyntax { Token.Kind: TokenKind.UninitializedKeyword };
         if (uninitialized && (expected is null || !writable || expected.ContainsReadonly))
@@ -178,6 +185,8 @@ internal sealed partial class Binder
             Duration = provider.Duration, RequestedCapacity = capacity,
             IsVolatile = syntax.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword),
         };
+        if (expected is null && local.Type.PresentType is not null)
+            Report(syntax.Location, "An ordinary variable cannot infer a voidable contract.");
         if (expected is null && local.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice)
             Report(syntax.Location, "A collection declaration requires an explicit type.");
         if (syntax.Acquisition is not null &&
@@ -219,7 +228,7 @@ internal sealed partial class Binder
         var target = BindExpression(syntax.Target, storagePath: true);
         bool reservation = target is BoundRead { Variable.Duration: StorageDuration.Allocator } &&
             target.Type.Kind != PrimitiveKind.ObjectReference;
-        if (!reservation && (target.Type.Kind != PrimitiveKind.ObjectReference || IneligibleObjectOrigin(target) ||
+        if (!reservation && (target.Type.Kind != PrimitiveKind.ObjectReference || target.Type.PresentType is not null || IneligibleObjectOrigin(target) ||
             _method is { IsConstructor: true, Receiver: { } receiver } && DirectlyDesignates(target, receiver)))
             Report(syntax.Target.Location, "release requires an eligible allocator-backed reservation or object reference.");
         return BindAllocatorProvider(syntax.Provider) is { } provider
@@ -244,42 +253,68 @@ internal sealed partial class Binder
         _ => false,
     };
 
-    private BoundExpression BindHandledAllocation(HandledSyntax syntax)
+    private BoundExpression BindHandledCall(HandledSyntax syntax)
     {
-        if (syntax.Handlers is not [var failure] || failure.Keyword.Kind != TokenKind.FailedKeyword ||
-            Unwrap(syntax.Operand) is not InvocationSyntax invocation ||
-            Unwrap(invocation.Callee) is not MemberSyntax member || Text(member.Name) != "allocate" ||
-            BindAllocatorProvider(member.Receiver) is not { } provider)
-            return Fail(syntax, "Only handled allocator calls are supported in this failure subset.");
-        var arguments = BindObjectArguments(invocation.Location, invocation.Arguments, provider.Allocate);
-        bool discarded = ReferenceEquals(Unwrap(_discardedOperand ?? syntax), syntax) && _discardedOperand is not null;
-        var handler = BindFailureHandler(failure, discarded ? null : provider.Allocate.Result, discarded);
-        return new BoundHandledAllocation(syntax.Location, provider, arguments, handler);
+        var failure = syntax.Handlers.FirstOrDefault(handler => handler.Keyword.Kind == TokenKind.FailedKeyword);
+        var absence = syntax.Handlers.FirstOrDefault(handler => handler.Keyword.Kind == TokenKind.VoidKeyword);
+        var operand = Unwrap(syntax.Operand);
+        if (failure is not null && operand is not InvocationSyntax)
+            return Fail(syntax, "A failed handler must attach to a failable invocation.");
+        var source = operand is InvocationSyntax invocation ? BindCall(invocation, allowFailure: failure is not null) :
+            BindExpression(operand);
+        if (source.Type == Error)
+            return source;
+        if (absence is not null && (source.Type.Kind != PrimitiveKind.Void && source.Type.PresentType is null ||
+            source is not (BoundCall or BoundIndirectCall or BoundObjectCall or BoundRead or BoundObjectField or BoundCollectionIndex)))
+            return Fail(syntax, "A void handler requires an eligible invocation, getter, slot, parameter, or indexed element.");
+        var contract = source switch
+        {
+            BoundCall direct => direct.Method.FailureType,
+            BoundObjectCall instance => instance.Method.FailureType,
+            BoundIndirectCall indirect => indirect.Callee.Type.Signature!.FailureType,
+            _ => null,
+        };
+        if (failure is not null && contract is null)
+            return Fail(syntax, "A failed handler must attach to a failable invocation.");
+        bool consumed = source.Type.Kind != PrimitiveKind.Void && !ReferenceEquals(_discardedOperand, syntax);
+        var valueType = Present(source.Type);
+        var absenceHandler = absence is null ? null :
+            BindFailureHandler(absence, consumed ? valueType : null, !consumed);
+        var result = absence is not null && consumed ? valueType : source.Type;
+        if (failure is null)
+            return new BoundHandledPresence(syntax.Location, source, absenceHandler!, result);
+        var failureHandler = BindFailureHandler(failure, consumed ? valueType : null, !consumed, contract);
+        return new BoundHandledCall(syntax.Location, source, contract!, failureHandler, absenceHandler, result);
     }
 
-    private bool IsAllocationIdQualifier(ExpressionSyntax expression) =>
-        Unwrap(expression) is MemberSyntax { Receiver: NameSyntax name } member &&
-        Text(name.Name) == "AllocationError" && Text(member.Name) == "ID";
+    private NominalTypeSymbol? ErrorType(string name) => name == "AllocationError" ? _allocationError.Nominal :
+        _module.GetValueOrDefault(name) is NominalTypeSymbol { ErrorIdentifier: not null } error ? error : null;
 
-    private BoundExpression BindErrorValue(InvocationSyntax syntax, string? code)
+    private NominalTypeSymbol? ErrorIdQualifier(ExpressionSyntax expression) =>
+        Unwrap(expression) is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax name &&
+        Text(member.Name) == "ID" ? ErrorType(Text(name.Name))?.ErrorIdentifier : null;
+
+    private BoundExpression BindErrorValue(InvocationSyntax syntax, NominalTypeSymbol error, string? code)
     {
         var arguments = syntax.Arguments;
         if (code is null && arguments.Length is not (1 or 2) || code is not null && arguments.Length > 1)
-            return Fail(syntax, "Invalid AllocationError constructor arguments.");
+            return Fail(syntax, "Invalid error constructor arguments.");
+        var identifier = error.ErrorIdentifier!;
         BoundExpression id;
         if (code is null)
-            id = BindExpression(arguments[0], _allocationId);
-        else if (_allocationId.Nominal!.Members.GetValueOrDefault(code) is ConstantSymbol { Value: { } member })
+            id = BindExpression(arguments[0], identifier.Type);
+        else if (EnsureEnumValues(identifier, syntax.Location) &&
+                 identifier.Members.GetValueOrDefault(code) is ConstantSymbol { Value: { } member })
             id = Literal(syntax.Location, member);
         else
-            return Fail(syntax, "Unknown AllocationError identifier.");
+            return Fail(syntax, "Unknown error identifier.");
         var usize = _types["usize"];
         var data = arguments.Length == (code is null ? 2 : 1) ? BindExpression(arguments[^1], usize)
             : Literal(syntax.Location, new(usize, 0));
-        return new BoundErrorValue(syntax.Location, _allocationError, id, data)
+        return new BoundErrorValue(syntax.Location, error.Type, id, data)
         {
             Constant = id.Constant is { } tag && data.Constant is { } payload
-                ? new(_allocationError, 0, Fields: [tag, payload]) : null,
+                ? new(error.Type, 0, Fields: [tag, payload]) : null,
         };
     }
 }

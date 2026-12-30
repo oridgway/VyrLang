@@ -34,6 +34,8 @@ internal sealed partial class LlvmEmitter
         }
         if (value.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String)
             return CollectionConstant(value);
+        if (value.Type.PresentType is not null && value.Fields.IsDefault)
+            return (StorageType(value.Type), "zeroinitializer");
         var nominal = value.Type.Nominal!;
         long cursor = 0;
         var types = new List<string>();

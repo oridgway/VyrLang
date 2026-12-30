@@ -554,7 +554,6 @@ LLVM/libgcc evidence. No additional automated test run, exact LED states
 or instrumented target trace is claimed. See
 [ALLOCATORS.md](ALLOCATORS.md#hardware-acceptance--c-012) for full scope.
 
-General user errors, voidability, general failable callables, provider
-absence handlers and defer integration remain C-013 work. C-012R runtime
-migration, post-migration M4 acceptance, Apache 2.0 licensing and the
-v0.4.0 release gate remain pending.
+C-013 extends the source path with declared complete errors, explicit
+absence contracts, failable calls, handler outcomes and deferred cleanup.
+See [FAILURE.md](FAILURE.md) for the internal ABI and outcome verification.

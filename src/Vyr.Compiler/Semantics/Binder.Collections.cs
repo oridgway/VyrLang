@@ -102,15 +102,17 @@ internal sealed partial class Binder
         var element = ResolveType(elementSyntax.Type);
         if (element == Error)
             return Error;
-        if (elementSyntax.Voidable is not null || elementSyntax.Type is QualifiedTypeSyntax ||
+        if (elementSyntax.Voidable is not null && element.Kind != PrimitiveKind.ObjectReference || elementSyntax.Type is QualifiedTypeSyntax ||
             element.Kind is PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice or PrimitiveKind.Binding or PrimitiveKind.RawStorage)
         {
             Report(syntax.Location, "Collection element type is not eligible.");
             return Error;
         }
+        if (elementSyntax.Voidable is not null)
+            element = _types.Voidable(element, elementSyntax.Location);
         if (name == "Slice")
         {
-            if (qualifier is null || qualifier.Volatile is not null && !IsVolatileStorage(element))
+            if (qualifier is null || qualifier.Volatile is not null && (!IsVolatileStorage(element) || element.Kind == PrimitiveKind.ObjectReference))
             {
                 Report(syntax.Location, "A slice requires explicit access and an eligible element for its volatility.");
                 return Error;

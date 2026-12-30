@@ -62,7 +62,7 @@ public static partial class SemanticLowering
                 else
                     Add(new Store(iteration.Location, iteration.Element, embedded
                         ? ObjectAddress(iteration.Location, element, iteration.Element.Type) : ReadAt(iteration.Location, element)));
-                _iterationNext.Push((next, _incomplete.Count));
+                _iterationNext.Push((next, _cleanups.Count));
                 Statement(iteration.Body);
                 _iterationNext.Pop();
                 if (iteration.Binding)

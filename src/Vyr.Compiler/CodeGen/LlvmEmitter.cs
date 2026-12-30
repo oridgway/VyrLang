@@ -99,6 +99,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         string never = symbol.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
         string inline = symbol.Inline ? " alwaysinline" : symbol.NoInline ? " noinline" : "";
         Line($"define hidden {(_failableMethod ? "i1" : ResultType(symbol.Result))} @{symbol.LinkName}({arguments}) nounwind{never}{inline} null_pointer_is_valid {{");
+        var completions = method.Blocks.SelectMany(block => block.Instructions).OfType<InvokeFailable>()
+            .ToDictionary(call => call.Outcome, call => call.ResultType);
         _slots.Clear();
         _scratch = 0;
         for (int index = 0; index < method.Slots.Length; index++)
@@ -109,7 +111,21 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
             if (block.Id == 0)
             {
                 foreach (var temporary in method.AggregateTemporaries)
-                    Op($"{Value(temporary)} = alloca {StorageType(temporary.Type)}, align {Align(temporary.Type)}");
+                {
+                    if (completions.TryGetValue(temporary, out var success))
+                    {
+                        var size = program.Types.Representation(temporary.Type).Size;
+                        var alignment = Align(temporary.Type);
+                        if (success.Kind != PrimitiveKind.Void)
+                        {
+                            size = Math.Max(size, program.Types.Representation(success).Size);
+                            alignment = Math.Max(alignment, Align(success));
+                        }
+                        Op($"{Value(temporary)} = alloca [{size} x i8], align {alignment}");
+                    }
+                    else
+                        Op($"{Value(temporary)} = alloca {StorageType(temporary.Type)}, align {Align(temporary.Type)}");
+                }
                 foreach (var slot in method.Slots)
                     Op($"{Slot(slot)} = alloca {StorageType(slot.Type)}, align {Align(slot)}");
                 for (int index = 0; index < abiParameters.Length; index++)
@@ -184,27 +200,21 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 Op($"store i32 ptrtoint (ptr getelementptr (i32, ptr @{install.Class.DescriptorName}, i32 {install.Class.Dispatch.Count}) to i32), ptr {header}, align 4");
                 break;
             case DispatchCall dispatch:
-                string receiver = Scratch(), descriptorBits = Scratch(), descriptor = Scratch();
-                string slot = Scratch(), methodAddress = Scratch(), methodPointer = Scratch();
-                Op($"{receiver} = inttoptr {Typed(dispatch.Receiver)} to ptr");
-                Op($"{descriptorBits} = load i32, ptr {receiver}, align 4");
-                Op($"{descriptor} = inttoptr i32 {descriptorBits} to ptr");
-                if (dispatch.Method.InterfaceSlot >= 0)
-                {
-                    string tableBits = Scratch(), table = Scratch();
-                    Op($"{tableBits} = load i32, ptr {descriptor}, align 4");
-                    Op($"{table} = inttoptr i32 {tableBits} to ptr");
-                    Op($"{slot} = getelementptr i32, ptr {table}, i32 {dispatch.Method.InterfaceSlot}");
-                }
-                else
-                    Op($"{slot} = getelementptr i32, ptr {descriptor}, i32 {-dispatch.Method.DispatchSlot - 1}");
-                Op($"{methodAddress} = load i32, ptr {slot}, align 4");
-                Op($"{methodPointer} = inttoptr i32 {methodAddress} to ptr");
-                EmitCall(dispatch.Method.Result, dispatch.Result, methodPointer, dispatch.Arguments.Prepend(dispatch.Receiver));
+                EmitCall(dispatch.Method.Result, dispatch.Result, DispatchPointer(dispatch.Method, dispatch.Receiver),
+                    dispatch.Arguments.Prepend(dispatch.Receiver));
                 break;
             case InvokeFailable call:
-                var allocationArguments = string.Join(", ", call.Arguments.Select(Typed).Prepend($"ptr {Value(call.Outcome)}"));
-                Op($"{Value(call.Success)} = call i1 @{call.Method.LinkName}({allocationArguments})");
+                var arguments = call.Arguments.AsEnumerable();
+                string callee;
+                if (call.Receiver is { } receiver)
+                {
+                    callee = DispatchPointer(call.Method!, receiver);
+                    arguments = arguments.Prepend(receiver);
+                }
+                else
+                    callee = call.Callee is { } indirectCallee ? Value(indirectCallee) : $"@{call.Method!.LinkName}";
+                var completionArguments = string.Join(", ", arguments.Select(Typed).Prepend($"ptr {Value(call.Outcome)}"));
+                Op($"{Value(call.Success)} = call i1 {callee}({completionArguments})");
                 break;
             case Call call:
                 EmitCall(call.Method.Result, call.Result, $"@{call.Method.LinkName}", call.Arguments);
@@ -284,6 +294,27 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         string displaced = Scratch();
         Op($"{displaced} = getelementptr i8, ptr {pointer}, i32 {place.Offset}");
         return displaced;
+    }
+
+    private string DispatchPointer(MethodSymbol method, Operand receiverValue)
+    {
+        string receiver = Scratch(), descriptorBits = Scratch(), descriptor = Scratch();
+        string slot = Scratch(), methodAddress = Scratch(), methodPointer = Scratch();
+        Op($"{receiver} = inttoptr {Typed(receiverValue)} to ptr");
+        Op($"{descriptorBits} = load i32, ptr {receiver}, align 4");
+        Op($"{descriptor} = inttoptr i32 {descriptorBits} to ptr");
+        if (method.InterfaceSlot >= 0)
+        {
+            string tableBits = Scratch(), table = Scratch();
+            Op($"{tableBits} = load i32, ptr {descriptor}, align 4");
+            Op($"{table} = inttoptr i32 {tableBits} to ptr");
+            Op($"{slot} = getelementptr i32, ptr {table}, i32 {method.InterfaceSlot}");
+        }
+        else
+            Op($"{slot} = getelementptr i32, ptr {descriptor}, i32 {-method.DispatchSlot - 1}");
+        Op($"{methodAddress} = load i32, ptr {slot}, align 4");
+        Op($"{methodPointer} = inttoptr i32 {methodAddress} to ptr");
+        return methodPointer;
     }
 
     private void EmitCall(PrimitiveType type, Operand? result, string callee, IEnumerable<Operand> arguments)

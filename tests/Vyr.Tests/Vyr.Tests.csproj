@@ -13,6 +13,10 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
+        <None Include="../../examples/teensy41-failure/main.vyr" Link="fixtures/semantic/failure.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-panic/main.vyr" Link="fixtures/semantic/panic.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../examples/teensy41-runtime/main.vyr" Link="fixtures/semantic/runtime.vyr"
               CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../examples/teensy41-allocators/main.vyr" Link="fixtures/semantic/allocators.vyr"

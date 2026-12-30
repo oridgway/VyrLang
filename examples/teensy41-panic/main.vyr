@@ -1,0 +1,64 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §§10.6–10.7, 11.6 and 14.9; CV-07, CV-46, CV-60.2.
+allocator[static] Heap {
+    private var[alignment: 8] pool: Storage[64];
+    public var acquisitions: u32 = 0;
+    public var releases: u32 = 0;
+
+    public function[failable: AllocationError] allocate(size: usize, alignment: usize): address {
+        if (size > Heap.pool.SIZE) { fail AllocationError.OutOfMemory(size); }
+        if (alignment > Heap.pool.ALIGNMENT) { fail AllocationError.UnsupportedAlignment(alignment); }
+        Heap.acquisitions = Heap.acquisitions + 1;
+        return addr Heap.pool;
+    }
+
+    public function deallocate(base: address): void {
+        Heap.releases = Heap.releases + 1;
+    }
+}
+
+class Target { public constructor(argument: i32) {} }
+
+class[static] Main {
+    private var trace: u32 = 0;
+    private volatile var delay: u32 = 0;
+
+    private function note(value: u32): void { Main.trace = Main.trace * 10 + value; }
+
+    private function explode(): i32 {
+        defer Main.note(2);
+        Main.note(1);
+        if (Main.trace == 1) { Panic.raise("A\0\u{E9}"); }
+        return 0;
+    }
+
+    public function[entry] run(): i32 {
+        defer Main.note(3);
+        discard new Target(Main.explode()) on Heap failed { return 1; };
+        return 2;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never {
+        if (info.reason == PanicReason.Explicit && info.location == ((0 as usize) as address) &&
+            info.message != ((0 as usize) as address) && info.messageLength == 4) {
+            var first: view u8 = view u8 at info.message;
+            var second: view u8 = view u8 at (info.message + 1);
+            var third: view u8 = view u8 at (info.message + 2);
+            var fourth: view u8 = view u8 at (info.message + 3);
+            if (first == 65 && second == 0 && third == 195 && fourth == 169 &&
+                Main.trace == 1 && Heap.acquisitions == 1 && Heap.releases == 0) {
+                var set: writable volatile u32 = writable volatile u32 at ((0x42004084 as usize) as address);
+                set = 8;
+                while (true) {}
+            }
+        }
+        var toggle: writable volatile u32 = writable volatile u32 at ((0x42004088 as usize) as address);
+        while (true) {
+            toggle = 8;
+            Main.delay = 0;
+            while (Main.delay < 1000000) { Main.delay = Main.delay + 1; }
+        }
+    }
+}

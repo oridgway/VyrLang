@@ -195,3 +195,10 @@ automated passing cases, verified ARM artifacts and host results are
 separate C-012 evidence. No additional automated test run is claimed.
 See [ALLOCATORS.md](ALLOCATORS.md#hardware-acceptance--c-012) for the full
 acceptance record and remaining limitations.
+
+## Absence and error elements
+
+C-013 supports ordinary complete-error array and slice elements, and
+explicitly voidable reference elements with unchanged element stride.
+Independently voidable complete-error elements remain prohibited.
+See [FAILURE.md](FAILURE.md).

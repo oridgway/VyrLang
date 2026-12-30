@@ -87,7 +87,10 @@ internal sealed partial class Binder
         var flow = AnalyzeFlow(body);
         if (method.Result.Kind == PrimitiveKind.Never && (flow & (Flow.Next | Flow.Return)) != 0)
             Report(method.Location, "A never method cannot return or fall through.");
-        else if (method.Result.Kind is not (PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.Error) &&
+        else if (method.Result.PresentType is not null && (flow & Flow.Next) != 0)
+            Report(method.Location, "A voidable method cannot fall through.");
+        else if (method.Result.PresentType is null &&
+                 method.Result.Kind is not (PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.Error) &&
                  ((flow & Flow.Next) != 0 || (flow & Flow.Return) == 0))
             Report(method.Location, "A value-returning method needs a reachable return and cannot fall through.");
     }
@@ -112,6 +115,8 @@ internal sealed partial class Binder
             case BoundAcquireLocal acquisition:
                 return Then(Evaluate([acquisition.Variable.RequestedCapacity, acquisition.Acquisition.Provider.Receiver]),
                     ExpressionFlow(acquisition.Initializer) | HandlerOutcome(acquisition.Acquisition.Handler));
+            case BoundDefer deferred:
+                return AnalyzeFlow(deferred.Action);
             case BoundRelease release:
                 return Evaluate([release.Target, release.Provider.Receiver]);
             case BoundAssign assign:
@@ -208,9 +213,13 @@ internal sealed partial class Binder
             BoundNewObject { Acquisition: { } acquisition } creation => Then(
                 ExpressionFlow(acquisition.Provider.Receiver), Evaluate(creation.Arguments) | HandlerOutcome(acquisition.Handler)),
             BoundNewObject creation => Evaluate(creation.Arguments),
-            BoundHandledAllocation handled => Then(
-                Then(ExpressionFlow(handled.Provider.Receiver), Evaluate(handled.Arguments)),
-                Flow.Next | HandlerOutcome(handled.Handler)),
+            BoundHandledCall handled => Then(ExpressionFlow(handled.Call), HandlerOutcome(handled.Handler) |
+                (handled.Absence is { } absence ? HandlerOutcome(absence) : Flow.None) |
+                (handled.Absence is not null && handled.Call.Type.Kind == PrimitiveKind.Void ? Flow.None : Flow.Next)),
+            BoundHandledPresence handled => Then(ExpressionFlow(handled.Source), HandlerOutcome(handled.Handler) |
+                (handled.Source.Type.Kind == PrimitiveKind.Void ? Flow.None : Flow.Next)),
+            BoundOptionalValue optional => ExpressionFlow(optional.Value),
+            BoundPresenceTest test => ExpressionFlow(test.Source),
             BoundConditional conditional => Then(ExpressionFlow(conditional.Condition),
                 conditional.Condition.Constant is { } choice
                     ? ExpressionFlow(choice.Boolean ? conditional.WhenTrue : conditional.WhenFalse)
@@ -308,12 +317,18 @@ internal sealed partial class Binder
                     pending.Push(allocation.Acquisition.Handler.Body);
                     if (allocation.Initializer is { } initial) pending.Push(initial);
                     break;
-                case BoundHandledAllocation handled:
-                    yield return handled.Provider.Allocate;
-                    if (handled.Provider.Receiver is { } handledProvider) pending.Push(handledProvider);
+                case BoundHandledCall handled:
+                    pending.Push(handled.Call);
                     pending.Push(handled.Handler.Body);
-                    foreach (var argument in handled.Arguments) pending.Push(argument);
+                    if (handled.Absence is { } absence) pending.Push(absence.Body);
                     break;
+                case BoundHandledPresence handled:
+                    pending.Push(handled.Source);
+                    pending.Push(handled.Handler.Body);
+                    break;
+                case BoundOptionalValue optional: pending.Push(optional.Value); break;
+                case BoundPresenceTest test: pending.Push(test.Source); break;
+                case BoundDefer deferred: pending.Push(deferred.Action); break;
                 case BoundRelease release:
                     yield return release.Provider.Deallocate;
                     pending.Push(release.Target);

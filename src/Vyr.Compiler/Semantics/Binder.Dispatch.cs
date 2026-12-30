@@ -274,11 +274,13 @@ internal sealed partial class Binder
         return method;
     }
 
-    private BoundExpression BindSuperCall(MemberSyntax syntax, InvocationSyntax? invocation)
+    private BoundExpression BindSuperCall(MemberSyntax syntax, InvocationSyntax? invocation, bool allowFailure = false)
     {
         var method = ResolveSuper(syntax, invocation is null ? "get" : null);
         if (method is null)
             return new BoundError(syntax.Location, Error);
+        if (method.FailureType is not null && !allowFailure)
+            return Fail(syntax, "A failable call requires a failed handler.");
         return new BoundObjectCall(syntax.Location, method, new BoundRead(syntax.Location, _method!.Receiver!),
             invocation is null ? [] : BindObjectArguments(invocation.Location, invocation.Arguments, method), Direct: true);
     }

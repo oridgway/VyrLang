@@ -102,7 +102,7 @@ public sealed class AllocatorTests
     [InlineData("release (new Item() on Memory.static) on Heap;", "eligible allocator-backed")]
     [InlineData("var r: Storage[4]; release r on Heap;", "eligible allocator-backed")]
     [InlineData("var v: u32 = 0; var b = writable v; release b on Heap;", "eligible allocator-backed")]
-    [InlineData("fail AllocationError.Other();", "enclosing allocation failure")]
+    [InlineData("fail AllocationError.Other();", "enclosing failable contract")]
     [InlineData("var r: Storage[4]; var first = writable u32 at (addr r); var second = writable f32 at (addr r);", "raw-backed")]
     [InlineData("var r: Storage[4]; var first = writable u32 at (addr r); var[replace] second = writable u16 at (addr r);", "partially covers")]
     public void InvalidStorageAndFailureOperationsAreDiagnosed(string body, string message)

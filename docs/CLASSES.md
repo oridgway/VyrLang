@@ -187,3 +187,10 @@ automated run is claimed. The result confirms the witness as a whole.
 See [ALLOCATORS.md](ALLOCATORS.md#hardware-acceptance--c-012) for the
 full acceptance record. General voidability and failure/defer integration,
 C-012R and final M4 acceptance remain pending.
+
+## Voidable references
+
+C-013 adds explicit voidable reference fields, parameters, getters and
+absence-aware setters. Optional references use the existing thin pointer
+representation and zero for absence. Presence tests do not refine the
+reference type. See [FAILURE.md](FAILURE.md).

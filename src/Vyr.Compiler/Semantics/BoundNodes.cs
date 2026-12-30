@@ -152,11 +152,17 @@ public sealed record BoundAcquireLocal(SourceLocation Location, VariableSymbol V
     BoundAcquisition Acquisition) : BoundStatement(Location);
 public sealed record BoundRelease(SourceLocation Location, BoundExpression Target, bool AddressableReservation,
     BoundProvider Provider) : BoundStatement(Location);
+public sealed record BoundDefer(SourceLocation Location, BoundStatement Action) : BoundStatement(Location);
 public sealed record BoundFail(SourceLocation Location, BoundExpression Error) : BoundStatement(Location);
 public sealed record BoundYield(SourceLocation Location, BoundExpression Value) : BoundStatement(Location);
-public sealed record BoundHandledAllocation(SourceLocation Location, BoundProvider Provider,
-    ImmutableArray<BoundExpression> Arguments, BoundFailureHandler Handler)
-    : BoundExpression(Location, Provider.Allocate.Result);
+public sealed record BoundHandledCall(SourceLocation Location, BoundExpression Call, PrimitiveType FailureType,
+    BoundFailureHandler Handler, BoundFailureHandler? Absence, PrimitiveType Type) : BoundExpression(Location, Type);
+public sealed record BoundHandledPresence(SourceLocation Location, BoundExpression Source, BoundFailureHandler Handler,
+    PrimitiveType Type) : BoundExpression(Location, Type);
+public sealed record BoundOptionalValue(SourceLocation Location, PrimitiveType Type, BoundExpression Value)
+    : BoundExpression(Location, Type);
+public sealed record BoundPresenceTest(SourceLocation Location, PrimitiveType Type, BoundExpression Source, bool Negated)
+    : BoundExpression(Location, Type);
 public sealed record BoundErrorValue(SourceLocation Location, PrimitiveType Type, BoundExpression Id, BoundExpression Data)
     : BoundExpression(Location, Type);
 public sealed record BoundRawCapacity(SourceLocation Location, PrimitiveType Type, VariableSymbol Reservation)

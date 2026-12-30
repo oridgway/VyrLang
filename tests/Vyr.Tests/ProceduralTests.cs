@@ -126,7 +126,7 @@ public sealed class ProceduralTests
     [InlineData("class[static] C { public function f(p: function(i32): i32): address { return p as address; } }", "Conversion from")]
     [InlineData("class[static] C { public function f(p: function(i32): i32): void { var q: function(u32): i32 = p; } }", "Expected 'function")]
     [InlineData("class[static] C { public function f(): void { var q: function(i32): i32 = 0; } }", "Numeric literal")]
-    [InlineData("class[static] C { public function f(p: function[voidable](): i32): void {} }", "callable contracts")]
+    [InlineData("class[static] C { public function f(p: function[voidable](): void): void {} }", "requires a value result type")]
     public void RejectsInvalidProceduralForms(string source, string message)
     {
         var result = SemanticTests.Bind(source);

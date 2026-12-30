@@ -19,7 +19,7 @@ internal sealed partial class Binder
             ? new BoundDereference(location, variable.Type.Element!, slot) : slot;
     }
 
-    private static bool IsBindingTarget(PrimitiveType type) => type.Kind is not
+    private static bool IsBindingTarget(PrimitiveType type) => type.PresentType is null && type.Kind is not
         (PrimitiveKind.Error or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or
          PrimitiveKind.Binding or PrimitiveKind.Slice or PrimitiveKind.Callable or PrimitiveKind.ObjectReference or PrimitiveKind.RawStorage);
 
@@ -50,6 +50,8 @@ internal sealed partial class Binder
     {
         var target = BindExpression(syntax.Operand, storagePath: true);
         var address = _types["address"];
+        if (target.Type.PresentType is not null)
+            return Fail(syntax, "addr requires resolving a potentially absent value.");
         if (target.Type.Kind == PrimitiveKind.Slice)
             return new BoundSliceAddress(syntax.Location, address, target);
         if (target.Type.Kind == PrimitiveKind.ObjectReference)
@@ -154,7 +156,8 @@ internal sealed partial class Binder
             return;
         foreach (var parameter in parameters.Items)
         {
-            if (Text(parameter.Name) == "static" && variable is StaticFieldSymbol { Owner.ReferenceType: not null } ||
+            if (Text(parameter.Name) == "voidable" && variable.Type.PresentType is not null ||
+                Text(parameter.Name) == "static" && variable is StaticFieldSymbol { Owner.ReferenceType: not null } ||
                 Text(parameter.Name) == "replace" && variable is not StaticFieldSymbol &&
                 variable.Type.Kind is PrimitiveKind.Binding or PrimitiveKind.Slice)
                 continue;

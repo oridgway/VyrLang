@@ -163,3 +163,10 @@ run or measured dispatch/release latency is claimed.
 
 See [ALLOCATORS.md](ALLOCATORS.md#hardware-acceptance--c-012). C-012R
 and final M4 acceptance remain pending.
+
+## Completion contracts
+
+C-013 matches voidability and exact nominal failure contracts in override
+and interface signatures. Virtual, interface and indirect calls use the
+same internal result storage and status conventions as direct calls.
+See [FAILURE.md](FAILURE.md).

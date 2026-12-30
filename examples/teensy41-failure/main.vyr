@@ -1,0 +1,203 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §§8.1, 8.8, 10.7, 11.4–11.5; CV-11, CV-12, CV-49.
+error Fault { Zero, Busy = 100, Later }
+assert[static]((Fault.Zero as u32) == 0);
+assert[static]((Fault.Later as u32) == 101);
+assert[static](!Fault.ID.canCast(99));
+assert[static](Fault.Zero() == Fault(Fault.Zero, 0));
+
+interface Reader {
+    function[voidable, failable: Fault] read(mode: i32): i32;
+}
+
+class[abstract] BaseReader {
+    public function[abstract, voidable, failable: Fault] read(mode: i32): i32;
+}
+
+class Counter extends BaseReader implements Reader {
+    private var[voidable] savedReader: Reader = void;
+    public function[voidable, get] peer(): Reader { return this.savedReader; }
+    public constructor() { super(); }
+
+    public function[override, voidable, failable: Fault] read(mode: i32): i32 {
+        defer Main.note(2);
+        if (mode == 0) { return void; }
+        if (mode == 1) { fail Fault.Zero(); }
+        return 41;
+    }
+}
+
+allocator[static] Heap {
+    private var[alignment: 8] pool: Storage[64];
+
+    public function[failable: AllocationError] allocate(size: usize, alignment: usize): address {
+        if (size > Heap.pool.SIZE) { fail AllocationError.OutOfMemory(size); }
+        Main.note(2);
+        return addr Heap.pool;
+    }
+
+    public function deallocate(base: address): void {
+        if (base != addr Heap.pool) { Panic.raise("unexpected allocation base"); }
+        Main.note(4);
+    }
+}
+
+allocator Pool {
+    private var[alignment: 8] pool: Storage[64];
+    public function[failable: AllocationError] allocate(size: usize, alignment: usize): address {
+        if (size > this.pool.SIZE) { fail AllocationError.OutOfMemory(size); }
+        Main.note(2);
+        return addr this.pool;
+    }
+    public function deallocate(base: address): void { Main.note(4); }
+}
+
+class Task {
+    public constructor(value: i32) { Main.note(9); }
+}
+
+class[static] Main {
+    private var trace: u32 = 0;
+    private var[voidable] saved: Fault = void;
+
+    public function note(digit: u32): void {
+        Main.trace = Main.trace * 10 + digit;
+    }
+
+    private function[voidable, failable: Fault] choose(mode: i32): i32 {
+        defer Main.note(6);
+        if (mode == 0) { return void; }
+        if (mode == 1) { fail Fault.Busy(17); }
+        return 9;
+    }
+
+    private function apply(action: function[voidable, failable: Fault](i32): i32): i32 {
+        return action(1) void {
+            Main.note(8);
+            yield 0;
+        } failed (fault) {
+            Main.note(7);
+            if (fault != Fault.Busy(17)) { return 0; }
+            yield 19;
+        };
+    }
+
+    private function[voidable, get] item(): Fault { return void; }
+    private function[set] item(value: voidable Fault): void { Main.saved = value; }
+
+    private function[failable: Fault] leave(flag: boolean): void {
+        defer Main.note(5);
+        discard new Task(Main.choose(0) void {
+            defer Main.note(3);
+            if (flag) { fail Fault.Later(27); }
+            yield 0;
+        } failed { yield 0; }) on Heap failed { return void; };
+    }
+
+    private function recurse(depth: u32): void {
+        defer Main.note(depth);
+        if (depth > 1) { Main.recurse(depth - 1); }
+    }
+
+    private function[voidable, failable: Fault] provider(pool: Pool, mode: i32): Pool {
+        Main.note(1);
+        if (mode == 0) { return void; }
+        if (mode == 1) { fail Fault.Zero(); }
+        return pool;
+    }
+
+    private function useProvider(pool: Pool, mode: i32): void {
+        var raw: Storage[8] on (Main.provider(pool, mode) void {
+            Main.note(3);
+            return void;
+        } failed {
+            Main.note(5);
+            return void;
+        }) failed { Main.note(9); return void; };
+        defer release raw on pool;
+    }
+
+    public function[entry] run(): i32 {
+        if (Main.saved != void) { return 1; }
+        Main.saved = Fault.Zero();
+        if (Main.saved == void) { return 2; }
+        var resolved = Main.saved void { return 3; };
+        if (resolved != Fault.Zero()) { return 4; }
+
+        var counter = new Counter();
+        if (counter.peer != void) { return 27; }
+        var reader: Reader = counter;
+        var[voidable] optional: Reader = reader;
+        var items: Array<voidable Reader>[2] = [void, optional];
+        if (items[0] != void) { return 5; }
+        var selected = items[1] void { return 6; };
+
+        var value = selected.read(0) void {
+            defer Main.note(4);
+            Main.note(3);
+            yield 15;
+        } failed { return 7; };
+        if (value != 15 || Main.trace != 234) { return 8; }
+        Main.trace = 0;
+        var errorValue = selected.read(1) void { return 9; } failed (fault) {
+            if (fault.id != Fault.Zero || fault.data != 0) { return 10; }
+            Main.note(5);
+            yield 23;
+        };
+        if (errorValue != 23 || Main.trace != 25) { return 11; }
+        Main.trace = 0;
+        var indirect = Main.apply(Main.choose);
+        if (indirect != 19 || Main.trace != 67) { return 12; }
+        Main.trace = 0;
+        var base: BaseReader = counter;
+        var virtualResult = base.read(2) void { return 24; } failed { return 25; };
+        if (virtualResult != 41 || Main.trace != 2) { return 26; }
+
+        Main.trace = 0;
+        for (var i: u32 = 1; i < 4; i = i + 1) {
+            var saved = i;
+            defer Main.note(saved);
+            saved = 9;
+            if (i == 1) { continue; }
+            if (i == 2) { break; }
+        }
+        if (Main.trace != 12) { return 13; }
+        Main.item = void;
+        if (Main.saved != void || Main.item != void) { return 14; }
+        Main.item = Fault.Zero();
+        if (Main.saved == void) { return 15; }
+
+        Main.trace = 0;
+        Main.leave(true) failed (err) {
+            if (err != Fault.Later(27)) { return 16; }
+            Main.note(7);
+        };
+        if (Main.trace != 263457) { return 17; }
+
+        Main.trace = 0;
+        {
+            var raw: Storage[8] on Heap failed { return 18; };
+            defer release raw on Heap;
+            defer Main.note(3);
+        }
+        if (Main.trace != 234) { return 19; }
+        Main.trace = 0;
+        Main.recurse(3) void { Main.note(4); };
+        if (Main.trace != 1234) { return 20; }
+        var pool = new Pool();
+        Main.trace = 0;
+        Main.useProvider(pool, 0);
+        if (Main.trace != 13) { return 21; }
+        Main.trace = 0;
+        Main.useProvider(pool, 1);
+        if (Main.trace != 15) { return 22; }
+        Main.trace = 0;
+        Main.useProvider(pool, 2);
+        if (Main.trace != 124) { return 23; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

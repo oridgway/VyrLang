@@ -80,7 +80,7 @@ internal sealed partial class Binder
             Report(syntax.Location, "An instance field requires an explicit type.");
             return;
         }
-        var type = ResolveType(syntax.Type);
+        var type = ResolveSlotType(syntax.Type, HasFlag(syntax.Parameters, "voidable"));
         bool embedded = HasFlag(syntax.Parameters, "embedded");
         bool readOnly = syntax.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword);
         bool volatility = syntax.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword);
@@ -154,7 +154,7 @@ internal sealed partial class Binder
                     int placedAlignment = representation.Alignment;
                     foreach (var parameter in fieldSyntax.Parameters?.Items ?? [])
                     {
-                        if (Text(parameter.Name) == "embedded")
+                        if (Text(parameter.Name) == "embedded" || Text(parameter.Name) == "voidable" && field.Type.PresentType is not null)
                             continue;
                         if (Text(parameter.Name) == "alignment" && parameter.Value is ExpressionSyntax value &&
                             CollectionExtent(value) is { } count && count <= 1 << 29 && (count & (count - 1)) == 0 &&
@@ -209,9 +209,7 @@ internal sealed partial class Binder
         }
         var parameters = (syntax?.Parameters ?? []).Select(parameter =>
         {
-            if (parameter.Voidable is not null)
-                Unsupported(parameter, "Voidable constructor parameters");
-            var type = ResolveType(parameter.Type);
+            var type = ResolveSlotType(parameter.Type, parameter.Voidable is not null);
             return new VariableSymbol(Text(parameter.Name!), parameter.Location, type, type.Kind == PrimitiveKind.Slice);
         }).ToImmutableArray();
         var constructor = new MethodSymbol("$construct", location, owner, Void, parameters, visible, false, false, false, false, null)
@@ -277,7 +275,7 @@ internal sealed partial class Binder
                 {
                     var field = member.Field;
                     var declaration = _instanceDeclarations[member];
-                    if (member.Embedded || declaration.Value is not { } initializer || initializer is MarkerSyntax)
+                    if (member.Embedded || declaration.Value is not { } initializer || initializer is MarkerSyntax { Token.Kind: TokenKind.UninitializedKeyword })
                         continue;
                     _constantPosition = declaration.Span.Start;
                     _bindingStaticInitializer = true;
@@ -375,14 +373,14 @@ internal sealed partial class Binder
         return Fail(syntax, "An accessible instance field or getter is required. Private and protected access requires direct this.");
     }
 
-    private BoundExpression BindInstanceCall(InvocationSyntax syntax, MemberSyntax member)
+    private BoundExpression BindInstanceCall(InvocationSyntax syntax, MemberSyntax member, bool allowFailure)
     {
         var receiver = BindExpression(member.Receiver);
         var owner = receiver.Type.Class;
         if (owner?.EffectiveMembers.GetValueOrDefault(Text(member.Name)) is not MethodSymbol { Receiver: not null } method ||
             !AccessibleInstance(member.Receiver, method.Owner, method.Accessibility))
             return Fail(syntax, "An accessible instance method is required. Private and protected access requires direct this.");
-        if (method.FailureType is not null)
+        if (method.FailureType is not null && !allowFailure)
             return Fail(syntax, "A failable call requires a failed handler.");
         return new BoundObjectCall(syntax.Location, method, receiver, BindObjectArguments(syntax.Location, syntax.Arguments, method));
     }
@@ -412,7 +410,7 @@ internal sealed partial class Binder
     {
         BoundObjectField { Embedded: false, Receiver: BoundRead read } field => _method is { IsConstructor: true } &&
             ReferenceEquals(read.Variable, _method.Receiver) && field.DeclaringClass == _owner,
-        BoundCompositeField field => field.Receiver.Type != _allocationError && HasConstructorAuthority(field.Receiver),
+        BoundCompositeField field => field.Receiver.Type.Nominal?.ErrorIdentifier is null && HasConstructorAuthority(field.Receiver),
         BoundCollectionIndex index when index.Receiver.Type.Kind == PrimitiveKind.Array => HasConstructorAuthority(index.Receiver),
         _ => false,
     };

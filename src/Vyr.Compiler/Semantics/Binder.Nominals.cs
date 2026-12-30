@@ -28,6 +28,18 @@ internal sealed partial class Binder
             _nominals.Add(symbol, new(symbol, syntax, _current));
     }
 
+    private void DeclareError(EnumSyntax syntax, bool exported)
+    {
+        string name = Text(syntax.Name);
+        var identifier = new NominalTypeSymbol(name + ".ID", syntax.Location, exported, PrimitiveKind.Enum, false)
+        {
+            Underlying = _types["u32"],
+        };
+        var error = CreateErrorType(name, syntax.Location, exported, identifier);
+        if (DeclareModule(error, exported))
+            _nominals.Add(identifier, new(identifier, syntax, _current));
+    }
+
     private void CollectNominalConstants()
     {
         foreach (var entry in _nominals.Values)
@@ -36,7 +48,7 @@ internal sealed partial class Binder
             _owner = null;
             if (entry.Syntax is EnumSyntax enumeration)
             {
-                var underlying = ResolveType(enumeration.Underlying!);
+                var underlying = enumeration.Underlying is { } declared ? ResolveType(declared) : _types["u32"];
                 if (!underlying.IsInteger)
                     Report(enumeration.Location, "An enum requires an explicit integer underlying type.");
                 else
@@ -47,6 +59,11 @@ internal sealed partial class Binder
                 foreach (var item in enumeration.Items)
                 {
                     string name = Text(item.Name);
+                    if (entry.Symbol.IsErrorIdentifier && name is "ID" or "id" or "data")
+                    {
+                        Report(item.Location, $"'{name}' is reserved in an error declaration.");
+                        continue;
+                    }
                     AddNominalMember(entry.Symbol, new ConstantSymbol(name, item.Location, true));
                 }
                 continue;
@@ -288,23 +305,37 @@ internal sealed partial class Binder
             var seen = new HashSet<ulong>();
             InDeclaration(declaration.Module, null, syntax.Span.Start, () =>
             {
+                ulong nextIdentifier = 0;
                 foreach (var item in syntax.Items)
                 {
                     if (symbol.Members.GetValueOrDefault(Text(item.Name)) is not ConstantSymbol member ||
-                        member.Location != item.Location || item.Value is null)
+                        member.Location != item.Location)
                         continue;
                     _constantPosition = item.Span.Start;
-                    var expression = BindExpression(item.Value, underlying);
-                    member.ResolvedType = symbol.Type;
-                    if (expression.Constant is not { Address: null } value)
+                    ulong bits;
+                    if (item.Value is { } explicitValue)
                     {
-                        if (expression.Type != Error)
-                            Report(item.Location, "An enum member requires a fully evaluable underlying value.");
+                        var expression = BindExpression(explicitValue, underlying);
+                        if (expression.Constant is not { Address: null } value)
+                        {
+                            if (expression.Type != Error)
+                                Report(item.Location, "An identifier requires a fully evaluable underlying value.");
+                            continue;
+                        }
+                        bits = value.Bits;
+                    }
+                    else if (symbol.IsErrorIdentifier && nextIdentifier <= uint.MaxValue)
+                        bits = nextIdentifier;
+                    else
+                    {
+                        Report(item.Location, "Implicit error identifier exceeds u32.");
                         continue;
                     }
-                    if (!seen.Add(value.Bits))
-                        Report(item.Location, "Duplicate evaluated enum value.");
-                    var nominal = new ConstantValue(symbol.Type, value.Bits);
+                    nextIdentifier = bits + 1;
+                    member.ResolvedType = symbol.Type;
+                    if (!seen.Add(bits))
+                        Report(item.Location, symbol.IsErrorIdentifier ? "Duplicate evaluated error identifier value." : "Duplicate evaluated enum value.");
+                    var nominal = new ConstantValue(symbol.Type, bits);
                     member.Value = nominal;
                     values.Add(nominal);
                 }
@@ -365,12 +396,15 @@ internal sealed partial class Binder
             if (method.Accessibility == TokenKind.PrivateKeyword)
                 return;
             Exposed(method.Result, method.Location);
+            if (method.FailureType is { } error)
+                Exposed(error, method.Location);
             foreach (var parameter in method.Parameters)
                 Exposed(parameter.Type, parameter.Location);
         }
 
         void Exposed(PrimitiveType type, SourceLocation location)
         {
+            type = Present(type);
             if (type.Nominal is { Exported: false } || type.Class is { } owner &&
                 !_objectDeclarations[owner].Module.Exports.ContainsValue(owner))
                 Report(location, $"An externally visible contract exposes private type '{type.Name}'.");
@@ -379,6 +413,8 @@ internal sealed partial class Binder
             if (type.Signature is { } signature)
             {
                 Exposed(signature.Result, location);
+                if (signature.FailureType is { } error)
+                    Exposed(error, location);
                 foreach (var parameter in signature.Parameters)
                     Exposed(parameter, location);
             }

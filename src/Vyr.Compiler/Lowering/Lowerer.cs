@@ -79,8 +79,15 @@ public static partial class SemanticLowering
             switch (statement)
             {
                 case BoundBlock block:
+                    int scopeDepth = _cleanups.Count;
                     foreach (var child in block.Statements)
                         Statement(child);
+                    if (_current.Exit is null)
+                        EmitCleanup(block.Location, scopeDepth);
+                    _cleanups.RemoveRange(scopeDepth, _cleanups.Count - scopeDepth);
+                    break;
+                case BoundDefer deferred:
+                    CaptureDeferred(deferred.Action);
                     break;
                 case BoundCompileTimeStatement:
                     break;
@@ -110,7 +117,7 @@ public static partial class SemanticLowering
                     var error = Value(failure.Error);
                     if (_current.Exit is null)
                     {
-                        EmitAcquisitionCleanup(failure.Location, 0);
+                        EmitCleanup(failure.Location, 0);
                         End(new FailureReturn(failure.Location, error));
                     }
                     break;
@@ -153,7 +160,7 @@ public static partial class SemanticLowering
                     var value = ret.Value is null ? (Operand?)null : Expression(ret.Value);
                     if (_current.Exit is null)
                     {
-                        EmitAcquisitionCleanup(ret.Location, 0);
+                        EmitCleanup(ret.Location, 0);
                         End(new Return(ret.Location, value));
                     }
                     break;
@@ -173,7 +180,7 @@ public static partial class SemanticLowering
                     break;
                 case BoundLoopTransfer transfer:
                     var targets = _loopTargets.Peek();
-                    EmitAcquisitionCleanup(transfer.Location, targets.Cleanup);
+                    EmitCleanup(transfer.Location, targets.Cleanup);
                     End(new Jump(transfer.Location, transfer.Continue ? targets.Continue : targets.Break));
                     break;
                 case BoundIteration iteration:
@@ -181,7 +188,7 @@ public static partial class SemanticLowering
                     break;
                 case BoundNextElement next:
                     var advancement = _iterationNext.Peek();
-                    EmitAcquisitionCleanup(next.Location, advancement.Cleanup);
+                    EmitCleanup(next.Location, advancement.Cleanup);
                     End(new Jump(next.Location, advancement.Target));
                     break;
                 case BoundSwitch selection:
@@ -237,7 +244,7 @@ public static partial class SemanticLowering
                 End(new Branch(loop.Location, Value(condition), bodyBlock.Id, done.Id));
 
             _current = bodyBlock;
-            _loopTargets.Push((done.Id, next.Id, _incomplete.Count));
+            _loopTargets.Push((done.Id, next.Id, _cleanups.Count));
             Statement(body);
             _loopTargets.Pop();
             _current.Exit ??= new Jump(loop.Location, next.Id);
@@ -341,8 +348,17 @@ public static partial class SemanticLowering
                         : ReadAt(field.Location, fieldPlace);
                 case BoundNewObject creation:
                     return LowerNew(creation);
-                case BoundHandledAllocation handled:
-                    return LowerHandledAllocation(handled);
+                case BoundHandledCall handled:
+                    return LowerHandledCall(handled);
+                case BoundHandledPresence handled:
+                    var optional = Expression(handled.Source);
+                    return _current.Exit is null ? ResolvePresence(handled.Location, optional, handled.Handler, handled.Type) : null;
+                case BoundOptionalValue present:
+                    return PackPresent(present.Location, present.Type, Value(present.Value));
+                case BoundPresenceTest test:
+                    var presentFlag = TestPresence(test.Location, Value(test.Source));
+                    return test.Negated ? presentFlag : BinaryValue(test.Location, TokenKind.EqualsEquals,
+                        presentFlag, Integer(types["boolean"], 0), types["boolean"]);
                 case BoundErrorComparison comparison:
                     return CompareErrors(comparison);
                 case BoundErrorValue error:
@@ -474,7 +490,21 @@ public static partial class SemanticLowering
             _current = falseBlock;
             var second = no();
             var secondEnd = _current;
+            if (firstEnd.Exit is not null && secondEnd.Exit is not null)
+                return second;
             var join = NewBlock();
+            if (firstEnd.Exit is not null)
+            {
+                secondEnd.Exit = new Jump(location, join.Id);
+                _current = join;
+                return second;
+            }
+            if (secondEnd.Exit is not null)
+            {
+                firstEnd.Exit = new Jump(location, join.Id);
+                _current = join;
+                return first;
+            }
             firstEnd.Exit = new Jump(location, join.Id);
             secondEnd.Exit = new Jump(location, join.Id);
             _current = join;
