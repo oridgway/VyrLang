@@ -4,13 +4,14 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-012 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-012R handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
 The compiler's v0.3.0 development snapshot was published following M3.
 The next planned tagged release is v0.4.0, following C-010–C-012,
-C-012R, physical M4 verification and Apache 2.0 licensing. Compiler
+C-012R, physical M4 verification and Apache 2.0 licensing. M4 is now met;
+licensing and final release preparation remain open. Compiler
 release versions are independent of the normative Vyr V1.0 language
 specification.
 
@@ -33,7 +34,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-010 | Classes, constructors and embedded composition | Verified |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Verified |
 | C-012 | Allocators, providers, acquisition and release | Verified |
-| C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Host-verified, physical pending |
+| C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Verified |
 | C-013 | Voidability, recoverable failure, panic and defer | Planned |
 | C-014 | Compile-time aspects and signals | Planned |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Planned |
@@ -368,8 +369,8 @@ separately reported; no additional automated test run is claimed.
 Inheritance, overrides, abstract classes and interfaces were deferred at C-010
 and are now implemented within the C-011 subset.
 Persistent and allocator-backed construction, raw reservations, replacement
-and release remain C-012 work; runtime migration remains C-012R work.
-M4 and the v0.4.0 release gate remain pending.
+and release were subsequently implemented in C-012. Runtime migration and
+post-migration hardware verification were completed in C-012R and M4.
 
 See the [class acceptance record](docs/CLASSES.md#hardware-acceptance--c-010)
 and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-010).
@@ -405,12 +406,11 @@ latencies were not separately reported. No additional automated test run
 is claimed.
 
 **C-011 is complete and hardware-verified for its dispatch witness.**
-C-012 retains persistent and allocator-backed acquisition, raw storage,
-replacement and release. Voidability, recoverable failure, aspects and
+C-012 subsequently implemented persistent and allocator-backed acquisition,
+raw storage, replacement and release. Voidability, recoverable failure, aspects and
 other later-language features retain their respective milestone
 assignments. Full ABI, target conformance and performance verification
-remain later work. M4 and the v0.4.0 release gate remain pending until C-012
-and C-012R are complete and verified.
+remain later work. C-012, C-012R and M4 verification are now complete.
 
 See the [dispatch hardware acceptance record](docs/DISPATCH.md#hardware-acceptance--c-011)
 and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-011).
@@ -441,7 +441,7 @@ reverse-order cleanup of two nested abandoned acquisitions.
 The reported results establish successful execution of the witness as
 a whole at both optimisation levels. They supplement the recorded 494
 passing automated cases, clean Release build, host execution and native
-artifact verification under the existing LLVM/ARM libgcc baseline.
+artifact verification under the then-current LLVM/ARM libgcc baseline.
 The separate host panic fixture establishes panic bypass of incomplete
 acquisition cleanup. No additional automated test run, exact LED states
 or instrumented execution traces were separately reported.
@@ -449,16 +449,16 @@ or instrumented execution traces were separately reported.
 **C-012 is complete and hardware-verified for its allocator witness.**
 C-013 retains general user errors, voidability, general failable
 callables, provider absence handlers and defer integration. C-012R
-runtime migration, post-migration M4 verification, Apache 2.0 licensing
-and the v0.4.0 release gate remain pending. Full V1, ABI and lifetime
-conformance remain later work.
+runtime migration and post-migration M4 verification are now complete.
+Apache 2.0 licensing and the remaining v0.4.0 release gates remain open.
+Full V1, ABI and lifetime conformance remain later work.
 
 See the [allocator hardware acceptance record](docs/ALLOCATORS.md#hardware-acceptance--c-012)
 and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-012).
 ## C-012R — Runtime dependency migration
 
-**Status:** Implementation and host verification complete. Physical
-Teensy 4.1 verification remains pending at O0 and O2.
+**Status:** Verified. Implementation, host verification and physical
+Teensy 4.1 verification at O0 and O2 are complete.
 
 The Teensy pipeline now discovers and validates pinned LLVM 21.1.8
 compiler-rt builtins. The per-user setup script builds reproducible
@@ -475,34 +475,55 @@ The [toolchain record](docs/TOOLCHAIN.md#11-c-012r-host-verification)
 lists the helper inventory, archive provenance and remaining memory
 helper coverage.
 
-Use the [runtime witness instructions](examples/teensy41-runtime/README.md)
-for physical O0 and O2 checks. The post-migration C-010 through C-012
-board checks and physical M4 acceptance remain open. Full native
-interoperability and hardware performance verification remain assigned
-to C-015/C-016. Apache 2.0 adoption and v0.4.0 release gates remain open.
+### C-012R physical hardware acceptance
+
+On 30 December 2026, the user confirmed a successful Release build,
+passing tests and a successful `doctor` check on Fedora. All eleven
+LLVM tools and compiler-rt builtins 21.1.8 validated. The installed
+archive SHA-256 matched the host verification record, and both AAPCS
+64-bit division helper exports were reported.
+
+The user then confirmed that the runtime, class, dispatch and allocator
+witnesses each produced a solid orange pin 13 LED at O0 and O2 on a
+physical Teensy 4.1: eight successful firmware runs in total. The runtime
+witness exercises signed and unsigned 64-bit quotient and remainder with
+runtime operands. This is separate physical evidence supplementing the
+recorded 499 automated cases, artifact checks and emulation.
+
+**C-012R is complete and physically verified for the supported witnesses.**
+The default firmware pipeline no longer requires ARM GCC or libgcc.
+See the [runtime witness instructions](examples/teensy41-runtime/README.md)
+and [physical verification record](docs/TOOLCHAIN.md#12-c-012r--m4-physical-verification).
+Full native interoperability and hardware performance verification remain
+assigned to C-015/C-016. Apache 2.0 adoption and v0.4.0 release gates remain open.
 
 ## M4 and v0.4.0 release gate
 
-**Status:** Planned. The v0.3.0 tag remains the published M3 development
-checkpoint. No phase or release is marked complete until verified.
+**Status:** M4 verified; release preparation pending. The v0.3.0 tag remains
+the published M3 development checkpoint. v0.4.0 has not yet been tagged.
 
 ### M4 — Physical hardware verification
 
-- Complete C-010, C-011 and C-012, and verify the C-012R runtime migration.
-- Exercise the supported object model, constructors and embedded
-  composition, inheritance, virtual/interface dispatch and metadata,
-  explicit allocation, provider use, destruction and release paths
-  within the implemented subset.
-- Add dedicated source-authored firmware witness(es) covering these
-  operations and their observable results, plus a helper-dependent
-  path under the migrated runtime.
-- Build and inspect O0 and O2 firmware, run the complete host and opt-in
-  toolchain tests, and flash both optimisation levels on a physical
-  Teensy 4.1. Record the actual success/failure indication and any
-  limitations or defects separately from the host and artifact results.
-- Close blocking defects before accepting M4. This is scoped object-model
-  and allocation witness evidence, not full V1 or target conformance.
-  Later language features remain assigned to C-013 onwards.
+**Met on 30 December 2026.** C-010, C-011, C-012 and C-012R are complete
+for their supported subsets. After migration to compiler-rt builtins
+21.1.8, the user confirmed a solid orange pin 13 LED for every witness
+at both optimisation levels on a physical Teensy 4.1.
+
+| Firmware witness | O0 | O2 |
+|---|---|---|
+| C-012R — [Runtime helpers](examples/teensy41-runtime/README.md) | Pass | Pass |
+| C-010 — [Classes](examples/teensy41-classes/README.md) | Pass | Pass |
+| C-011 — [Dispatch](examples/teensy41-dispatch/README.md) | Pass | Pass |
+| C-012 — [Allocators](examples/teensy41-allocators/README.md) | Pass | Pass |
+
+The eight physical smoke results supplement the clean Release build,
+499 passing automated cases with opt-in toolchain checks enabled,
+native artifact inspections, reproducibility and emulated runtime
+arithmetic checks. No instrumented execution traces, target timings or
+stack measurements were reported. These results establish the scoped
+object-model, dispatch, allocation and helper-dependent witness evidence,
+not full V1, ABI or target conformance. Later language features remain
+assigned to C-013 onwards.
 
 ### Apache 2.0 licensing
 
@@ -531,10 +552,10 @@ Release only after the following are complete:
 - [x] C-010 — Classes, constructors and embedded composition (host and physical O0/O2 witness verification complete).
 - [x] C-011 — Inheritance, class polymorphism, interfaces and metadata (host and physical O0/O2 witness verification complete).
 - [x] C-012 — Allocators, providers, acquisition and release (host and physical O0/O2 witness verification complete).
-- [ ] C-012R — Runtime dependency migration (host verified, physical O0/O2 pending).
-- [ ] Clean Release build and complete automated regression suite,
-      including opt-in LLVM/toolchain checks.
-- [ ] M4 physical hardware verification at O0 and O2.
+- [x] C-012R — Runtime dependency migration (host and physical O0/O2 witness verification complete).
+- [x] Clean Release build and complete automated regression suite at C-012R,
+      including all 499 cases with opt-in LLVM/toolchain checks.
+- [x] M4 physical hardware verification at O0 and O2 (eight successful runs).
 - [ ] Apache 2.0 licensing and applicable third-party notices.
 - [ ] Update the compiler version to 0.4.0, the README, roadmap,
       implementation/toolchain notes and release notes.
@@ -566,7 +587,7 @@ repository or organisation migration is independent of this release gate.
 | M1 | Met in C-004. Source-authored Vyr produced verified native ARM code and linked Teensy firmware. |
 | M2 | Met in C-004 on 29 December 2026. The user confirmed the solid orange success LED after running source-authored Vyr firmware on a physical Teensy 4.1. |
 | M3 | Met in C-009 on 30 December 2026. Core structured data, collections, methods, modules and memory operations are operational for the supported subset; the user confirmed solid orange success LEDs on O0 and O2 storage firmware after the startup ordering fix. |
-| M4 | Planned after C-010–C-012R. Object model, dispatch and explicit allocation operational for the supported subset; O0/O2 native and physical Teensy 4.1 witnesses verified with the migrated runtime. M4 acceptance precedes the v0.4.0 release gate. |
+| M4 | Met on 30 December 2026 after C-010–C-012R. Object model, dispatch, explicit allocation and runtime helper witnesses passed on physical Teensy 4.1 at O0 and O2 with compiler-rt 21.1.8 (eight solid orange LED results). v0.4.0 release preparation remains open. |
 | M5 | All required V1 language features implemented; remaining verification explicitly identified |
 | M6 | V1 release: required conformance and ABI verified, actual target execution and performance validated |
 

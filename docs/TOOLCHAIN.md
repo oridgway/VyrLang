@@ -1,8 +1,8 @@
 # Vyr Teensy 4.1 toolchain
 
 The current toolchain uses LLVM compiler-rt builtins. Sections 3–6 and 9
-retain the initial C-001 probe and hardware records. See §11 for C-012R
-verification. LANGUAGE.md defines the target contract, and COMPILER.md
+retain the initial C-001 probe and hardware records. See §§11–12 for
+C-012R host and physical verification. LANGUAGE.md defines the target contract, and COMPILER.md
 defines the compiler architecture.
 
 ## 1. Setup
@@ -393,6 +393,40 @@ both levels from the ELF load segments. Both AAPCS division entry points
 executed and all four arithmetic checks passed. Changing the initialized
 divisor word from 51 to 52 produced the expected nonzero result at both
 levels. This covers the linked calling convention and arithmetic in an
-emulator. The board boot and LED behaviour remain pending with the
-[physical test instructions](../examples/teensy41-runtime/README.md).
-C-010, C-011 and C-012 also need post-migration board runs for M4.
+emulator. The subsequent physical results are recorded in §12.
+
+## 12. C-012R — M4 physical verification
+
+On 30 December 2026, the user reported a successful Release build on
+Fedora and passing tests. The `vyrc doctor` output validated all eleven
+LLVM tools at 21.1.8 and the installed LLVM compiler-rt builtins 21.1.8
+archive. It reported the Cortex-M7 / Thumb-2 target, `fpv5-d16`, hard-float
+AAPCS32, little-endian ELF32, the bare-metal Release build provenance and
+the `__aeabi_ldivmod` and `__aeabi_uldivmod` exports. The reported archive
+SHA-256 matched §11. The archive was found in the per-user installation
+directory described in §1.
+
+The user uploaded the four source-authored witnesses at both O0 and O2
+using the migrated runtime on a physical Teensy 4.1. All eight runs
+produced a solid orange pin 13 LED, indicating successful completion
+of the witness checks.
+
+| Witness | O0 | O2 |
+|---|---|---|
+| [C-012R runtime arithmetic](../examples/teensy41-runtime/README.md) | Pass | Pass |
+| [C-010 class construction](../examples/teensy41-classes/README.md) | Pass | Pass |
+| [C-011 dispatch](../examples/teensy41-dispatch/README.md) | Pass | Pass |
+| [C-012 allocation and release](../examples/teensy41-allocators/README.md) | Pass | Pass |
+
+This confirms board boot and witness execution at both optimisation
+levels, including the runtime-dependent signed and unsigned 64-bit
+arithmetic paths. It supplements (but does not replace) the independent
+host regression, artifact and emulation evidence in §11. No physical
+negative-case run, instrumented instruction traces or target timing
+measurements were reported.
+
+**C-012R and M4 are verified for the supported witnesses.** ARM GCC and
+libgcc are no longer required by the default pipeline. The remaining
+memory-helper coverage, native interoperability, atomics qualification,
+full ABI and hardware/performance conformance remain assigned to later
+work packages. Apache 2.0 adoption and the v0.4.0 release remain pending.

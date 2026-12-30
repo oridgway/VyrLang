@@ -28,6 +28,15 @@ teensy_loader_cli --mcu=TEENSY41 -w -v "$O2_DIR/firmware.hex"
 ```
 
 A solid orange pin 13 LED signals that every arithmetic check passed.
-Rapid flashing signals a failed check. Physical runs at both levels
-are pending. See the [host verification record](../../docs/TOOLCHAIN.md#11-c-012r-host-verification)
+Rapid flashing signals a failed check. See the [host verification record](../../docs/TOOLCHAIN.md#11-c-012r-host-verification)
 for link and emulation results.
+
+## Physical verification
+
+On 30 December 2026, the user confirmed a solid orange pin 13 LED on
+a physical Teensy 4.1 at both O0 and O2 using LLVM compiler-rt builtins
+21.1.8, without the legacy ARM GNU runtime dependency. Both C-012R variants
+passed as part of M4's eight post-migration hardware runs. This is
+witness-level smoke evidence, separate from host and artifact checks;
+it is not full target conformance. See the
+[M4 physical verification record](../../docs/TOOLCHAIN.md#12-c-012r--m4-physical-verification).

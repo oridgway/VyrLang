@@ -27,5 +27,14 @@ result uses the platform's failure blink.
 The witness uses bounded Vyr-authored static and instance allocators. It
 checks exact request sizes and alignments, persistent construction, raw
 typed replacement, polymorphic release, recovery from allocation failure,
-and cleanup of two nested abandoned allocations. Both variants await
-physical verification.
+and cleanup of two nested abandoned allocations.
+
+## Physical verification
+
+On 30 December 2026, the user confirmed a solid orange pin 13 LED on
+a physical Teensy 4.1 at both O0 and O2 using LLVM compiler-rt builtins
+21.1.8, without the legacy ARM GNU runtime dependency. Both C-012 variants
+passed as part of M4's eight post-migration hardware runs. This is
+witness-level smoke evidence, separate from host and artifact checks;
+it is not full target conformance. See the
+[M4 physical verification record](../../docs/TOOLCHAIN.md#12-c-012r--m4-physical-verification).
