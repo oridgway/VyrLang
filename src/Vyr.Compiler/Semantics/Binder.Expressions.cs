@@ -50,7 +50,11 @@ internal sealed partial class Binder
             if (stringCopy && expected?.Kind == PrimitiveKind.String && IsCharacterSequence(bound.Type))
                 return BindStringCopy(syntax, bound, expected);
             if (expected is not null && expected != Error && bound.Type != Error && bound.Type != expected)
+            {
+                if (IsReferenceConversion(bound.Type, expected))
+                    return new BoundConversion(bound.Location, expected, bound, ConversionKind.Identity);
                 return Fail(syntax, $"Expected '{expected}', found '{bound.Type}'. An explicit conversion may be required.");
+            }
             return bound;
         }
         finally { _depth--; }
@@ -109,8 +113,8 @@ internal sealed partial class Binder
     private BoundExpression BindName(NameSyntax name)
     {
         if (name.Name.Kind == TokenKind.ThisKeyword)
-            return _method?.Receiver is { } receiver ? new BoundRead(name.Location, receiver)
-                : Fail(name, "this requires an instance member or constructor.");
+            return !_beforeSuper && _method?.Receiver is { } receiver ? new BoundRead(name.Location, receiver)
+                : Fail(name, "this requires an instance member and completed base construction.");
         var spelling = Text(name.Name);
         var symbol = _scope.Find(spelling) ?? _module.GetValueOrDefault(spelling);
         return symbol switch
@@ -225,7 +229,18 @@ internal sealed partial class Binder
     private BoundExpression BindConditional(ConditionalSyntax syntax, PrimitiveType? expected)
     {
         var condition = BindExpression(syntax.Condition, Boolean);
-        var type = Probe(syntax.WhenTrue) ?? Probe(syntax.WhenFalse) ?? expected;
+        var first = Probe(syntax.WhenTrue);
+        var second = Probe(syntax.WhenFalse);
+        var type = first ?? second ?? expected;
+        if (first?.Class is not null && second?.Class is not null)
+        {
+            if (expected?.Class is not null && IsReferenceConversion(first, expected) && IsReferenceConversion(second, expected))
+                type = expected;
+            else if (IsReferenceConversion(first, second) && !second.Class.IsInterface)
+                type = second;
+            else if (!IsReferenceConversion(second, first) || first.Class.IsInterface && first != second)
+                return Fail(syntax, "Conditional object arms require an ancestor or an explicit compatible reference context.");
+        }
         var yes = BindExpression(syntax.WhenTrue, type, stringCopy: false);
         var no = BindExpression(syntax.WhenFalse, type ?? yes.Type, stringCopy: false);
         if (yes.Type == Error || no.Type == Error || condition.Type == Error)
@@ -243,7 +258,9 @@ internal sealed partial class Binder
     {
         var to = ResolveType(syntax.Type);
         var fallback = to.IsNumeric ? to : to.Kind == PrimitiveKind.Char ? _types["u32"] : to.Nominal?.Underlying;
-        var from = BindExpression(syntax.Operand, Probe(syntax.Operand) ?? fallback);
+        var context = to.Class is not null && Unwrap(syntax.Operand) is ConditionalSyntax
+            ? to : Probe(syntax.Operand) ?? fallback;
+        var from = BindExpression(syntax.Operand, context);
         if (from.Type == Error || to == Error)
             return new BoundError(syntax.Location, Error);
         var conversion = ClassifyCast(from.Type, to);
@@ -256,7 +273,7 @@ internal sealed partial class Binder
 
     private ConversionKind? ClassifyCast(PrimitiveType from, PrimitiveType to) => (from.Kind, to.Kind) switch
     {
-        _ when from == to && (to.IsNumeric || to.Kind == PrimitiveKind.ObjectReference) => ConversionKind.Identity,
+        _ when from == to && to.IsNumeric || IsReferenceConversion(from, to) => ConversionKind.Identity,
         _ when from.IsInteger && to.IsInteger => ConversionKind.Integer,
         _ when from.Kind == PrimitiveKind.Enum && to.IsInteger => ConversionKind.Integer,
         _ when from.IsInteger && to.Kind == PrimitiveKind.Enum => ConversionKind.EnumFromInteger,
@@ -286,6 +303,8 @@ internal sealed partial class Binder
 
     private BoundExpression BindMember(MemberSyntax syntax)
     {
+        if (IsSuper(syntax.Receiver))
+            return BindSuperCall(syntax, null);
         var receiver = Unwrap(syntax.Receiver);
         var member = Text(syntax.Name);
         if (receiver is TypeQualifierSyntax { Type: CallableTypeSyntax callable })
@@ -401,6 +420,8 @@ internal sealed partial class Binder
 
     private BoundExpression BindCall(InvocationSyntax syntax)
     {
+        if (Unwrap(syntax.Callee) is MemberSyntax super && IsSuper(super.Receiver))
+            return BindSuperCall(super, syntax);
         if (Unwrap(syntax.Callee) is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax qualifier)
         {
             string operation = Text(member.Name);
@@ -519,12 +540,16 @@ internal sealed partial class Binder
     }
 
     private MethodSymbol? VisibleAccessor(MethodSymbol? accessor) =>
-        accessor is not null && (accessor.IsPublic || accessor.Owner == _owner) ? accessor : null;
+        accessor is not null && (accessor.IsPublic || accessor.Owner == _owner ||
+            accessor.Accessibility == TokenKind.ProtectedKeyword && IsOrDerivesFrom(_owner, accessor.Owner)) ? accessor : null;
 
     private Symbol? FindMember(ClassSymbol owner, string name, SourceLocation location, bool report)
     {
         var symbol = owner.Members.GetValueOrDefault(name);
         bool visible = owner == _owner || symbol is MethodSymbol { IsPublic: true } or ConstantSymbol { IsPublic: true } or StaticFieldSymbol { IsPublic: true } or PropertySymbol;
+        visible |= IsOrDerivesFrom(_owner, owner) &&
+            symbol is MethodSymbol { Accessibility: TokenKind.ProtectedKeyword } or ConstantSymbol { IsProtected: true } or
+            StaticFieldSymbol { IsProtected: true };
         if (symbol is null || visible)
             return symbol;
         if (report)
@@ -568,13 +593,26 @@ internal sealed partial class Binder
                 binary.Operator.Kind is TokenKind.AmpersandAmpersand or TokenKind.PipePipe => Boolean,
             BinarySyntax binary => ProbeArithmetic(binary, depth),
             SelectionSyntax selection when selection.Index is not RangeSyntax => Probe(selection.Receiver, depth + 1)?.Element,
-            ConditionalSyntax conditional => Probe(conditional.WhenTrue, depth + 1) ?? Probe(conditional.WhenFalse, depth + 1),
+            ConditionalSyntax conditional => ProbeConditional(conditional, depth),
             MemberSyntax member => ProbeMember(member, depth),
             InvocationSyntax invocation => ProbeInvocation(invocation, depth),
             _ => null,
         };
         _probed.Add(syntax, type);
         return type;
+    }
+
+    private PrimitiveType? ProbeConditional(ConditionalSyntax syntax, int depth)
+    {
+        var first = Probe(syntax.WhenTrue, depth + 1);
+        var second = Probe(syntax.WhenFalse, depth + 1);
+        if (first?.Class is not { } firstClass || second?.Class is not { } secondClass || first == second)
+            return first ?? second;
+        if (firstClass.IsInterface || secondClass.IsInterface)
+            return null;
+        if (IsOrDerivesFrom(firstClass, secondClass))
+            return second;
+        return IsOrDerivesFrom(secondClass, firstClass) ? first : null;
     }
 
     private PrimitiveType? ProbeInvocation(InvocationSyntax syntax, int depth)
@@ -591,8 +629,11 @@ internal sealed partial class Binder
                 is MethodSymbol method)
                 return method.Result;
         }
+        if (Unwrap(syntax.Callee) is MemberSyntax super && IsSuper(super.Receiver) &&
+            _owner?.Base?.EffectiveMembers.GetValueOrDefault(Text(super.Name)) is MethodSymbol baseMethod)
+            return baseMethod.Result;
         if (Unwrap(syntax.Callee) is MemberSyntax instance && Probe(instance.Receiver, depth + 1)?.Class is { } owner &&
-            owner.Members.GetValueOrDefault(Text(instance.Name)) is MethodSymbol { Receiver: not null } instanceMethod)
+            owner.EffectiveMembers.GetValueOrDefault(Text(instance.Name)) is MethodSymbol { Receiver: not null } instanceMethod)
             return instanceMethod.Result;
         if (Unwrap(syntax.Callee) is MemberSyntax text && Probe(text.Receiver, depth + 1)?.Kind == PrimitiveKind.String)
             return Text(text.Name) switch { "equals" => Boolean, "append" => _types["void"], _ => null };
@@ -641,8 +682,11 @@ internal sealed partial class Binder
         if ((receiver?.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice ||
             Unwrap(member.Receiver) is TypeQualifierSyntax) && Text(member.Name) is "SIZE" or "ALIGNMENT" or "CAPACITY" or "LENGTH")
             return _types["usize"];
+        if (IsSuper(member.Receiver) && _owner?.Base?.EffectiveMembers.GetValueOrDefault(Text(member.Name)) is
+            PropertySymbol { Getter: { } inheritedGetter })
+            return inheritedGetter.Result;
         if (receiver?.Class is { } instanceOwner)
-            return instanceOwner.Members.GetValueOrDefault(Text(member.Name)) switch
+            return instanceOwner.EffectiveMembers.GetValueOrDefault(Text(member.Name)) switch
             {
                 InstanceFieldSymbol field => ValueType(field.Field.Type),
                 PropertySymbol { Getter: { } getter } => getter.Result,

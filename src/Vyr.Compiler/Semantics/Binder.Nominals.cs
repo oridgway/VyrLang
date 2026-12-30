@@ -326,29 +326,45 @@ internal sealed partial class Binder
                     Exposed(type, constant.Location);
         }
         foreach (var (owner, _, module) in _classes)
-            if (module.Exports.ContainsValue(owner))
+        {
+            if (!module.Exports.ContainsValue(owner))
+                continue;
+            if (owner.Base?.ReferenceType is { } baseType)
+                Exposed(baseType, owner.Location);
+            foreach (var contract in owner.DirectInterfaces)
+                Exposed(contract.ReferenceType!, owner.Location);
+            foreach (var field in owner.InstanceFields.Where(field => field.Access != TokenKind.PrivateKeyword))
+                Exposed(field.Field.Type, field.Location);
+            if (owner.Constructor is { Accessibility: not TokenKind.PrivateKeyword } constructor)
+                CheckSignature(constructor);
+            foreach (var member in owner.Members.Values)
             {
-                foreach (var field in owner.InstanceFields.Where(field => field.IsPublic))
-                    Exposed(field.Field.Type, field.Location);
-                if (owner.Constructor is { IsPublic: true } constructor)
-                    foreach (var parameter in constructor.Parameters)
-                        Exposed(parameter.Type, parameter.Location);
+                if (member is MethodSymbol method)
+                    CheckSignature(method);
+                else if (member is PropertySymbol property)
+                {
+                    if (property.Getter is { } getter) CheckSignature(getter);
+                    if (property.Setter is { } setter) CheckSignature(setter);
+                }
             }
+        }
         foreach (var (field, _, module) in _fields)
-            if (field.IsPublic && module.Exports.ContainsValue(field.Owner))
+            if ((field.IsPublic || field.IsProtected) && module.Exports.ContainsValue(field.Owner))
                 Exposed(field.Type, field.Location);
-        foreach (var (method, _, module) in _methods)
-            if (method.IsPublic && module.Exports.ContainsValue(method.Owner))
-            {
-                Exposed(method.Result, method.Location);
-                foreach (var parameter in method.Parameters)
-                    Exposed(parameter.Type, parameter.Location);
-            }
         foreach (var constant in _constantDeclarations)
             if (constant.Symbol.ResolvedType is { } type &&
                 (constant.Module.Exports.ContainsValue(constant.Symbol) ||
-                 constant.Owner is not null && constant.Symbol.IsPublic && constant.Module.Exports.ContainsValue(constant.Owner)))
+                 constant.Owner is not null && (constant.Symbol.IsPublic || constant.Symbol.IsProtected) && constant.Module.Exports.ContainsValue(constant.Owner)))
                 Exposed(type, constant.Symbol.Location);
+
+        void CheckSignature(MethodSymbol method)
+        {
+            if (method.Accessibility == TokenKind.PrivateKeyword)
+                return;
+            Exposed(method.Result, method.Location);
+            foreach (var parameter in method.Parameters)
+                Exposed(parameter.Type, parameter.Location);
+        }
 
         void Exposed(PrimitiveType type, SourceLocation location)
         {

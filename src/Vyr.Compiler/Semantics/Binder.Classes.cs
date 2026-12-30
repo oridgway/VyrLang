@@ -22,6 +22,8 @@ internal sealed partial class Binder
         if (owner.ReferenceType is null)
             return Fail(syntax, "A static class has no reference or object representation.");
         bool complete = member.StartsWith("OBJECT_", StringComparison.Ordinal);
+        if (complete && (owner.IsAbstract || owner.IsInterface))
+            return Fail(syntax, "An abstract class or interface has no complete object representation query.");
         if (complete && !EnsureObjectRepresentation(owner, syntax.Location))
             return new BoundError(syntax.Location, Error);
         var representation = complete ? owner.ObjectRepresentation!.Value : _types.Representation(owner.ReferenceType);
@@ -41,16 +43,17 @@ internal sealed partial class Binder
     {
         bool statics = HasFlag(declaration.Parameters, "static");
         bool final = HasFlag(declaration.Parameters, "final");
-        if (declaration.BaseType is not null || !declaration.Interfaces.IsEmpty ||
-            declaration.Parameters?.Items.Any(flag => Text(flag.Name) is not ("static" or "final")) == true ||
-            statics && final)
+        bool abstractClass = HasFlag(declaration.Parameters, "abstract");
+        bool isInterface = declaration.Keyword.Kind == TokenKind.InterfaceKeyword;
+        if (declaration.Parameters?.Items.Any(flag => Text(flag.Name) is not ("static" or "final" or "abstract")) == true ||
+            (statics ? 1 : 0) + (final ? 1 : 0) + (abstractClass ? 1 : 0) > 1)
         {
-            Unsupported(declaration, "This class category, inheritance or interface implementation");
+            Unsupported(declaration, "This class category");
             return;
         }
         var owner = new ClassSymbol(Text(declaration.Name), declaration.Location)
         {
-            LinkPrefix = _current.LinkPrefix, IsFinal = final,
+            LinkPrefix = _current.LinkPrefix, IsFinal = final, IsAbstract = abstractClass, IsInterface = isInterface,
         };
         if (!DeclareModule(owner, exported))
             return;
@@ -65,7 +68,7 @@ internal sealed partial class Binder
         _classes.Add((owner, declaration, _current));
     }
 
-    private void CollectInstanceField(ClassSymbol owner, FieldSyntax syntax, bool visible)
+    private void CollectInstanceField(ClassSymbol owner, FieldSyntax syntax, TokenKind access)
     {
         if (syntax.Type is null)
         {
@@ -77,7 +80,7 @@ internal sealed partial class Binder
         bool readOnly = syntax.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword);
         bool volatility = syntax.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword);
         if (embedded && (syntax.Value is not null || readOnly || volatility ||
-            type.Kind != PrimitiveKind.ObjectReference && type is not { Kind: PrimitiveKind.Array, Element.Kind: PrimitiveKind.ObjectReference }))
+            EmbeddedClass(type) is not { IsAbstract: false, IsInterface: false }))
             Report(syntax.Location, "An embedded field needs a concrete class or one-dimensional class array and no initializer or qualifiers.");
         if (!embedded && syntax.Value is null)
             Report(syntax.Location, "An instance field requires an explicit initializer or uninitialized.");
@@ -88,7 +91,7 @@ internal sealed partial class Binder
             Report(syntax.Location, "The field does not support these storage qualifications.");
 
         var field = new CompositeField(Text(syntax.Name), syntax.Location, type, owner.InstanceFields.Count, readOnly, volatility);
-        var symbol = new InstanceFieldSymbol(field, visible, embedded);
+        var symbol = new InstanceFieldSymbol(owner, field, access, embedded);
         if (!DeclareMember(owner, symbol))
             return;
         owner.InstanceFields.Add(symbol);
@@ -97,12 +100,16 @@ internal sealed partial class Binder
 
     private bool EnsureObjectRepresentation(ClassSymbol owner, SourceLocation use)
     {
+        if (owner.IsInterface)
+            return false;
         if (owner.ObjectRepresentation is not null)
             return true;
         if (_completed.Contains(owner) || !EnterDependency(owner, use))
             return false;
         try
         {
+            if (owner.Base is { } parent && !EnsureObjectRepresentation(parent, use))
+                return false;
             var (syntax, module) = _objectDeclarations[owner];
             InDeclaration(module, owner, syntax.Span.Start, () =>
             {
@@ -110,11 +117,11 @@ internal sealed partial class Binder
                     if (member.Declaration is FieldSyntax field && !HasFlag(field.Parameters, "static"))
                     {
                         _constantPosition = field.Span.Start;
-                        CollectInstanceField(owner, field, member.Modifier.Kind == TokenKind.PublicKeyword);
+                        CollectInstanceField(owner, field, member.Modifier.Kind);
                     }
 
-                int alignment = owner.IsFinal ? 1 : _types.Target.PointerSize;
-                long offset = owner.IsFinal ? 0 : _types.Target.PointerSize;
+                int alignment = owner.Base?.ObjectRepresentation?.Alignment ?? (owner.HasHeader ? _types.Target.PointerSize : 1);
+                long offset = owner.Base?.ObjectRepresentation?.Size ?? (owner.HasHeader ? _types.Target.PointerSize : 0);
                 foreach (var member in owner.InstanceFields)
                 {
                     var field = member.Field;
@@ -126,7 +133,7 @@ internal sealed partial class Binder
                     if (member.Embedded)
                     {
                         var child = EmbeddedClass(field.Type);
-                        if (child is null || !EnsureObjectRepresentation(child, field.Location))
+                        if (child is null || child.IsAbstract || child.IsInterface || !EnsureObjectRepresentation(child, field.Location))
                             return;
                         representation = child.ObjectRepresentation!.Value;
                         if (field.Type.Kind == PrimitiveKind.Array)
@@ -204,7 +211,7 @@ internal sealed partial class Binder
         }).ToImmutableArray();
         var constructor = new MethodSymbol("$construct", location, owner, Void, parameters, visible, false, false, false, false, null)
         {
-            Receiver = new("this", location, owner.ReferenceType!, false), IsConstructor = true,
+            Receiver = new("this", location, owner.ReferenceType!, false), IsConstructor = true, Accessibility = access,
         };
         owner.Constructor = constructor;
         _constructors.Add((constructor, syntax, _current));
@@ -223,26 +230,9 @@ internal sealed partial class Binder
             _constructed = [];
             var body = ImmutableArray.CreateBuilder<BoundStatement>();
             var receiver = new BoundRead(constructor.Location, constructor.Receiver!);
-            foreach (var member in _owner.InstanceFields)
-            {
-                var field = member.Field;
-                var declaration = _instanceDeclarations[member];
-                if (member.Embedded || declaration.Value is not { } initializer || initializer is MarkerSyntax)
-                    continue;
-                _constantPosition = declaration.Span.Start;
-                _bindingStaticInitializer = true;
-                var value = BindExpression(initializer, field.Type,
-                    storagePath: Unwrap(initializer) is CompositeLiteralSyntax or ArrayLiteralSyntax);
-                _bindingStaticInitializer = false;
-                if (value.Type != Error && value.Constant is null)
-                    Report(initializer.Location, "An instance declaration initializer must be compile-time evaluable.");
-                if (value is BoundCompositeLiteral or BoundArrayLiteral)
-                    ValidateFreshInitializer(value, field.IsVolatile);
-                else if (field.IsVolatile)
-                    ValidateStorageOperation(new BoundObjectField(field.Location, receiver, field, false));
-                body.Add(new BoundInitialiseField(field.Location, new(field.Location, receiver, field, false), value));
-            }
-            _constantPosition = null;
+            _beforeSuper = _owner.Base is not null;
+            if (!_beforeSuper)
+                AddInitializers();
             foreach (var parameter in constructor.Parameters)
                 DeclareLocal(parameter);
             bool reachable = true;
@@ -251,22 +241,63 @@ internal sealed partial class Binder
                 _outerConstruction = statement as ConstructSyntax;
                 var bound = BindStatement(statement);
                 _outerConstruction = null;
-                if (reachable && _constructed.Count != _owner.InstanceFields.Count(field => field.Embedded) &&
-                    HasReachableNormalReturn(bound))
-                    Report(statement.Location, "Constructor can return before all embedded fields are constructed.");
+                if (reachable && HasReachableNormalReturn(bound))
+                {
+                    if (_beforeSuper)
+                        Report(statement.Location, "Constructor can return before super completes.");
+                    if (_constructed.Count != _owner.InstanceFields.Count(field => field.Embedded))
+                        Report(statement.Location, "Constructor can return before all embedded fields are constructed.");
+                }
                 reachable &= CanComplete(bound);
                 body.Add(bound);
+                if (bound is BoundBaseConstruction)
+                {
+                    _beforeSuper = false;
+                    AddInitializers();
+                }
             }
             foreach (var field in _owner.InstanceFields.Where(field => field.Embedded && !_constructed.Contains(field)))
                 Report(field.Location, "Each embedded field requires exactly one outermost construct statement.");
+            if (_beforeSuper)
+                Report(constructor.Location, "A derived constructor requires exactly one outermost super invocation.");
+            _beforeSuper = false;
             _constructed = null;
             bodies.Add(new(constructor, new(constructor.Location, body.ToImmutable())));
+
+            void AddInitializers()
+            {
+                var previousScope = _scope;
+                _scope = new(null);
+                foreach (var member in constructor.Owner.InstanceFields)
+                {
+                    var field = member.Field;
+                    var declaration = _instanceDeclarations[member];
+                    if (member.Embedded || declaration.Value is not { } initializer || initializer is MarkerSyntax)
+                        continue;
+                    _constantPosition = declaration.Span.Start;
+                    _bindingStaticInitializer = true;
+                    var value = BindExpression(initializer, field.Type,
+                        storagePath: Unwrap(initializer) is CompositeLiteralSyntax or ArrayLiteralSyntax);
+                    _bindingStaticInitializer = false;
+                    if (value.Type != Error && value.Constant is null)
+                        Report(initializer.Location, "An instance declaration initializer must be compile-time evaluable.");
+                    if (value is BoundCompositeLiteral or BoundArrayLiteral)
+                        ValidateFreshInitializer(value, field.IsVolatile);
+                    else if (field.IsVolatile)
+                        ValidateStorageOperation(new BoundObjectField(field.Location, receiver, field, false));
+                    body.Add(new BoundInitialiseField(field.Location, new(field.Location, receiver, field, false), value));
+                }
+                _constantPosition = null;
+                _scope = previousScope;
+            }
         }
     }
 
     private BoundStatement BindEmbeddedConstruction(ConstructSyntax syntax)
     {
-        if (_constructed is null || !ReferenceEquals(syntax, _outerConstruction) || syntax.Field is not { } name ||
+        if (syntax.Keyword.Kind == TokenKind.SuperKeyword)
+            return BindBaseConstruction(syntax);
+        if (_beforeSuper || _constructed is null || !ReferenceEquals(syntax, _outerConstruction) || syntax.Field is not { } name ||
             _owner?.Members.GetValueOrDefault(Text(name)) is not InstanceFieldSymbol { Embedded: true } field ||
             EmbeddedClass(field.Field.Type) is not { Constructor: { } constructor } target)
         {
@@ -285,7 +316,7 @@ internal sealed partial class Binder
     private BoundExpression BindNewObject(NewSyntax syntax)
     {
         var type = ResolveType(syntax.Type);
-        if (type.Class is not { Constructor: { } constructor } owner || syntax.Parameters is not null || _localConstructionForbidden ||
+        if (type.Class is not { IsAbstract: false, IsInterface: false, Constructor: { } constructor } owner || syntax.Parameters is not null || _localConstructionForbidden ||
             syntax.Acquisition is { } acquisition &&
             (acquisition.Failure is not null ||
              Unwrap(acquisition.Provider) is not MemberSyntax { Receiver: NameSyntax provider } selected ||
@@ -312,15 +343,15 @@ internal sealed partial class Binder
     private BoundExpression BindInstanceMember(MemberSyntax syntax, BoundExpression receiver)
     {
         var owner = receiver.Type.Class!;
-        var member = owner.Members.GetValueOrDefault(Text(syntax.Name));
+        var member = owner.EffectiveMembers.GetValueOrDefault(Text(syntax.Name));
         bool direct = Unwrap(syntax.Receiver) is NameSyntax { Name.Kind: TokenKind.ThisKeyword } && owner == _owner;
-        if (member is InstanceFieldSymbol field && (field.IsPublic || direct))
+        if (member is InstanceFieldSymbol field && AccessibleInstance(syntax.Receiver, field.Owner, field.Access))
         {
-            if (field.Embedded && direct && _constructed is { } state && !state.Contains(field) && !_embeddedQuery)
+            if (field.Embedded && direct && field.Owner == _owner && _constructed is { } state && !state.Contains(field) && !_embeddedQuery)
                 return Fail(syntax, "An embedded field cannot be evaluated before its construct completes.");
-            return new BoundObjectField(syntax.Location, receiver, field.Field, field.Embedded);
+            return new BoundObjectField(syntax.Location, receiver, field.Field, field.Embedded) { DeclaringClass = field.Owner };
         }
-        if (member is PropertySymbol { Getter: { Receiver: not null } getter } && (getter.IsPublic || direct))
+        if (member is PropertySymbol { Getter: { Receiver: not null } getter } && AccessibleInstance(syntax.Receiver, getter.Owner, getter.Accessibility))
             return new BoundObjectCall(syntax.Location, getter, receiver, []);
         return Fail(syntax, "An accessible instance field or getter is required. Private and protected access requires direct this.");
     }
@@ -329,9 +360,8 @@ internal sealed partial class Binder
     {
         var receiver = BindExpression(member.Receiver);
         var owner = receiver.Type.Class;
-        bool direct = Unwrap(member.Receiver) is NameSyntax { Name.Kind: TokenKind.ThisKeyword } && owner == _owner;
-        if (owner?.Members.GetValueOrDefault(Text(member.Name)) is not MethodSymbol { Receiver: not null } method ||
-            !method.IsPublic && !direct)
+        if (owner?.EffectiveMembers.GetValueOrDefault(Text(member.Name)) is not MethodSymbol { Receiver: not null } method ||
+            !AccessibleInstance(member.Receiver, method.Owner, method.Accessibility))
             return Fail(syntax, "An accessible instance method is required. Private and protected access requires direct this.");
         return new BoundObjectCall(syntax.Location, method, receiver, BindObjectArguments(syntax.Location, syntax.Arguments, method));
     }
@@ -341,9 +371,8 @@ internal sealed partial class Binder
         if (Probe(member.Receiver)?.Class is not { } owner)
             return null;
         var receiver = BindExpression(member.Receiver);
-        bool direct = Unwrap(member.Receiver) is NameSyntax { Name.Kind: TokenKind.ThisKeyword } && owner == _owner;
-        if (owner.Members.GetValueOrDefault(Text(member.Name)) is PropertySymbol { Setter: { Receiver: not null } setter } &&
-            (setter.IsPublic || direct))
+        if (owner.EffectiveMembers.GetValueOrDefault(Text(member.Name)) is PropertySymbol { Setter: { Receiver: not null } setter } &&
+            AccessibleInstance(member.Receiver, setter.Owner, setter.Accessibility))
         {
             RequireExplicitSliceAccess(assignment.Value, setter.Parameters[0].Type);
             return new BoundExpressionStatement(assignment.Location, new BoundObjectCall(assignment.Location, setter, receiver,
@@ -360,8 +389,8 @@ internal sealed partial class Binder
 
     private bool HasConstructorAuthority(BoundExpression expression) => expression switch
     {
-        BoundObjectField { Embedded: false, Receiver: BoundRead read } => _method is { IsConstructor: true } &&
-            ReferenceEquals(read.Variable, _method.Receiver),
+        BoundObjectField { Embedded: false, Receiver: BoundRead read } field => _method is { IsConstructor: true } &&
+            ReferenceEquals(read.Variable, _method.Receiver) && field.DeclaringClass == _owner,
         BoundCompositeField field => HasConstructorAuthority(field.Receiver),
         BoundCollectionIndex index when index.Receiver.Type.Kind == PrimitiveKind.Array => HasConstructorAuthority(index.Receiver),
         _ => false,

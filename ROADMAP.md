@@ -31,7 +31,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-008 | Native arrays, slices and strings | Verified |
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Verified |
 | C-010 | Classes, constructors and embedded composition | Verified |
-| C-011 | Inheritance, class polymorphism, interfaces and metadata | Planned |
+| C-011 | Inheritance, class polymorphism, interfaces and metadata | Host and ARM artifacts verified; board witness pending |
 | C-012 | Allocators, providers, acquisition and release | Planned |
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Planned |
 | C-013 | Voidability, recoverable failure, panic and defer | Planned |
@@ -372,7 +372,16 @@ M4 and the v0.4.0 release gate remain pending.
 
 See the [class acceptance record](docs/CLASSES.md#hardware-acceptance--c-010)
 and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-010).
-C-011 awaits approval.
+### C-011 — Inheritance, polymorphism and interfaces
+
+C-011 implements base-prefix layout, derived construction and super
+selection, abstract contracts, overrides, and class and interface dispatch.
+The clean Release build passed with zero warnings and errors, and all 456
+tests passed with opt-in toolchain checks. The O0 and O2 multi-module
+witness passed host execution and ARM artifact checks. Physical verification remains pending. See the [dispatch implementation record](docs/DISPATCH.md)
+and [build and flashing instructions](examples/teensy41-dispatch/README.md).
+
+C-012 awaits approval.
 
 ## C-012R — Runtime dependency migration
 

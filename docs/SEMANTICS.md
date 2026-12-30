@@ -1,5 +1,7 @@
 # Source compilation and the procedural subset
 
+C-011 adds [single inheritance, abstract contracts and interface dispatch](DISPATCH.md).
+
 ## Build the source witness
 
 From the repository root with the pinned .NET and external LLVM toolchain:

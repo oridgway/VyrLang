@@ -27,7 +27,7 @@ public static partial class SemanticLowering
             Func<ImmutableArray<Operand>> arguments)
         {
             var reference = ObjectAddress(location, storage, owner.ReferenceType!);
-            if (!owner.IsFinal)
+            if (owner.HasHeader)
                 Add(new InstallDescriptor(location, storage, owner));
             var captured = arguments();
             if (_current.Exit is null)

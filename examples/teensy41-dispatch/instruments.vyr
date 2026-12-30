@@ -1,0 +1,57 @@
+import { Readout, Control } from "App/contracts.vyr";
+
+export class[static] Trace {
+    public var value: u32 = 0;
+    public function note(mark: u32): void { Trace.value = Trace.value * 10 + mark; }
+}
+
+export class[abstract] Base implements Readout {
+    protected var initial: u32 = 0;
+    public var tail: u8 = 7;
+
+    protected constructor(seed: u32) {
+        Trace.note(2);
+        this.initial = this.calibrate(seed);
+    }
+
+    public function[abstract] calibrate(seed: u32): u32;
+    public function[abstract] read(): u32;
+    public function[get, abstract] output(): u32;
+    public function[set, abstract] output(value: u32): void;
+    protected function bump(value: u32): u32 { return value + 1; }
+}
+
+export class Middle extends Base implements Control {
+    public var tag: u8 = 9;
+    private var saved: u32 = 0;
+
+    public constructor(seed: u32) {
+        Trace.note(1);
+        super(seed);
+        Trace.note(3);
+        this.saved = this.initial;
+    }
+
+    public function[override] calibrate(seed: u32): u32 { return seed + 10; }
+    public function[override] read(): u32 { return this.saved; }
+    public function[get, override] output(): u32 { return this.saved; }
+    public function[set, override] output(value: u32): void { this.saved = value; }
+    protected function[override, final] bump(value: u32): u32 { return super.bump(value) + 2; }
+}
+
+export class[final] Leaf extends Middle {
+    public constructor(seed: u32) {
+        super(seed);
+        Trace.note(4);
+    }
+    public function[override] calibrate(seed: u32): u32 { return seed + 20; }
+    public function[override] read(): u32 { return super.read() + super.bump(0); }
+    public function[get, override] output(): u32 { return super.output + 1; }
+    public function[set, override] output(value: u32): void { super.output = value + 1; }
+}
+
+export class[final] Gauge implements Readout {
+    private var reading: u32 = 40;
+    public function read(): u32 { return this.reading; }
+    public function[get] output(): u32 { return this.reading + 1; }
+}

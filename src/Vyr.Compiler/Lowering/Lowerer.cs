@@ -13,7 +13,7 @@ public static partial class SemanticLowering
             throw new InvalidOperationException("Cannot lower an invalid compilation.");
         var program = semantic.Program;
         return new(program.Types, [.. program.Methods.Select(method => new MethodLowerer(program.Types, method).Lower())],
-            program.Entry, program.Panic) { Fields = program.Fields, Classes = program.Classes };
+            program.Entry, program.Panic) { Fields = program.Fields, Classes = program.Classes, InterfaceSlotCount = program.InterfaceSlotCount };
     }
 
     private sealed partial class MethodLowerer(PrimitiveTypes types, BoundMethod method)
@@ -100,6 +100,9 @@ public static partial class SemanticLowering
                     break;
                 case BoundInitialiseField fieldInitialiser:
                     InitializeValue(fieldInitialiser.Value, Place(fieldInitialiser.Destination));
+                    break;
+                case BoundBaseConstruction baseConstruction:
+                    Expression(baseConstruction.Call);
                     break;
                 case BoundConstructObject construct:
                     LowerEmbeddedConstruction(construct);
@@ -309,7 +312,7 @@ public static partial class SemanticLowering
                     var objectReceiver = Value(call.Receiver);
                     var objectArguments = call.Arguments.Select(Value).ToImmutableArray();
                     Operand? callResult = call.Type == types["void"] || call.Type == types["never"] ? null : Temp(call.Type);
-                    if (call.Method.DispatchSlot >= 0)
+                    if (!call.Direct && (call.Method.DispatchSlot >= 0 || call.Method.InterfaceSlot >= 0))
                         Add(new DispatchCall(call.Location, callResult, call.Method, objectReceiver, objectArguments));
                     else
                         Add(new Call(call.Location, callResult, call.Method, [objectReceiver, .. objectArguments]));

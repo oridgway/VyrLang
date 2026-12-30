@@ -35,11 +35,19 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         Line($"target triple = \"{target.Triple}\"");
         Line("%vyr.panicinfo = type { i32, i32, i32, i32 }");
         Line();
-        foreach (var owner in program.Classes.Where(owner => !owner.IsFinal))
+        foreach (var owner in program.Classes.Where(owner => owner.HasHeader && !owner.IsAbstract && !owner.IsInterface))
         {
-            var slots = owner.Dispatch.Select(method => $"i32 ptrtoint (ptr @{method.LinkName} to i32)").ToArray();
-            string value = slots.Length == 0 ? "zeroinitializer" : $"[{string.Join(", ", slots)}]";
-            Line($"@{owner.DescriptorName} = private constant [{Math.Max(slots.Length, 1)} x i32] {value}, section \".vyr.descriptors\", align 4");
+            int count = program.InterfaceSlotCount;
+            bool hasInterfaces = owner.InterfaceDispatch.Count != 0;
+            if (hasInterfaces)
+            {
+                var entries = Enumerable.Range(0, count).Select(index =>
+                    owner.InterfaceDispatch.TryGetValue(index, out var method) ? DispatchAddress(method) : "i32 0");
+                Line($"@{owner.InterfaceTableName} = private constant [{count} x i32] [{string.Join(", ", entries)}], section \".vyr.interface_tables\", align 4");
+            }
+            var anchor = hasInterfaces ? $"i32 ptrtoint (ptr @{owner.InterfaceTableName} to i32)" : "i32 0";
+            var slots = owner.Dispatch.AsEnumerable().Reverse().Select(DispatchAddress).Append(anchor);
+            Line($"@{owner.DescriptorName} = private constant [{owner.Dispatch.Count + 1} x i32] [{string.Join(", ", slots)}], section \".vyr.descriptors\", align 4");
         }
         foreach (var field in program.Fields)
         {
@@ -70,6 +78,9 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         }
         return _ir.ToString();
     }
+
+    private static string DispatchAddress(MethodSymbol method) =>
+        $"i32 ptrtoint (ptr @{method.LinkName} to i32)";
 
     private void EmitMethod(LoweredMethod method)
     {
@@ -163,7 +174,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 break;
             case InstallDescriptor install:
                 var header = Address(install.Place);
-                Op($"store i32 ptrtoint (ptr @{install.Class.DescriptorName} to i32), ptr {header}, align 4");
+                Op($"store i32 ptrtoint (ptr getelementptr (i32, ptr @{install.Class.DescriptorName}, i32 {install.Class.Dispatch.Count}) to i32), ptr {header}, align 4");
                 break;
             case DispatchCall dispatch:
                 string receiver = Scratch(), descriptorBits = Scratch(), descriptor = Scratch();
@@ -171,7 +182,15 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 Op($"{receiver} = inttoptr {Typed(dispatch.Receiver)} to ptr");
                 Op($"{descriptorBits} = load i32, ptr {receiver}, align 4");
                 Op($"{descriptor} = inttoptr i32 {descriptorBits} to ptr");
-                Op($"{slot} = getelementptr i32, ptr {descriptor}, i32 {dispatch.Method.DispatchSlot}");
+                if (dispatch.Method.InterfaceSlot >= 0)
+                {
+                    string tableBits = Scratch(), table = Scratch();
+                    Op($"{tableBits} = load i32, ptr {descriptor}, align 4");
+                    Op($"{table} = inttoptr i32 {tableBits} to ptr");
+                    Op($"{slot} = getelementptr i32, ptr {table}, i32 {dispatch.Method.InterfaceSlot}");
+                }
+                else
+                    Op($"{slot} = getelementptr i32, ptr {descriptor}, i32 {-dispatch.Method.DispatchSlot - 1}");
                 Op($"{methodAddress} = load i32, ptr {slot}, align 4");
                 Op($"{methodPointer} = inttoptr i32 {methodAddress} to ptr");
                 EmitCall(dispatch.Method.Result, dispatch.Result, methodPointer, dispatch.Arguments.Prepend(dispatch.Receiver));

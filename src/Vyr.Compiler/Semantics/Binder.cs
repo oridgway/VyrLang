@@ -73,6 +73,7 @@ internal sealed partial class Binder
                 CollectModule();
         }
         BindImports();
+        ResolveClassRelationships();
         CollectNominalConstants();
         foreach (var (owner, declaration, module) in _classes)
         {
@@ -81,7 +82,10 @@ internal sealed partial class Binder
             {
                 if (member.Declaration is not ConstantSyntax constant)
                     continue;
-                var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, member.Modifier.Kind == TokenKind.PublicKeyword);
+                var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, member.Modifier.Kind == TokenKind.PublicKeyword)
+                {
+                    IsProtected = member.Modifier.Kind == TokenKind.ProtectedKeyword,
+                };
                 if (DeclareMember(owner, symbol))
                     _constantDeclarations.Add(new(symbol, constant, owner, module));
             }
@@ -92,10 +96,13 @@ internal sealed partial class Binder
         {
             _current = module;
             _owner = owner;
-            CollectClass(owner, declaration);
+            if (owner.IsInterface)
+                CollectInterface(owner, declaration);
+            else
+                CollectClass(owner, declaration);
         }
         foreach (var declaration in _classes)
-            if (declaration.Owner.ReferenceType is not null)
+            if (declaration.Owner.ReferenceType is not null && !declaration.Owner.IsInterface)
                 EnsureObjectRepresentation(declaration.Owner, declaration.Declaration.Location);
         foreach (var declaration in _nominals.Values)
         {
@@ -118,6 +125,7 @@ internal sealed partial class Binder
             if (method.Result.ContainsVolatile)
                 Report(method.Location, "Volatile field storage cannot be returned by value.");
         }
+        ResolveDispatchContracts();
         BindModuleConstants();
         foreach (var field in _defaults.Keys)
             EnsureDefault(field, field.Location);
@@ -195,7 +203,8 @@ internal sealed partial class Binder
 
         return new(primary, new(_types, bodies.ToImmutable(),
             [.. _constantDeclarations.Select(item => item.Symbol), .. _localConstants], _entry, _panic)
-            { Fields = [.. _fields.Select(item => item.Symbol)], Classes = [.. _classes.Select(item => item.Owner).Where(owner => owner.ReferenceType is not null)] },
+            { Fields = [.. _fields.Select(item => item.Symbol)], Classes = [.. _classes.Select(item => item.Owner).Where(owner => owner.ReferenceType is not null)],
+              InterfaceSlotCount = _interfaceSlotCount },
             [.. syntaxDiagnostics, .. _diagnostics.OrderBy(error => error.Identity.Path, StringComparer.Ordinal)
                 .ThenBy(error => error.Location?.Span.Start)])
         { Modules = _graph.Modules };
@@ -209,7 +218,7 @@ internal sealed partial class Binder
             var declaration = item is ModifiedDeclarationSyntax modified ? modified.Declaration : item;
             switch (declaration)
             {
-                case AggregateSyntax aggregate when aggregate.Keyword.Kind == TokenKind.ClassKeyword:
+                case AggregateSyntax aggregate when aggregate.Keyword.Kind is TokenKind.ClassKeyword or TokenKind.InterfaceKeyword:
                     DeclareClass(aggregate, exported);
                     break;
                 case AggregateSyntax composite when composite.Keyword.Kind is TokenKind.TypeKeyword or TokenKind.LayoutKeyword:
@@ -274,19 +283,18 @@ internal sealed partial class Binder
             {
                 case ConstantSyntax:
                     break;
-                case FunctionSyntax function when function.Body is not null && function.Assembly is null:
+                case FunctionSyntax function when function.Assembly is null &&
+                    (function.Body is not null || HasFlag(function.Parameters, "abstract")):
                     bool instance = owner.ReferenceType is not null && !HasFlag(function.Parameters, "static");
                     var method = CollectMethod(owner, function, visible, instance);
+                    method.Accessibility = member.Modifier.Kind;
+                    method.IsAbstract = HasFlag(function.Parameters, "abstract");
+                    method.IsOverride = HasFlag(function.Parameters, "override");
+                    method.IsFinal = HasFlag(function.Parameters, "final");
+                    ValidateMethodContract(method);
                     if (method.Accessor is not null ? AddAccessor(owner, method) : DeclareMember(owner, method))
-                    {
-                        _methods.Add((method, function, _current));
-                        if (instance && !owner.IsFinal && member.Modifier.Kind != TokenKind.PrivateKeyword &&
-                            !HasFlag(function.Parameters, "final"))
-                        {
-                            method.DispatchSlot = owner.Dispatch.Count;
-                            owner.Dispatch.Add(method);
-                        }
-                    }
+                        if (function.Body is not null)
+                            _methods.Add((method, function, _current));
                     break;
                 case ConstructorSyntax constructor when owner.ReferenceType is not null:
                     CollectConstructor(owner, constructor, visible, member.Modifier.Kind);
@@ -300,6 +308,7 @@ internal sealed partial class Binder
                         Report(field.Location, "An access slot cannot be readonly.");
                     var slot = new StaticFieldSymbol(Text(field.Name), field.Location, fieldType,
                         !field.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword), owner, visible);
+                    slot.IsProtected = member.Modifier.Kind == TokenKind.ProtectedKeyword;
                     slot.IsVolatile = field.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword);
                     if (slot.IsVolatile && !IsVolatileStorage(fieldType))
                         Report(field.Location, "This static field type cannot be volatile.");
@@ -312,7 +321,11 @@ internal sealed partial class Binder
             }
         }
         if (owner.ReferenceType is not null && owner.Constructor is null)
+        {
+            if (owner.Base is not null)
+                Report(owner.Location, "A derived class requires an explicit constructor.");
             CollectConstructor(owner, null, true, TokenKind.PublicKeyword);
+        }
         _constantPosition = null;
     }
 
@@ -381,7 +394,7 @@ internal sealed partial class Binder
                     Report(flag.Location, "Members of a static class are implicitly static.");
                 else if (name == "final" && !instance)
                     Report(flag.Location, "Only an instance method can be final.");
-                else if (name is not ("static" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set"))
+                else if (name is not ("static" or "abstract" or "override" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set"))
                     Unsupported(flag, $"Method flag '{name}'");
             }
         }
@@ -606,6 +619,8 @@ internal sealed partial class Binder
                     BindExpression(assignment.Value);
                     break;
                 }
+                if (target is MemberSyntax superMember && IsSuper(superMember.Receiver))
+                    return BindSuperAssignment(assignment, superMember);
                 if (target is MemberSyntax instanceMember && TryBindInstanceAssignment(assignment, instanceMember) is { } instanceAssignment)
                     return instanceAssignment;
                 if (target is MemberSyntax or SelectionSyntax || target is MappingSyntax && assignment.Target is ParenthesizedSyntax)

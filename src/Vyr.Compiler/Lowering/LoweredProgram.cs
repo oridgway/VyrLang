@@ -10,6 +10,7 @@ public sealed record LoweredProgram(
 {
     public ImmutableArray<StaticFieldSymbol> Fields { get; init; } = [];
     public ImmutableArray<ClassSymbol> Classes { get; init; } = [];
+    public int InterfaceSlotCount { get; init; }
 }
 
 public sealed record LoweredMethod(

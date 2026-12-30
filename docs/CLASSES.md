@@ -1,5 +1,7 @@
 # Classes, constructors and embedded composition
 
+C-011 extends this root-class model with [inheritance and interface dispatch](DISPATCH.md). The root layout and hardware observations below record C-010.
+
 C-010 supports ordinary and standalone final root classes alongside
 existing static classes. Imports preserve the declaration's nominal
 identity. Static and instance members share a namespace. Static access
@@ -87,7 +89,7 @@ in method entry blocks, and repeated builds produced byte-identical HEX
 at each optimisation level.
 
 Inheritance, overrides, abstract classes, interfaces, and interface tables
-remain C-011 work. Persistent and allocator-backed construction, raw
+are covered by the [C-011 dispatch record](DISPATCH.md). Persistent and allocator-backed construction, raw
 reservations, replacement and release remain assigned to C-012. Voidable
 reference contracts and later language facilities remain deferred. No runtime
 ownership or lifetime tracking is required for the implemented model.

@@ -34,11 +34,11 @@ public sealed partial class SourceNativeTests
         Assert.Empty((await Run(report, "llvm-nm", "--undefined-only", elf)).Trim());
         Assert.Contains(".vyr.descriptors", await Run(report, "llvm-readelf", "-SW", elf));
         var raw = await File.ReadAllTextAsync(Path.Combine(directory, "raw.ll"), Cancellation);
-        Assert.Contains("@vyr.Counter.descriptor = private constant [3 x i32]", raw);
+        Assert.Contains("@vyr.Counter.descriptor = private constant [4 x i32]", raw);
         Assert.DoesNotContain("@vyr.Cell.descriptor", raw);
         Assert.Contains("alloca [12 x i8], align 4", raw);
         Assert.Contains("alloca [1 x i8], align 1", raw);
-        Assert.Contains("store i32 ptrtoint (ptr @vyr.Counter.descriptor to i32)", raw);
+        Assert.Contains("store i32 ptrtoint (ptr getelementptr (i32, ptr @vyr.Counter.descriptor, i32 3) to i32)", raw);
         Assert.Matches(@"call void %x\d+\(i32 ", raw);
         Assert.Matches(@"load volatile i32, ptr .+, align 4", raw);
         Assert.Matches(@"store volatile i32 .+, align 4", raw);
@@ -46,6 +46,11 @@ public sealed partial class SourceNativeTests
         var machine = await Run(report, "llvm-objdump", "-d", elf);
         Assert.Matches(@"\bblx\s+r\d+", machine);
 
+        await RunThinReferenceHost(report, level, raw);
+    }
+
+    private async Task RunThinReferenceHost(ToolchainReport report, OptimizationLevel level, string raw)
+    {
         var executable = await CompileCollectionHost(report, level, raw, """
             #define _GNU_SOURCE
             #include <pthread.h>

@@ -186,6 +186,7 @@ internal sealed partial class Binder
                 case BoundLocal { Initializer: { } value }: pending.Push(value); break;
                 case BoundAssign assignment: pending.Push(assignment.Value); break;
                 case BoundInitialiseField initialise: pending.Push(initialise.Value); break;
+                case BoundBaseConstruction baseConstruction: pending.Push(baseConstruction.Call); break;
                 case BoundConstructObject construct:
                     if (construct.Class.Constructor is { } embeddedConstructor)
                         yield return embeddedConstructor;
@@ -193,7 +194,7 @@ internal sealed partial class Binder
                     break;
                 case BoundObjectField field: pending.Push(field.Receiver); break;
                 case BoundObjectCall call:
-                    if (call.Method.DispatchSlot < 0)
+                    if (call.Direct || call.Method.DispatchSlot < 0 && call.Method.InterfaceSlot < 0)
                         yield return call.Method;
                     pending.Push(call.Receiver);
                     foreach (var argument in call.Arguments) pending.Push(argument);

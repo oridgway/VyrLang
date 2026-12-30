@@ -20,6 +20,7 @@ public sealed record BoundProgram(
 {
     public ImmutableArray<StaticFieldSymbol> Fields { get; init; } = [];
     public ImmutableArray<ClassSymbol> Classes { get; init; } = [];
+    public int InterfaceSlotCount { get; init; }
 }
 
 public sealed record BoundMethod(MethodSymbol Symbol, BoundBlock Body);
@@ -121,12 +122,17 @@ public sealed record BoundWriteStorage(SourceLocation Location, BoundExpression 
     : BoundStatement(Location);
 
 public sealed record BoundObjectField(SourceLocation Location, BoundExpression Receiver, CompositeField Field,
-    bool Embedded) : BoundExpression(Location, Field.Type);
+    bool Embedded) : BoundExpression(Location, Field.Type)
+{
+    public ClassSymbol? DeclaringClass { get; init; }
+}
 public sealed record BoundObjectCall(SourceLocation Location, MethodSymbol Method, BoundExpression Receiver,
-    ImmutableArray<BoundExpression> Arguments) : BoundExpression(Location, Method.Result);
+    ImmutableArray<BoundExpression> Arguments, bool Direct = false) : BoundExpression(Location, Method.Result);
 public sealed record BoundNewObject(SourceLocation Location, ClassSymbol Class,
     ImmutableArray<BoundExpression> Arguments) : BoundExpression(Location, Class.ReferenceType!);
 public sealed record BoundConstructObject(SourceLocation Location, BoundObjectField Destination, ClassSymbol Class,
     ImmutableArray<BoundExpression> Arguments) : BoundStatement(Location);
 public sealed record BoundInitialiseField(SourceLocation Location, BoundObjectField Destination, BoundExpression Value)
     : BoundStatement(Location);
+
+public sealed record BoundBaseConstruction(SourceLocation Location, BoundObjectCall Call) : BoundStatement(Location);

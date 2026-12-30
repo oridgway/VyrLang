@@ -1,0 +1,53 @@
+import { Readout, Control } from "App/contracts.vyr";
+import { Base, Middle, Leaf, Gauge, Trace } from "App/instruments.vyr";
+
+class[final] Holder {
+    public var[embedded] instrument: Leaf;
+    public constructor() { construct this.instrument(5); }
+}
+
+assert[static](Base.SIZE == 4);
+assert[static](Readout.SIZE == 4);
+assert[static](Middle.OBJECT_SIZE == 20);
+assert[static](Leaf.OBJECT_SIZE == 20);
+assert[static](Gauge.OBJECT_SIZE == 8);
+
+class[static] Main {
+    private var selectedControl: Control = uninitialized;
+
+    private function[noinline] retarget(next: Control): u32 {
+        Main.selectedControl = next;
+        return 31;
+    }
+
+    private function[noinline] virtualRead(value: Base): u32 { return value.read(); }
+    private function[noinline] interfaceRead(value: Readout): u32 { return value.read() + value.output; }
+    private function[noinline] setOutput(value: Control, level: u32): void { value.output = level; }
+
+    public function[entry] run(): i32 {
+        var holder = new Holder();
+        var leaf = holder.instrument;
+        var base: Base = leaf;
+        var readout: Readout = base;
+        var control: Control = leaf as Control;
+        if (Trace.value != 1234 || Main.virtualRead(base) != 28 || Main.interfaceRead(readout) != 54) { return 1; }
+        if (addr base != addr leaf || addr readout != addr leaf || addr control != addr leaf) { return 2; }
+        if ((addr leaf.tag) - (addr leaf) != (12 as isize)) { return 3; }
+        Main.setOutput(control, 29);
+        if (base.output != 31 || Main.virtualRead(base) != 33) { return 4; }
+
+        var gauge = new Gauge();
+        var views: Array<Readout>[2] = [leaf, gauge];
+        var slice: view Slice<Readout> = view views;
+        var classes: Array<Base>[1] = [leaf];
+        var selected: Readout = classes[0].tail == 7 ? leaf : gauge;
+        if (Main.interfaceRead(slice[1]) != 81 || Main.interfaceRead(selected) != 64) { return 5; }
+        var second = new Middle(1);
+        Main.selectedControl = control;
+        Main.selectedControl.output = Main.retarget(second);
+        if (base.output != 33 || second.output != 11 || addr Main.selectedControl != addr second) { return 6; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

@@ -1,3 +1,4 @@
+using Vyr.Compiler.Lexing;
 using System.Collections.Immutable;
 using Vyr.Compiler.Source;
 using Vyr.Compiler.Targets;
@@ -148,6 +149,15 @@ public sealed class ClassSymbol(string name, SourceLocation location) : Symbol(n
     public PrimitiveType? ReferenceType { get; internal set; }
     public PrimitiveType? ObjectStorage { get; internal set; }
     public bool IsFinal { get; internal set; }
+    public bool IsAbstract { get; internal set; }
+    public bool IsInterface { get; internal set; }
+    public ClassSymbol? Base { get; internal set; }
+    internal bool HasHeader => !IsFinal || Base is not null || DirectInterfaces.Count != 0;
+    internal List<ClassSymbol> DirectInterfaces { get; } = [];
+    internal HashSet<ClassSymbol> Interfaces { get; } = [];
+    internal Dictionary<string, Symbol> EffectiveMembers { get; } = new(StringComparer.Ordinal);
+    internal Dictionary<int, MethodSymbol> InterfaceDispatch { get; } = [];
+    internal string InterfaceTableName => $"{LinkPrefix}.{Name}.interfaces";
     public TypeRepresentation? ObjectRepresentation { get; internal set; }
     internal List<InstanceFieldSymbol> InstanceFields { get; } = [];
     internal MethodSymbol? Constructor { get; set; }
@@ -166,6 +176,11 @@ public sealed class MethodSymbol(
     public VariableSymbol? Receiver { get; internal set; }
     public bool IsConstructor { get; internal set; }
     internal int DispatchSlot { get; set; } = -1;
+    internal int InterfaceSlot { get; set; } = -1;
+    internal TokenKind Accessibility { get; set; }
+    internal bool IsAbstract { get; set; }
+    internal bool IsOverride { get; set; }
+    internal bool IsFinal { get; set; }
     internal IEnumerable<VariableSymbol> AbiParameters => Receiver is null ? Parameters : Parameters.Prepend(Receiver);
     public bool IsPublic { get; } = isPublic;
     public bool IsEntry { get; } = isEntry;
@@ -188,6 +203,7 @@ public class VariableSymbol(
 public sealed class ConstantSymbol(string name, SourceLocation location, bool isPublic) : Symbol(name, location)
 {
     public bool IsPublic { get; } = isPublic;
+    internal bool IsProtected { get; set; }
     public ConstantValue? Value { get; internal set; }
     internal PrimitiveType? ResolvedType { get; set; }
 }
@@ -196,6 +212,7 @@ public sealed class StaticFieldSymbol(string name, SourceLocation location, Prim
     bool mutable, ClassSymbol owner, bool isPublic) : VariableSymbol(name, location, type, mutable)
 {
     public ClassSymbol Owner { get; } = owner;
+    internal bool IsProtected { get; set; }
     public bool IsPublic { get; } = isPublic;
     public ConstantValue? Initializer { get; internal set; }
     public bool Uninitialized { get; internal set; }
@@ -244,11 +261,13 @@ public sealed class CompositeField(string name, SourceLocation location, Primiti
     public ConstantValue? Default { get; internal set; }
 }
 
-internal sealed class InstanceFieldSymbol(CompositeField field, bool isPublic, bool embedded)
+internal sealed class InstanceFieldSymbol(ClassSymbol owner, CompositeField field, TokenKind access, bool embedded)
     : Symbol(field.Name, field.Location)
 {
     internal CompositeField Field { get; } = field;
-    internal bool IsPublic { get; } = isPublic;
+    internal ClassSymbol Owner { get; } = owner;
+    internal TokenKind Access { get; } = access;
+    internal bool IsPublic => Access == TokenKind.PublicKeyword;
     internal bool Embedded { get; } = embedded;
     internal int PlacementAlignment { get; set; }
 }

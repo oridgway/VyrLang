@@ -1,0 +1,8 @@
+export interface Readout {
+    function read(): u32;
+    function[get] output(): u32;
+}
+
+export interface Control {
+    function[set] output(value: u32): void;
+}

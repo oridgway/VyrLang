@@ -27,6 +27,7 @@ SECTIONS
     .vectors ALIGN(1024) : { KEEP(*(.vectors)) } > FLASH :code
     .rodata : { *(.rodata .rodata.*) } > FLASH :code
     .vyr.descriptors : { *(.vyr.descriptors) } > FLASH :code
+    .vyr.interface_tables : { *(.vyr.interface_tables) } > FLASH :code
     .ARM.extab : { *(.ARM.extab*) } > FLASH :code
     .ARM.exidx : { *(.ARM.exidx*) } > FLASH :code
 
