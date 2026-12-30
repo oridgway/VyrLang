@@ -1,35 +1,166 @@
-# C-007 Teensy 4.1 composite witness
+# Vyr
 
-From the repository root with the [pinned toolchain](../../docs/TOOLCHAIN.md):
+**A native systems programming language for embedded software.**
+
+Vyr brings the readability of TypeScript-inspired syntax to low-level systems
+programming. It is designed for direct hardware access, explicit memory
+management and predictable execution without a garbage collector, virtual
+machine or JavaScript runtime.
+
+Its initial focus is freestanding firmware, real-time operating systems and
+audio DSP on microcontrollers. The first hardware target is the Teensy 4.1
+(NXP i.MX RT1062, Arm Cortex-M7).
+
+## Why Vyr?
+
+- **Readable by design.** Familiar syntax, explicit types and clear access
+  semantics without giving up control over machine-level representation.
+- **Native from the start.** Vyr compiles to LLVM IR and native machine code,
+  not bytecode. Firmware does not depend on the .NET runtime.
+- **Explicit memory semantics.** Distinct raw addresses, observational and
+  writable storage bindings, predictable value representations, and explicit
+  storage placement. No hidden garbage collection.
+- **Hardware-aware.** Exact data layouts, volatile memory access, aligned
+  storage, linker addresses and support for freestanding firmware.
+- **Designed for real systems.** The V1 specification defines an object model,
+  explicit storage providers and allocators, compile-time aspects, and hardware
+  operations with the intent of supporting real-time kernels and DSP applications.
+- **Tooling-friendly foundations.** A reusable compiler library, immutable
+  source and syntax structures, and source-located diagnostics provide a
+  foundation for future editor integration and language-server support.
+
+Vyr is a separate language, not a TypeScript dialect or JavaScript
+implementation. It aims to combine approachable syntax with the control
+expected in systems software.
+
+## A taste of Vyr
+
+The following is an excerpt from the storage witness, running on the
+Teensy 4.1. It demonstrates explicit aliasing of existing typed storage:
+
+```typescript
+var origin = addr Main.values;
+var roundtrip: address = (origin as usize) as address;
+var mapped: writable Slice<u32> = writable Slice<u32> at roundtrip length 3;
+
+mapped[2] = 34;
+
+var last: view u32 = view u32 at (origin + 8);
+```
+
+The slice and ordinary view observe existing storage. Address arithmetic
+uses byte offsets. No allocation is implied by forming either binding.
+
+Hardware access is similarly explicit:
+
+```typescript
+var direction: view volatile u32 =
+    view volatile u32 at (Gpio7 + DirectionOffset);
+```
+
+This excerpt reads the actual GPIO7 direction register when the binding
+is used, preserving the volatile access width. The surrounding declarations,
+startup prerequisites and complete runnable program are in the
+[storage witness](examples/teensy41-storage/main.vyr).
+
+## Compiler status
+
+**v0.3.0 — Core language and memory operations (M3 developer preview)**
+
+The Vyr V1.0 language specification is defined; the compiler is still under
+active development and does not yet implement the full specification.
+
+| Implemented in the current procedural subset | Defined in V1, not yet fully implemented |
+| --- | --- |
+| Primitive types, expressions and control flow | Instance classes, constructors and embedded objects |
+| Static classes, methods, properties and callable references | Inheritance, interfaces and dynamic dispatch |
+| Modules, imports and visibility | Allocators, acquisition, replacement and release |
+| Nominal value types, exact layouts and enums | Complete voidability, recoverable failure and defer |
+| Fixed arrays, slices and inline strings | Compile-time aspects and signals |
+| Raw addresses, typed bindings and explicit memory mappings | Native atomics, assembly and broader native interoperation |
+| Readonly and volatile access, alignment and static storage | Full language, ABI and performance verification |
+
+The M3 implementation recorded a clean .NET 10 Release build and 400
+passing automated tests with LLVM/toolchain checks enabled. Native ARM
+artifacts were inspected, and source-authored firmware witnesses have
+been verified on physical Teensy 4.1 hardware, including storage operations
+at O0 and O2 after a platform startup correction. These are milestone
+verification results, not a claim of complete target conformance.
+
+Follow the [development roadmap](ROADMAP.md) for current milestones and
+verification evidence.
+
+## Getting started
+
+The compiler is written in C# and runs on .NET 10. It emits textual LLVM IR,
+then invokes the external LLVM toolchain and linker to produce ARM objects,
+ELF executables and Intel HEX firmware.
+
+The reference development environment is Fedora 43 with:
+
+- .NET SDK 10.0.115 (see [global.json](global.json)).
+- LLVM, Clang and LLD 21.1.8.
+- Compatible ARM GNU libgcc 15.2.0 for freestanding helper routines.
+- `teensy_loader_cli` for flashing the reference board.
+
+See the [toolchain guide](docs/TOOLCHAIN.md) for target settings and
+runtime archive discovery.
 
 ```sh
+git clone https://github.com/oridgway/VyrLang.git
+cd VyrLang
+
+dotnet restore
 dotnet build Vyr.slnx --configuration Release
-O0_DIR=$(dotnet run --project src/Vyr.Cli --configuration Release --no-build -- build \
-  --config examples/teensy41-composites/vyr.O0.json)
-O2_DIR=$(dotnet run --project src/Vyr.Cli --configuration Release --no-build -- build \
-  --config examples/teensy41-composites/vyr.O2.json)
-printf 'O0: %s\nO2: %s\n' "$O0_DIR" "$O2_DIR"
+dotnet test --configuration Release
 ```
 
-Each directory contains `output.o`, `firmware.elf`, `firmware.hex`, and
-the linker map and LLVM stages. To test on a Teensy 4.1 whose current
-firmware you intend to replace, connect the board, run one of the following
-commands, and press the Program button when requested:
+With the external toolchain installed, build the storage witness:
 
 ```sh
-teensy_loader_cli --mcu=TEENSY41 -w -v "$O0_DIR/firmware.hex"
-teensy_loader_cli --mcu=TEENSY41 -w -v "$O2_DIR/firmware.hex"
+dotnet run --project src/Vyr.Cli --configuration Release --no-build -- build \
+  --config examples/teensy41-storage/vyr.O2.json
 ```
 
-**Pass:** The orange pin 13 LED stays solid after reboot. A nonzero entry
-result uses the platform's failure blink.
+The compiler reports the artifact directory containing the generated IR,
+object code, linked ELF and firmware HEX. The
+[storage witness guide](examples/teensy41-storage/README.md) includes
+commands for both optimisation levels and physical flashing.
 
-The witness checks ordinary and exact representations, nested values,
-initialisation order, value copies, callable and property values, and enum
-conversions and switches. Host execution and ARM artifact verification
-passed at O0 and O2.
+## Examples
 
-**Hardware acceptance (29 December 2026):** The user confirmed that both
-O0 and O2 firmware tests passed on a physical Teensy 4.1. See the
-[composite implementation and hardware record](../../docs/COMPOSITES.md#hardware-acceptance--c-007)
-for coverage and limitations.
+| Example | Demonstrates |
+| --- | --- |
+| [First native program](examples/teensy41-first/main.vyr) | Primitive arithmetic, source entry and panic |
+| [Procedural firmware](examples/teensy41-procedural/README.md) | Control flow, static methods and callable references |
+| [Modules](examples/teensy41-modules/README.md) | Imports and cross-module resolution |
+| [Composite data](examples/teensy41-composites/README.md) | Types, layouts, enums and representation |
+| [Collections](examples/teensy41-collections/README.md) | Arrays, slices and strings |
+| [Storage and hardware access](examples/teensy41-storage/README.md) | Addresses, bindings, mappings and volatile operations |
+
+## Documentation
+
+- [Language specification](LANGUAGE.md) — the normative Vyr V1.0 definition.
+- [Compiler architecture](COMPILER.md) — implementation design and engineering decisions.
+- [Conformance vectors](CONFORMANCE.md) — specification-derived test coverage.
+- [Development roadmap](ROADMAP.md) — implementation milestones and acceptance.
+- [Implemented semantics](docs/SEMANTICS.md) — current compiler subset and evidence.
+- [Storage](docs/STORAGE.md) and [collections](docs/COLLECTIONS.md) — representation and access details.
+
+## Direction
+
+Vyr is being developed as a foundation for **Raenix**, an embedded real-time
+operating system, and the real-time audio software that will run on it.
+
+The compiler remains independent of Raenix. The minimal Teensy platform
+provided here is a reference firmware and verification environment, not
+an operating system dependency.
+
+The next compiler milestone introduces instance classes, constructors,
+embedded composition, polymorphism and explicit allocation. Future releases
+will expand the implementation toward full V1 conformance.
+
+---
+
+Vyr is an early-stage language implementation. Expect compiler changes and
+incomplete feature coverage until the V1 compiler release.
