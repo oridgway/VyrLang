@@ -13,17 +13,18 @@ namespace Vyr.Compiler.Semantics;
 
 public static class SemanticAnalysis
 {
-    public static SemanticResult Bind(SyntaxTree syntax, TargetProfile target, bool executable = false)
+    public static SemanticResult Bind(SyntaxTree syntax, TargetProfile target, bool executable = false,
+        FloatingPointOptions? floatingPoint = null)
     {
         var diagnostics = syntax.Root.Imports.Select(import => new SourceDiagnostic(
             "VYR2501", DiagnosticSeverity.Error, DiagnosticCategory.Semantic,
             "An import requires module discovery and configured source roots.",
             syntax.Source.Identity, import.Location)).ToImmutableArray();
-        return Bind(new ModuleGraph([new(syntax.Source.Path ?? "", syntax, [])], diagnostics), target, executable);
+        return Bind(new ModuleGraph([new(syntax.Source.Path ?? "", syntax, [])], diagnostics), target, executable, floatingPoint);
     }
 
-    public static SemanticResult Bind(ModuleGraph graph, TargetProfile target, bool executable = false) =>
-        new Binder(graph, target, executable).Bind();
+    public static SemanticResult Bind(ModuleGraph graph, TargetProfile target, bool executable = false,
+        FloatingPointOptions? floatingPoint = null) => new Binder(graph, target, executable, floatingPoint).Bind();
 }
 
 internal sealed partial class Binder
@@ -54,14 +55,15 @@ internal sealed partial class Binder
     private PrimitiveType Boolean => _types["boolean"];
     private PrimitiveType Void => _types["void"];
 
-    internal Binder(ModuleGraph graph, TargetProfile target, bool executable)
+    internal Binder(ModuleGraph graph, TargetProfile target, bool executable, FloatingPointOptions? floatingPoint)
     {
         _graph = graph;
         _modules = graph.Modules.Select((module, index) =>
             new ModuleScope(module, graph.Modules.Length == 1 ? "vyr" : $"vyr.m{index}")).ToArray();
         _executable = executable;
-        _types = new(target);
+        _types = new(target) { FloatingPoint = floatingPoint ?? new() };
         _constants = new(_types);
+        _memoryOrder = CreateMemoryOrder();
         _allocationError = CreateBuiltinError("AllocationError", ["OutOfMemory", "UnsupportedAlignment", "RequestTooLarge", "RegionUnavailable", "Other"]);
         _signalError = CreateBuiltinError("SignalError", ["CapacityExceeded", "SubscriptionNotFound"]);
     }
@@ -209,6 +211,7 @@ internal sealed partial class Binder
         }
 
         BindConstructors(bodies);
+        ValidateNativeSymbols();
         CheckInlineCycles(bodies);
 
         if (_executable && !syntaxDiagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -222,7 +225,7 @@ internal sealed partial class Binder
         return new(primary, new(_types, bodies.ToImmutable(),
             [.. _constantDeclarations.Select(item => item.Symbol), .. _localConstants], _entry, _panic)
             { Fields = [.. _fields.Select(item => item.Symbol), .. _staticSignalStorage], Classes = [.. _classes.Select(item => item.Owner).Where(owner => owner.ReferenceType is not null)],
-              InterfaceSlotCount = _interfaceSlotCount },
+              InterfaceSlotCount = _interfaceSlotCount, NativeMethods = [.. _nativeMethods] },
             [.. syntaxDiagnostics, .. _diagnostics.OrderBy(error => error.Identity.Path, StringComparer.Ordinal)
                 .ThenBy(error => error.Location?.Span.Start)])
         { Modules = _graph.Modules };
@@ -307,14 +310,14 @@ internal sealed partial class Binder
             {
                 case ConstantSyntax:
                     break;
-                case FunctionSyntax function when function.Assembly is null &&
-                    (function.Body is not null || HasFlag(function.Parameters, "abstract")):
+                case FunctionSyntax function:
                     bool instance = owner.ReferenceType is not null && !HasFlag(function.Parameters, "static");
                     var method = CollectMethod(owner, function, visible, instance);
                     method.Accessibility = member.Modifier.Kind;
                     method.IsAbstract = HasFlag(function.Parameters, "abstract");
                     method.IsOverride = HasFlag(function.Parameters, "override");
                     method.IsFinal = HasFlag(function.Parameters, "final");
+                    ConfigureNativeMethod(method, function);
                     ValidateMethodContract(method);
                     if (method.Accessor is not null ? AddAccessor(owner, method) : DeclareMember(owner, method))
                         if (function.Body is not null)
@@ -424,7 +427,7 @@ internal sealed partial class Binder
                     Report(flag.Location, "Members of a static class are implicitly static.");
                 else if (name == "final" && !instance)
                     Report(flag.Location, "Only an instance method can be final.");
-                else if (name is not ("static" or "abstract" or "override" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set" or "failable" or "voidable" or "aspect"))
+                else if (name is not ("static" or "abstract" or "override" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set" or "failable" or "voidable" or "aspect" or "asm" or "extern" or "native" or "section"))
                     Unsupported(flag, $"Method flag '{name}'");
             }
         }
@@ -506,6 +509,7 @@ internal sealed partial class Binder
         {
             PrimitiveTypeSyntax primitive => _types.Find(Text(primitive.Keyword)),
             ReturnMarkerTypeSyntax marker when returnType => _types.Find(Text(marker.Keyword)),
+            NamedTypeSyntax { Id: null } named when Text(named.Name) == "MemoryOrder" => _memoryOrder,
             NamedTypeSyntax named when ErrorType(Text(named.Name)) is { } error =>
                 named.Id is null ? error.Type : error.ErrorIdentifier!.Type,
             NamedTypeSyntax { Id: null } named => _types.Find(Text(named.Name)) ??
@@ -615,6 +619,8 @@ internal sealed partial class Binder
                 return BindBlock(block);
             case VariableSyntax variable:
                 return BindVariable(variable);
+            case InlineAssemblySyntax assembly:
+                return BindInlineAssembly(assembly);
             case DeferSyntax defer:
                 if (defer.Action is ReleaseSyntax deferredRelease)
                     return new BoundDefer(defer.Location, BindRelease(deferredRelease));
@@ -809,6 +815,14 @@ internal sealed partial class Binder
                 if (ret.Value is not null)
                     Visit(ret.Value);
                 return false;
+            case BoundInlineAssembly assembly:
+                foreach (var operand in assembly.Operands)
+                    if (operand.Mode != "output")
+                        Visit(operand.Value);
+                foreach (var operand in assembly.Operands)
+                    if (operand.Mode != "input" && RootSlot(operand.Value) is { } destination)
+                        unwritten.Remove(destination);
+                break;
             case BoundDefer deferred:
                 return WarnOnUninitializedReads(deferred.Action, unwritten);
             case BoundRelease release:
@@ -908,7 +922,7 @@ internal sealed partial class Binder
                 case BoundFill fill:
                     Visit(fill.Value);
                     if (fill.Receiver.Type.Kind == PrimitiveKind.Slice) Visit(fill.Receiver);
-                    else if (RootSlot(fill.Receiver) is { } destination) unwritten.Remove(destination);
+                    else if (RootSlot(fill.Receiver) is { } filled) unwritten.Remove(filled);
                     break;
                 case BoundCompositeLiteral literal:
                     foreach (var initializer in literal.Initializers) Visit(initializer.Value);
@@ -940,6 +954,15 @@ internal sealed partial class Binder
                 case BoundCanCast test: Visit(test.Operand); break;
                 case BoundFma fma:
                     foreach (var argument in fma.Arguments) Visit(argument);
+                    break;
+                case BoundAtomic atomic:
+                    if (atomic.Storage is { } storage && atomic.Operation != "store")
+                        Visit(storage);
+                    foreach (var operand in atomic.Operands)
+                        Visit(operand);
+                    if (atomic.Operation == "store" && atomic.Storage is { } assigned &&
+                        RootSlot(assigned) is { } atomicDestination)
+                        unwritten.Remove(atomicDestination);
                     break;
                 case BoundIndirectCall indirect:
                     Visit(indirect.Callee);

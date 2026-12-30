@@ -14,6 +14,7 @@ public sealed record LoweredProgram(
     public ImmutableArray<StaticFieldSymbol> Fields { get; init; } = [];
     public ImmutableArray<ClassSymbol> Classes { get; init; } = [];
     public int InterfaceSlotCount { get; init; }
+    public ImmutableArray<MethodSymbol> NativeMethods { get; init; } = [];
 }
 
 public sealed record LoweredMethod(
@@ -85,3 +86,11 @@ public sealed record CaptureImplementation(SourceLocation Location, Operand Resu
     Operand? DispatchReceiver) : Instruction(Location);
 public sealed record DeliverSignal(SourceLocation Location, Operand Implementation, Operand? Receiver,
     ImmutableArray<Operand> Arguments) : Instruction(Location);
+
+public sealed record NativeAtomic(SourceLocation Location, Operand? Result, string Operation, string Rmw,
+    PrimitiveType OperandType, MemoryPlace? Storage, ImmutableArray<Operand> Operands, AtomicOrdering Ordering)
+    : Instruction(Location);
+
+public sealed record AssemblyOperand(string Mode, string Register, Operand? Input, Operand? Result);
+public sealed record InlineAssembly(SourceLocation Location, string Template, ImmutableArray<AssemblyOperand> Operands,
+    ImmutableArray<string> Clobbers) : Instruction(Location);

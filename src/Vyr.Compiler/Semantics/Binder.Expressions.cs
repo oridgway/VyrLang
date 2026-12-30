@@ -39,6 +39,7 @@ internal sealed partial class Binder
                 ArrayLiteralSyntax array => BindArrayLiteral(array, expected),
                 CompositeLiteralSyntax literal => BindCompositeLiteral(literal, expected),
                 InvocationSyntax invocation => BindCall(invocation),
+                AtomicSyntax atomic => BindAtomic(atomic),
                 PanicSyntax panic => new BoundPanic(panic.Location, _types["never"], panic.Message.DecodedText!),
                 _ => UnsupportedExpression(syntax),
             };
@@ -383,6 +384,8 @@ internal sealed partial class Binder
         if (receiver is NameSyntax name)
         {
             string qualifier = Text(name.Name);
+            if (qualifier == "MemoryOrder")
+                return BindNominalMember(syntax, _memoryOrder.Nominal!);
             if (ErrorType(qualifier) is { } error)
                 return BindNominalMember(syntax, member is "SIZE" or "ALIGNMENT" ? error : error.ErrorIdentifier!);
             if (_module.GetValueOrDefault(qualifier) is NominalTypeSymbol nominal)
@@ -517,6 +520,8 @@ internal sealed partial class Binder
         {
             string operation = Text(member.Name);
             string ownerName = Text(qualifier.Name);
+            if (ownerName == "MemoryOrder" && operation == "canCast")
+                return BindIntrinsic(syntax, operation, _memoryOrder);
             if (_module.GetValueOrDefault(ownerName) is NominalTypeSymbol nominal)
             {
                 if (nominal.Type.IsComposite && operation == "offsetOf")
@@ -603,7 +608,8 @@ internal sealed partial class Binder
                 BindExpression(argument);
             return Fail(syntax, "A conversion intrinsic takes one argument.");
         }
-        var operand = BindExpression(syntax.Arguments[0], primitive.Nominal?.IsErrorIdentifier == true ? _types["u32"] : null);
+        var operand = BindExpression(syntax.Arguments[0], primitive == _memoryOrder && Probe(syntax.Arguments[0]) is null ? _types["u8"] :
+            primitive.Nominal?.IsErrorIdentifier == true ? _types["u32"] : null);
         if (operand.Type == Error)
             return operand;
         if (operation == "reinterpret" && primitive.IsNumeric && operand.Type.IsNumeric &&
@@ -698,6 +704,12 @@ internal sealed partial class Binder
             HandledSyntax handled => Probe(handled.Operand, depth + 1) is { } operandType
                 ? handled.Handlers.Any(handler => handler.Keyword.Kind == TokenKind.VoidKeyword) ? Present(operandType) : operandType
                 : null,
+            AtomicSyntax atomic when atomic.Type is { } operand => Text(atomic.Operation) switch
+            {
+                "load" or "exchange" or "fetchAdd" or "fetchSub" or "fetchAnd" or "fetchOr" or "fetchXor" => ResolveType(operand),
+                "compareExchange" => Boolean,
+                _ => Void,
+            },
             InvocationSyntax invocation => ProbeInvocation(invocation, depth),
             _ => null,
         };
@@ -765,6 +777,8 @@ internal sealed partial class Binder
         if (Unwrap(member.Receiver) is NameSyntax qualifier)
         {
             var name = Text(qualifier.Name);
+            if (name == "MemoryOrder")
+                return Text(member.Name) is "SIZE" or "ALIGNMENT" ? _types["usize"] : _memoryOrder;
             if (ErrorType(name) is { } error)
                 return Text(member.Name) is "SIZE" or "ALIGNMENT" ? _types["usize"] : error.ErrorIdentifier!.Type;
             if (_types.Find(name) is { } type)

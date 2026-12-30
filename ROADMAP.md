@@ -35,7 +35,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Verified |
 | C-013 | Voidability, recoverable failure, panic and defer | Verified |
 | C-014 | Compile-time aspects and signals | Host and physical witnesses verified; diagnostic coverage follow-up in C-016 |
-| C-015 | Hardware operations, atomics, assembly and native interoperation | Planned |
+| C-015 | Hardware operations, atomics, assembly and native interoperation | Host verification complete. Physical qualification pending. |
 | C-016 | Complete language conformance, ABI and hardware/performance verification | Planned |
 | C-017 | Compiler V1.0 release preparation | Planned |
 
@@ -657,6 +657,33 @@ coverage boundary is not closed by the physical witness results.
 See [aspect acceptance](docs/ASPECTS.md#hardware-acceptance--c-014) and
 [signal acceptance](docs/SIGNALS.md#hardware-acceptance--c-014).
 C-015 retains native export and broader native interoperation work.
+
+## C-015 — Hardware operations and native interoperation
+
+The Cortex-M7 implementation covers native exact-width atomics and fences,
+inline and standalone assembly, AAPCS32 VFP scalar interoperation, native
+symbols and relocations, and independently configurable floating-point
+policies. See [atomics](docs/ATOMICS.md), [assembly](docs/ASSEMBLY.md) and
+[native interoperation](docs/NATIVE.md) for supported capabilities and the
+platform contracts. The new tests cover LANGUAGE §§4.7 and 14.3–14.9 and
+applicable cases from CV-03, CV-37, CV-52, CV-59 and CV-60.4.
+
+The Release build completed with zero warnings or errors. The default
+suite passed 537 tests and skipped 65 opt-in tests. The LLVM 21.1.8 suite
+passed all 602 tests. O0/O2 and O2 LTO artifact checks covered native
+instructions, DTCM/OCRAM placement, retention, undefined symbols and
+ELF/HEX reproducibility. The native ABI witness links against independent
+Clang C and assembly. The region witness returned success under Cortex-M7
+emulation. ABI and floating-point witnesses returned success under
+Cortex-A15 Thumb emulation. The board
+witnesses require physical execution at O0 and O2, including DTCM and
+OCRAM qualification, SysTick interference and handoff, bidirectional
+native ABI and strict/FTZ floating-point behavior.
+
+M5 remains open. Physical memory-region and interrupt results are pending.
+Nested interrupt and FPU-context coverage remain outstanding. Static
+section families are limited to those integrated with the supported
+startup contract. See the implementation notes for those boundaries.
 
 ## Phase-level acceptance direction
 

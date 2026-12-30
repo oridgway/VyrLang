@@ -48,8 +48,10 @@ internal sealed partial class Binder
 
     private BoundExpression BindAddress(UnarySyntax syntax)
     {
-        var target = BindExpression(syntax.Operand, storagePath: true);
         var address = _types["address"];
+        if (AddressableMethod(syntax.Operand) is { } method)
+            return Literal(syntax.Location, new(address, 0, Address: new(method.LinkName, true, 0)));
+        var target = BindExpression(syntax.Operand, storagePath: true);
         if (target.Type.PresentType is not null)
             return Fail(syntax, "addr requires resolving a potentially absent value.");
         if (target.Type.Kind == PrimitiveKind.Slice)
@@ -161,7 +163,16 @@ internal sealed partial class Binder
                 Text(parameter.Name) == "replace" && variable is not StaticFieldSymbol &&
                 variable.Type.Kind is PrimitiveKind.Binding or PrimitiveKind.Slice)
                 continue;
-            if (Text(parameter.Name) == "alignment" && parameter.Value is ExpressionSyntax expression &&
+            if (Text(parameter.Name) == "native" && parameter.Value is LiteralSyntax { Token.DecodedText: { } native } &&
+                IsBoundaryName(native) && (variable is StaticFieldSymbol || variable.Duration == StorageDuration.Persistent) &&
+                variable.Type.Kind is not (PrimitiveKind.ObjectReference or PrimitiveKind.Binding or PrimitiveKind.Slice or PrimitiveKind.Callable) &&
+                variable.Type.PresentType is null)
+            {
+                variable.NativeName = native;
+                if (variable is not StaticFieldSymbol)
+                    _nativeReservations.Add(variable);
+            }
+            else if (Text(parameter.Name) == "alignment" && parameter.Value is ExpressionSyntax expression &&
                 variable.Type.Kind is not (PrimitiveKind.Error or PrimitiveKind.Binding or PrimitiveKind.Slice or
                     PrimitiveKind.ObjectReference or PrimitiveKind.Callable))
             {
@@ -369,6 +380,7 @@ internal sealed partial class Binder
     private ulong? KnownNumericLocation(BoundExpression value) => value switch
     {
         BoundDereference { Reference: BoundMappedReference { Address.Constant: { Address: null } address } } => address.Bits,
+        BoundMappedSlice { Address.Constant: { Address: null } address } => address.Bits,
         BoundCompositeField field when KnownNumericLocation(field.Receiver) is { } parent =>
             unchecked((uint)(parent + (ulong)field.Field.Offset)),
         BoundCollectionIndex index when KnownNumericLocation(index.Receiver) is { } parent &&

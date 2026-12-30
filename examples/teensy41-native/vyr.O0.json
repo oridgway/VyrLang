@@ -1,0 +1,16 @@
+{
+    "sources": [
+        "main.vyr"
+    ],
+    "target": "teensy41",
+    "output": "Firmware",
+    "optimization": "O0",
+    "linkerScript": "../../platforms/teensy41/smoke.ld",
+    "nativeInputs": [
+        "../../platforms/teensy41/boot.S",
+        "../../platforms/teensy41/startup.S",
+        "../../build/teensy41-native/abi-O0.o",
+        "abi.S"
+    ],
+    "artifactDirectory": "../../build/teensy41-native"
+}

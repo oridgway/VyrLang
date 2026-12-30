@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §§14.3 and 14.6.1; CONFORMANCE CV-59 AT-05–07, AT-23.
+class[static] Main {
+    public var[native: "atomic_dtcm", section: ".vyr.noinit.dtcm"] dtcm: u32 = uninitialized;
+    public var[native: "atomic_ocram", section: ".vyr.noinit.ocram"] ocram: u32 = uninitialized;
+    private var[section: ".vyr.noinit.ocram"] ocramOctet: u8 = uninitialized;
+    private var[section: ".vyr.noinit.ocram"] ocramHalf: u16 = uninitialized;
+    private var half: u16 = 0;
+    private var octet: u8 = 0;
+    private var flag: boolean = false;
+    private var floating: f32 = 0.0;
+
+    private function verify(cell: writable u32): boolean {
+        Atomic<u32>.store(cell, 19, MemoryOrder.release);
+        if (Atomic<u32>.compareExchange(cell, 20, 25, MemoryOrder.seqCst)) { return false; }
+        if (!Atomic<u32>.compareExchange(cell, 19, 25, MemoryOrder.acqRel)) { return false; }
+        if (Atomic<u32>.fetchAdd(cell, 17, MemoryOrder.relaxed) != 25) { return false; }
+        Atomic.fence(MemoryOrder.seqCst);
+        return Atomic<u32>.load(cell, MemoryOrder.acquire) == 42;
+    }
+
+    public function[entry] run(): i32 {
+        if (!Main.verify(writable Main.dtcm)) { return 1; }
+        if (!Main.verify(writable Main.ocram)) { return 2; }
+        Atomic<u8>.store(Main.ocramOctet, 255);
+        if (Atomic<u8>.fetchAdd(Main.ocramOctet, 2) != 255 || Atomic<u8>.load(Main.ocramOctet) != 1) { return 15; }
+        Atomic<u16>.store(Main.ocramHalf, 0x8001);
+        if (Atomic<u16>.fetchXor(Main.ocramHalf, 1) != 0x8001 || Atomic<u16>.load(Main.ocramHalf) != 0x8000) { return 16; }
+
+        Atomic<u8>.store(Main.octet, 255);
+        if (Atomic<u8>.fetchAdd(Main.octet, 2) != 255 || Atomic<u8>.load(Main.octet) != 1) { return 3; }
+        if (Atomic<u16>.exchange(Main.half, 0x8001) != 0) { return 4; }
+        if (Atomic<u16>.fetchXor(Main.half, 1) != 0x8001 || Atomic<u16>.load(Main.half) != 0x8000) { return 5; }
+        if (Atomic<boolean>.exchange(Main.flag, true)) { return 6; }
+        if (!Atomic<boolean>.compareExchange(Main.flag, true, false)) { return 7; }
+        if (Atomic<boolean>.load(Main.flag)) { return 8; }
+
+        Atomic<f32>.store(Main.floating, f32.reinterpret(0x80000000 as u32));
+        if (Atomic<f32>.compareExchange(Main.floating, 0.0, 7.0)) { return 9; }
+        if (!Atomic<f32>.compareExchange(Main.floating, f32.reinterpret(0x80000000 as u32), 1.5)) { return 10; }
+        if (Atomic<f32>.fetchAdd(Main.floating, 2.0, MemoryOrder.acqRel) != 1.5) { return 11; }
+        Atomic<f32>.sub(Main.floating, 1.0);
+        if (Atomic<f32>.load(Main.floating) != 2.5) { return 12; }
+        Atomic<f32>.store(Main.floating, f32.reinterpret(0x7fc00011 as u32));
+        if (Atomic<f32>.compareExchange(Main.floating, f32.reinterpret(0x7fc00012 as u32), 0.0)) { return 13; }
+        if (!Atomic<f32>.compareExchange(Main.floating, f32.reinterpret(0x7fc00011 as u32), 0.0)) { return 14; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never {
+        var toggle: writable volatile u32 = writable volatile u32 at ((0x42004088 as usize) as address);
+        volatile var delay: u32 = 0;
+        while (true) {
+            toggle = 8;
+            delay = 0;
+            while (delay < 1000000) { delay = delay + 1; }
+        }
+    }
+}

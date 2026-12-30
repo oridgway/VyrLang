@@ -1,9 +1,11 @@
 ENTRY(image_vector_table)
 PROVIDE(__vyr_stack_size = 4K);
+PROVIDE(vyr_systick_handler = default_handler);
 
 MEMORY
 {
     FLASH (rx) : ORIGIN = 0x60000000, LENGTH = 7936K
+    OCRAM (rw) : ORIGIN = 0x20200000, LENGTH = 512K
     DTCM (rw)  : ORIGIN = 0x20000000, LENGTH = 512K
 }
 
@@ -48,6 +50,11 @@ SECTIONS
         . = ALIGN(4);
         __bss_end = .;
     } > DTCM :NONE
+
+    .vyr.noinit.ocram (NOLOAD) : ALIGN(8)
+    {
+        KEEP(*(.vyr.noinit.ocram .vyr.noinit.ocram.*))
+    } > OCRAM :NONE
 
     .vyr.noinit (NOLOAD) : ALIGN(8)
     {

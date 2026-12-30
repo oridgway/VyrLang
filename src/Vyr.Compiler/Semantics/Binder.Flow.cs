@@ -115,6 +115,8 @@ internal sealed partial class Binder
             case BoundAcquireLocal acquisition:
                 return Then(Evaluate([acquisition.Variable.RequestedCapacity, acquisition.Acquisition.Provider.Receiver]),
                     ExpressionFlow(acquisition.Initializer) | HandlerOutcome(acquisition.Acquisition.Handler));
+            case BoundInlineAssembly assembly:
+                return Evaluate(assembly.Operands.Select(operand => operand.Value));
             case BoundDefer deferred:
                 return AnalyzeFlow(deferred.Action);
             case BoundRelease release:
@@ -213,6 +215,7 @@ internal sealed partial class Binder
             BoundNewObject { Acquisition: { } acquisition } creation => Then(
                 ExpressionFlow(acquisition.Provider.Receiver), Evaluate(creation.Arguments) | HandlerOutcome(acquisition.Handler)),
             BoundNewObject creation => Evaluate(creation.Arguments),
+            BoundAtomic atomic => Then(ExpressionFlow(atomic.Storage), Evaluate(atomic.Operands)),
             BoundSignal signal => Then(ExpressionFlow(signal.Receiver),
                 Then(ExpressionFlow(signal.Subscriber?.Receiver), Evaluate(signal.Arguments))),
             BoundHandledCall handled => Then(ExpressionFlow(handled.Call), HandlerOutcome(handled.Handler) |
@@ -321,6 +324,10 @@ internal sealed partial class Binder
                     pending.Push(allocation.Acquisition.Handler.Body);
                     if (allocation.Initializer is { } initial) pending.Push(initial);
                     break;
+                case BoundAtomic atomic:
+                    if (atomic.Storage is { } location) pending.Push(location);
+                    foreach (var operand in atomic.Operands) pending.Push(operand);
+                    break;
                 case BoundSignal signal:
                     if (signal.Receiver is { } publisher) pending.Push(publisher);
                     if (signal.Subscriber?.Receiver is { } subscriber) pending.Push(subscriber);
@@ -337,6 +344,9 @@ internal sealed partial class Binder
                     break;
                 case BoundOptionalValue optional: pending.Push(optional.Value); break;
                 case BoundPresenceTest test: pending.Push(test.Source); break;
+                case BoundInlineAssembly assembly:
+                    foreach (var operand in assembly.Operands) pending.Push(operand.Value);
+                    break;
                 case BoundDefer deferred: pending.Push(deferred.Action); break;
                 case BoundRelease release:
                     yield return release.Provider.Deallocate;

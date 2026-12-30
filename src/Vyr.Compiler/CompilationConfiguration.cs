@@ -12,6 +12,13 @@ using Vyr.Compiler.Toolchain;
 namespace Vyr.Compiler;
 
 public enum OptimizationLevel { O0, O1, O2, O3, Os, Oz }
+public sealed record FloatingPointOptions
+{
+    public bool FlushToZero { get; init; }
+    public bool Contract { get; init; }
+    public bool Reassociate { get; init; }
+}
+
 public enum OutputKind { Check, Ir, Object, Firmware }
 
 public sealed record CompilationConfiguration
@@ -21,6 +28,8 @@ public sealed record CompilationConfiguration
     public IReadOnlyDictionary<string, string> SourceRoots { get; init; } =
         new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal));
     public OptimizationLevel Optimization { get; init; } = OptimizationLevel.O0;
+    public FloatingPointOptions FloatingPoint { get; init; } = new();
+    public bool Lto { get; init; }
     public OutputKind Output { get; init; } = OutputKind.Object;
     public string? LinkerScript { get; init; }
     public IReadOnlyList<string> NativeInputs { get; init; } = [];
@@ -88,6 +97,8 @@ public static class ProjectConfiguration
                 SourceRoots = new ReadOnlyDictionary<string, string>(sourceRoots),
                 Optimization = ParseOption<OptimizationLevel>(manifest.Optimization, "optimization"),
                 Output = output,
+                FloatingPoint = manifest.FloatingPoint,
+                Lto = manifest.Lto,
                 LinkerScript = manifest.LinkerScript is null ? null : Resolve(manifest.LinkerScript, "linkerScript"),
                 NativeInputs = Array.AsReadOnly(nativeInputs),
                 ArtifactDirectory = manifest.ArtifactDirectory is null ? null : Resolve(manifest.ArtifactDirectory, "artifactDirectory"),
@@ -126,6 +137,8 @@ public static class ProjectConfiguration
         public string[] Sources { get; init; } = [];
         public Dictionary<string, string?> SourceRoots { get; init; } = new(StringComparer.Ordinal);
         public string Optimization { get; init; } = "O0";
+        public FloatingPointOptions FloatingPoint { get; init; } = new();
+        public bool Lto { get; init; }
         public string Output { get; init; } = "Object";
         public string? LinkerScript { get; init; }
         public string[] NativeInputs { get; init; } = [];

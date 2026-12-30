@@ -40,12 +40,12 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var semantics = SemanticAnalysis.Bind(graph, configuration.Target,
-            executable: configuration.Output == OutputKind.Firmware);
+            executable: configuration.Output == OutputKind.Firmware, floatingPoint: configuration.FloatingPoint);
         if (!semantics.Success || configuration.Output == OutputKind.Check)
             return new(semantics, null, null);
 
         var lowered = SemanticLowering.Lower(semantics);
-        var ir = LlvmEmission.Emit(lowered);
+        var ir = LlvmEmission.Emit(lowered, configuration.Lto && configuration.Output == OutputKind.Firmware);
         var requiredInlining = lowered.Methods.Where(method => method.Symbol.Inline)
             .Select(method => method.Symbol.LinkName).ToArray();
         var native = await BuildIrCoreAsync(ir, generated: true, requiredInlining, cancellationToken);
@@ -120,7 +120,8 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
                 var elf = Path.Combine(workspace, "firmware.elf");
                 var hex = Path.Combine(workspace, "firmware.hex");
                 string[] map = retained is null ? [] : ["-Map", Path.Combine(workspace, "firmware.map")];
-                if (!await Run("ld.lld", ["-static", "--no-undefined", "--fatal-warnings", "-T",
+                string[] lto = configuration.Lto ? [configuration.Optimization == OptimizationLevel.O0 ? "--lto-O0" : "--lto-O2"] : [];
+                if (!await Run("ld.lld", ["-static", "--no-undefined", "--fatal-warnings", .. lto, "-T",
                     Path.GetFullPath(configuration.LinkerScript!), .. map, "-o", elf,
                     .. inputs, toolchain.Runtime.Archive!]))
                     return null;
@@ -168,7 +169,8 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
                 var opt = $"-{configuration.Optimization}";
                 var output = Path.Combine(workspace, "output.o");
                 var flags = configuration.Target.ClangFlags;
-                if (await Run("clang", [.. flags, opt, "-x", "ir", "-c", input, "-o", output]))
+                string[] lto = configuration.Lto && configuration.Output == OutputKind.Firmware ? ["-flto"] : [];
+                if (await Run("clang", [.. flags, .. lto, opt, "-x", "ir", "-c", input, "-o", output]))
                 {
                     if (configuration.Output == OutputKind.Object)
                         objectCode = await File.ReadAllBytesAsync(output, cancellationToken);

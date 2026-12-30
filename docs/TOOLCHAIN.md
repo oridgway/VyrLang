@@ -446,3 +446,21 @@ libgcc are no longer required by the default pipeline. The remaining
 memory-helper coverage, native interoperability, atomics qualification,
 full ABI and hardware/performance conformance remain assigned to later
 work packages. Apache 2.0 adoption and the v0.4.0 release remain pending.
+
+## C-015 firmware verification
+
+The firmware manifest accepts an optional `lto` Boolean and an optional
+`floatingPoint` object with the independent Boolean keys `flushToZero`,
+`contract` and `reassociate`. Each option defaults to false. With LTO,
+`output.o` contains LLVM bitcode and `firmware.elf` contains the final
+instructions for inspection. External IR must supply any target
+attributes its own code needs. See [native interoperation](NATIVE.md).
+
+The [atomic region](../examples/teensy41-atomics/README.md),
+[atomic interrupt](../examples/teensy41-atomic-irq/README.md),
+[native ABI](../examples/teensy41-native/README.md) and
+[floating-point](../examples/teensy41-floating/README.md) witnesses have
+O0/O2 manifests. Build the independent native fixtures with
+`examples/teensy41-native/build-fixtures.sh` before the ABI witness.
+Board qualification remains pending. See [atomics](ATOMICS.md) for
+memory-region, exclusives, interrupt and DMA responsibilities.

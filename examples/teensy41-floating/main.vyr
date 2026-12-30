@@ -1,0 +1,26 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §§4.7 and 14.6. Plain copies preserve bits in either mode.
+const Expected: u32 = u32.reinterpret(f32.reinterpret(1 as u32) + 0.0);
+const ExpectedDouble: u64 = u64.reinterpret(f64.reinterpret(1 as u64) + 0.0);
+
+class[static] Main {
+    private volatile var tiny: f32 = f32.reinterpret(1 as u32);
+    private var bits64: u64 = 1;
+    private var accumulated: f32 = 0.0;
+
+    public function[entry] run(): i32 {
+        var value = Main.tiny;
+        if (u32.reinterpret(value) != 1) { return 1; }
+        if (u32.reinterpret(value + 0.0) != Expected) { return 2; }
+        if (u64.reinterpret(f64.reinterpret(Main.bits64) + 0.0) != ExpectedDouble) { return 3; }
+        Atomic<f32>.store(Main.accumulated, value);
+        var before = Atomic<f32>.fetchAdd(Main.accumulated, 0.0);
+        if (u32.reinterpret(before) != 1) { return 4; }
+        if (u32.reinterpret(Atomic<f32>.load(Main.accumulated)) != Expected) { return 5; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

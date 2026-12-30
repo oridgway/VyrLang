@@ -13,6 +13,18 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
+        <None Include="../../examples/teensy41-native/abi.S" Link="fixtures/semantic/native-abi.S"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-native/abi.c" Link="fixtures/semantic/native-abi.c"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-floating/main.vyr" Link="fixtures/semantic/floating.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-native/main.vyr" Link="fixtures/semantic/native.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-atomic-irq/main.vyr" Link="fixtures/semantic/atomic-irq.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-atomics/main.vyr" Link="fixtures/semantic/atomics.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../examples/teensy41-aspects/main.vyr" Link="fixtures/semantic/aspects.vyr"
               CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../examples/teensy41-signals/main.vyr" Link="fixtures/semantic/signals.vyr"

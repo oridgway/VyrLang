@@ -16,17 +16,17 @@ internal sealed partial class LlvmEmitter
             Line($"define i32 @__vyr_entry() nounwind{never} section \".text.__vyr_entry\" {{");
             if (entry.Result.Kind == PrimitiveKind.Void)
             {
-                Op($"call void @{entry.LinkName}()");
+                Op($"call void {GlobalName(entry.LinkName)}()");
                 Op("ret i32 0");
             }
             else if (entry.Result.Kind == PrimitiveKind.Never)
             {
-                Op($"call void @{entry.LinkName}()");
+                Op($"call void {GlobalName(entry.LinkName)}()");
                 Op("unreachable");
             }
             else
             {
-                Op($"%result = call i32 @{entry.LinkName}()");
+                Op($"%result = call i32 {GlobalName(entry.LinkName)}()");
                 Op("ret i32 %result");
             }
             Line("}");
@@ -63,7 +63,7 @@ internal sealed partial class LlvmEmitter
         Op("%p1 = insertvalue %vyr.panicinfo %p0, i32 %location, 1");
         Op("%p2 = insertvalue %vyr.panicinfo %p1, i32 %message, 2");
         Op("%p3 = insertvalue %vyr.panicinfo %p2, i32 %length, 3");
-        Op($"call void @{handler.LinkName}(%vyr.panicinfo %p3)");
+        Op($"call void {GlobalName(handler.LinkName)}(%vyr.panicinfo %p3)");
         Op("unreachable");
         Line("}");
         Line();
@@ -79,7 +79,5 @@ internal sealed partial class LlvmEmitter
             var escaped = string.Concat(bytes.Select(value => "\\" + value.ToString("X2", CultureInfo.InvariantCulture)));
             Line($"@.vyr.message.{index} = private constant [{bytes.Length} x i8] c\"{escaped}\", align 1");
         }
-        var retained = Enumerable.Range(0, _messages.Count).Select(index => $"ptr @.vyr.message.{index}");
-        Line($"@llvm.used = appending global [{_messages.Count} x ptr] [{string.Join(", ", retained)}], section \"llvm.metadata\"");
     }
 }

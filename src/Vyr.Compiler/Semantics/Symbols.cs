@@ -160,6 +160,7 @@ public sealed class PrimitiveTypes
     }
 
     public TargetProfile Target { get; }
+    internal FloatingPointOptions FloatingPoint { get; init; } = new();
     public PrimitiveType Error { get; }
     public PrimitiveType this[string name] => _names[name];
     public PrimitiveType? Find(string name) => _names.GetValueOrDefault(name);
@@ -235,7 +236,12 @@ public sealed class MethodSymbol(
     public bool Inline { get; } = inline;
     public bool NoInline { get; } = noInline;
     public string? Accessor { get; } = accessor;
-    internal string LinkName => Accessor is null ? $"{Owner.LinkPrefix}.{Owner.Name}.{Name}" : $"{Owner.LinkPrefix}.{Owner.Name}.{Name}.{Accessor}";
+    internal string? NativeName { get; set; }
+    internal string? Section { get; set; }
+    internal string? Assembly { get; set; }
+    internal bool IsExternal { get; set; }
+    internal bool IsNativeBoundary => NativeName is not null || IsExternal || Assembly is not null;
+    internal string LinkName => NativeName ?? (Accessor is null ? $"{Owner.LinkPrefix}.{Owner.Name}.{Name}" : $"{Owner.LinkPrefix}.{Owner.Name}.{Name}.{Accessor}");
 }
 
 public enum StorageDuration { Local, Persistent, Allocator }
@@ -251,6 +257,7 @@ public class VariableSymbol(
     public BoundExpression? RequestedCapacity { get; internal set; }
     public string? Section { get; internal set; }
     internal string? PersistentName { get; set; }
+    internal string? NativeName { get; set; }
 }
 
 public sealed class ConstantSymbol(string name, SourceLocation location, bool isPublic) : Symbol(name, location)
@@ -270,7 +277,7 @@ public sealed class StaticFieldSymbol(string name, SourceLocation location, Prim
     public ConstantValue? Initializer { get; internal set; }
     public bool Uninitialized { get; internal set; }
     internal bool IsSignalStorage { get; set; }
-    internal string LinkName => $"{Owner.LinkPrefix}.{Owner.Name}.{Name}";
+    internal string LinkName => NativeName ?? $"{Owner.LinkPrefix}.{Owner.Name}.{Name}";
 }
 
 internal sealed class PropertySymbol(string name, SourceLocation location) : Symbol(name, location)

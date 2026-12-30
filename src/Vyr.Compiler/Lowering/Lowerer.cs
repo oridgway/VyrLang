@@ -16,7 +16,7 @@ public static partial class SemanticLowering
             throw new InvalidOperationException("Cannot lower an invalid compilation.");
         var program = semantic.Program;
         return new(program.Types, [.. program.Methods.Select(method => new MethodLowerer(program.Types, method).Lower())],
-            program.Entry, program.Panic) { Fields = program.Fields, Classes = program.Classes, InterfaceSlotCount = program.InterfaceSlotCount };
+            program.Entry, program.Panic) { Fields = program.Fields, Classes = program.Classes, InterfaceSlotCount = program.InterfaceSlotCount, NativeMethods = program.NativeMethods };
     }
 
     private sealed partial class MethodLowerer(PrimitiveTypes types, BoundMethod method)
@@ -86,6 +86,9 @@ public static partial class SemanticLowering
                     if (_current.Exit is null)
                         EmitCleanup(block.Location, scopeDepth);
                     _cleanups.RemoveRange(scopeDepth, _cleanups.Count - scopeDepth);
+                    break;
+                case BoundInlineAssembly assembly:
+                    LowerInlineAssembly(assembly);
                     break;
                 case BoundDefer deferred:
                     CaptureDeferred(deferred.Action);
@@ -352,6 +355,8 @@ public static partial class SemanticLowering
                         : ReadAt(field.Location, fieldPlace);
                 case BoundNewObject creation:
                     return LowerNew(creation);
+                case BoundAtomic atomic:
+                    return LowerAtomic(atomic);
                 case BoundSignal signal:
                     return LowerSignal(signal);
                 case BoundHandledCall handled:

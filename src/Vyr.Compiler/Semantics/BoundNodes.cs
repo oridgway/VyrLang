@@ -24,6 +24,7 @@ public sealed record BoundProgram(
     public ImmutableArray<StaticFieldSymbol> Fields { get; init; } = [];
     public ImmutableArray<ClassSymbol> Classes { get; init; } = [];
     public int InterfaceSlotCount { get; init; }
+    public ImmutableArray<MethodSymbol> NativeMethods { get; init; } = [];
 }
 
 internal sealed record BoundAspect(MethodSymbol? Before, MethodSymbol? After);
@@ -179,3 +180,12 @@ public sealed record BoundSignal(SourceLocation Location, PrimitiveType Type, Si
     BoundExpression? Receiver, SignalOperation Operation, ImmutableArray<BoundExpression> Arguments,
     BoundSubscriber? Subscriber) : BoundExpression(Location, Type);
 public sealed record BoundInitializeSignal(SourceLocation Location, BoundObjectField Storage) : BoundStatement(Location);
+
+public enum AtomicOrdering { Relaxed, Acquire, Release, AcqRel, SeqCst }
+public sealed record BoundAtomic(SourceLocation Location, PrimitiveType Type, string Operation, string Rmw,
+    PrimitiveType OperandType, BoundExpression? Storage, ImmutableArray<BoundExpression> Operands, AtomicOrdering Ordering)
+    : BoundExpression(Location, Type);
+
+public sealed record BoundAssemblyOperand(string Mode, BoundExpression Value, string Register);
+public sealed record BoundInlineAssembly(SourceLocation Location, string Template,
+    ImmutableArray<BoundAssemblyOperand> Operands, ImmutableArray<string> Clobbers) : BoundStatement(Location);

@@ -69,6 +69,17 @@ internal sealed class ConstantEvaluator(PrimitiveTypes types)
     internal double FloatNumber(ConstantValue value) => types.Bits(value.Type) == 32
         ? BitConverter.UInt32BitsToSingle((uint)value.Bits) : BitConverter.UInt64BitsToDouble(value.Bits);
 
+    private ConstantValue Flush(ConstantValue value)
+    {
+        if (!types.FloatingPoint.FlushToZero)
+            return value;
+        ulong sign = 1UL << (types.Bits(value.Type) - 1);
+        ulong normal = types.Bits(value.Type) == 32 ? 0x00800000UL : 0x0010000000000000UL;
+        return (value.Bits & ~sign) < normal ? value with { Bits = value.Bits & sign } : value;
+    }
+
+    private double ArithmeticNumber(ConstantValue value) => FloatNumber(Flush(value));
+
     private static ConstantValue Float32(PrimitiveType type, float value) =>
         new(type, float.IsNaN(value) ? 0x7fc00000U : BitConverter.SingleToUInt32Bits(value));
 
@@ -78,9 +89,9 @@ internal sealed class ConstantEvaluator(PrimitiveTypes types)
     private ConstantValue Bool(bool value) => new(types["boolean"], value ? 1UL : 0UL);
 
     internal ConstantValue Fma(PrimitiveType type, ConstantValue a, ConstantValue b, ConstantValue c) =>
-        types.Bits(type) == 32
-            ? Float32(type, MathF.FusedMultiplyAdd((float)FloatNumber(a), (float)FloatNumber(b), (float)FloatNumber(c)))
-            : Float64(type, Math.FusedMultiplyAdd(FloatNumber(a), FloatNumber(b), FloatNumber(c)));
+        Flush(types.Bits(type) == 32
+            ? Float32(type, MathF.FusedMultiplyAdd((float)ArithmeticNumber(a), (float)ArithmeticNumber(b), (float)ArithmeticNumber(c)))
+            : Float64(type, Math.FusedMultiplyAdd(ArithmeticNumber(a), ArithmeticNumber(b), ArithmeticNumber(c))));
 
     internal ConstantValue? Unary(TokenKind op, ConstantValue value) => op switch
     {
@@ -97,7 +108,7 @@ internal sealed class ConstantEvaluator(PrimitiveTypes types)
     {
         if (left.Type.Kind == PrimitiveKind.Float)
         {
-            double a = FloatNumber(left), b = FloatNumber(right);
+            double a = ArithmeticNumber(left), b = ArithmeticNumber(right);
             if (result.Kind == PrimitiveKind.Boolean)
                 return Bool(op switch
                 {
@@ -110,19 +121,19 @@ internal sealed class ConstantEvaluator(PrimitiveTypes types)
             if (types.Bits(result) == 32)
             {
                 float x = (float)a, y = (float)b;
-                return Float32(result, op switch
+                return Flush(Float32(result, op switch
                 {
                     TokenKind.Plus => x + y, TokenKind.Minus => x - y,
                     TokenKind.Star => x * y, TokenKind.Slash => x / y,
                     _ => throw new InvalidOperationException("Unbound floating operator."),
-                });
+                }));
             }
-            return Float64(result, op switch
+            return Flush(Float64(result, op switch
             {
                 TokenKind.Plus => a + b, TokenKind.Minus => a - b,
                 TokenKind.Star => a * b, TokenKind.Slash => a / b,
                 _ => throw new InvalidOperationException("Unbound floating operator."),
-            });
+            }));
         }
 
         var xInt = MathematicalInteger(left);
@@ -184,14 +195,14 @@ internal sealed class ConstantEvaluator(PrimitiveTypes types)
             case ConversionKind.IntToFloat:
                 return ParseFloat(to, MathematicalInteger(value).ToString(CultureInfo.InvariantCulture));
             case ConversionKind.FloatToInt:
-                var number = FloatNumber(value);
+                var number = ArithmeticNumber(value);
                 if (!double.IsFinite(number))
                     return null;
                 var truncated = new BigInteger(number);
                 return Fits(to, truncated) ? Integer(to, truncated) : null;
             case ConversionKind.Float:
-                var floating = FloatNumber(value);
-                return types.Bits(to) == 32 ? Float32(to, (float)floating) : Float64(to, floating);
+                var floating = ArithmeticNumber(value);
+                return Flush(types.Bits(to) == 32 ? Float32(to, (float)floating) : Float64(to, floating));
             default:
                 throw new InvalidOperationException("Unbound conversion.");
         }

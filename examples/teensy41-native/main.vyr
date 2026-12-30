@@ -1,0 +1,97 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §§8.10, 11.2, 14.6–14.8; CONFORMANCE CV-37 and CV-60.4.
+const[extern: "vyr_abi_data"] AbiData: address;
+
+aspect Mark {
+    before(): void { Main.record(1); }
+    after(): void { Main.record(3); }
+}
+
+class[static] Main {
+    public var[native: "vyr_abi_data", section: ".data.abi"] data: u32 = 0x13579bdf;
+    private var trace: u32 = 0;
+    private var[section: ".data.abi"] dataPointer: address = AbiData;
+    private volatile var byte: u8 = 1;
+
+    public function record(digit: u32): void { Main.trace = Main.trace * 10 + digit; }
+
+    public function[native: "vyr_narrow"] narrow(value: i8, offset: u8): i8 {
+        return value + (offset as i8);
+    }
+
+    public function[native: "vyr_mix", aspect: Mark] mix(lead: i8, pair: i64, spill: u16,
+            single: f32, wide: f64, tail: u32): f64 {
+        Main.record(2);
+        if (lead != -7 || pair != 0x100000023 || spill != 11 || tail != 17) { return -100.0; }
+        return (single as f64) + wide + 4.0;
+    }
+
+    public function[native: "vyr_preserve"] preserve(): void {
+        asm clobber("r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11",
+                    "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15") {
+            mov.w r4, #0
+            mov.w r5, #0
+            mov.w r6, #0
+            mov.w r7, #0
+            mov.w r8, #0
+            mov.w r9, #0
+            mov.w r10, #0
+            mov.w r11, #0
+            vmov d8, r4, r5
+            vmov d9, r4, r5
+            vmov d10, r4, r5
+            vmov d11, r4, r5
+            vmov d12, r4, r5
+            vmov d13, r4, r5
+            vmov d14, r4, r5
+            vmov d15, r4, r5
+        }
+    }
+
+    private function[extern: "abi_preservation"] checkPreservation(): i32;
+    private function[extern: "abi_stack_mod8"] stackAlignment(): u32;
+    private function[extern: "c_roundtrip"] roundtrip(): i32;
+    private function[extern: "c_mix"] nativeMix(lead: i8, pair: i64, spill: u16,
+        single: f32, wide: f64, tail: u32): f64;
+
+    private function[asm, native: "vyr_raw_bump", section: ".text.vyr.raw"] bump(value: u32): u32 {
+        adds r0, r0, #1
+        bx lr
+    }
+
+    private function delayed(): void {
+        defer Main.bump(17);
+        defer Main.nativeMix(-9, 0x200000035, 65000, 1.5, 6.0, 19);
+    }
+
+    public function[entry] run(): i32 {
+        if (Main.roundtrip() != 0 || Main.trace != 123) { return 1; }
+        if (Main.nativeMix(-9, 0x200000035, 65000, 1.5, 6.0, 19) != 7.5) { return 2; }
+        if (Main.bump(41) != 42 || ((addr Main.bump as usize) & 1) != 1) { return 3; }
+        if (Main.checkPreservation() != 0 || Main.stackAlignment() != 0) { return 7; }
+        if (Main.dataPointer != addr Main.data) { return 4; }
+        Main.delayed();
+
+        var left: u32 = 3;
+        var out: u32 = uninitialized;
+        asm input(a = left) inout(b = Main.byte) output(c = out) clobber("flags", "memory") {
+            adds ${b}, ${b}, #2
+            add ${c}, ${a}, ${b}
+        }
+        if (Main.byte != 3 || out != 6) { return 5; }
+        var x: f32 = 2.5;
+        var y: f64 = 4.5;
+        var single: f32 = uninitialized;
+        var doubleValue: f64 = uninitialized;
+        asm output(s = single, d = doubleValue) input(i = x, j = y) clobber("s0") {
+            vmov.f32 ${s}, ${i}
+            vmov.f64 ${d}, ${j}
+        }
+        if (single != 2.5 || doubleValue != 4.5) { return 6; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

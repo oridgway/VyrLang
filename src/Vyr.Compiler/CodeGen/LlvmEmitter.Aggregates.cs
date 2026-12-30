@@ -27,7 +27,7 @@ internal sealed partial class LlvmEmitter
                 address = Literal(mapped);
             else
             {
-                string storage = relocation.Storage is { } field ? $"@{field.LinkName}" : AggregateAddress(relocation.Text!.Value);
+                string storage = relocation.Storage is { } field ? $"{GlobalName(field.LinkName)}" : AggregateAddress(relocation.Text!.Value);
                 address = $"ptrtoint (ptr getelementptr (i8, ptr {storage}, i32 {relocation.Offset}) to i32)";
             }
             return ("<{ i32, i32 }>", $"<{{ i32 {address}, i32 {value.Bits} }}>");

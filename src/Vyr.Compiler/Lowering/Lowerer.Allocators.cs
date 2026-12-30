@@ -25,7 +25,7 @@ public static partial class SemanticLowering
 
         private void ReservePersistent(VariableSymbol reservation)
         {
-            reservation.PersistentName = $"{method.Symbol.LinkName}.storage.{_persistentReservations.Count}";
+            reservation.PersistentName = reservation.NativeName ?? $"{method.Symbol.LinkName}.storage.{_persistentReservations.Count}";
             _persistentReservations.Add(reservation);
         }
 

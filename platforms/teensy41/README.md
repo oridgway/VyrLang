@@ -86,3 +86,12 @@ The host test inspects the reset handler for `wfi` at O0 and O2.
 The failure LED path, panic behaviour, and RAM retention across reset
 still require hardware verification. See the
 [C-001 acceptance record](../../docs/TOOLCHAIN.md#9-acceptance--c-001e).
+
+## Hardware verification support
+
+The smoke linker maps `.vyr.noinit.ocram` into OCRAM beginning at
+`0x20200000`. Startup excludes this section from clearing and copying.
+The SysTick vector uses `vyr_systick_handler`, which defaults to the
+platform fault handler. The interrupt witness supplies its own handler
+and configures SysTick explicitly. See [the atomic qualification
+notes](../../docs/ATOMICS.md#board-qualification).

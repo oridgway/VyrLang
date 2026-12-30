@@ -12,10 +12,10 @@ namespace Vyr.Compiler.CodeGen;
 
 public static class LlvmEmission
 {
-    public static string Emit(LoweredProgram program) => new LlvmEmitter(program).Emit();
+    public static string Emit(LoweredProgram program, bool lto = false) => new LlvmEmitter(program, lto).Emit();
 }
 
-internal sealed partial class LlvmEmitter(LoweredProgram program)
+internal sealed partial class LlvmEmitter(LoweredProgram program, bool lto)
 {
     private readonly StringBuilder _ir = new();
     private readonly List<byte[]> _messages = [];
@@ -39,6 +39,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         Line($"target triple = \"{target.Triple}\"");
         Line("%vyr.panicinfo = type { i32, i32, i32, i32 }");
         Line();
+        EmitNativeDeclarations();
         foreach (var owner in program.Classes.Where(owner => owner.HasHeader && !owner.IsAbstract && !owner.IsInterface))
         {
             int count = program.InterfaceSlotCount;
@@ -57,31 +58,35 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         {
             if (field.IsSignalStorage)
             {
-                Line($"@{field.LinkName} = private global {StorageType(field.Type)} zeroinitializer, align {Align(field)}");
+                Line($"{GlobalName(field.LinkName)} = private global {StorageType(field.Type)} zeroinitializer, align {Align(field)}");
                 continue;
             }
             if (field.Uninitialized)
             {
                 string section = QuoteName(field.Section ?? ".vyr.noinit");
-                Line($"@{field.LinkName} = hidden global {StorageType(field.Type)} zeroinitializer, section {section}, align {Align(field)}");
+                Line($"{GlobalName(field.LinkName)} = {Visibility(field.NativeName)}global {StorageType(field.Type)} zeroinitializer, section {section}, align {Align(field)}");
                 continue;
             }
             var initializer = field.Initializer ?? throw new InvalidOperationException("Expected a static initializer.");
             const string storage = "global";
             var (type, value) = field.Type.IsAggregate ? AggregateConstant(initializer) : (StorageType(field.Type), Literal(initializer));
             string placement = field.Section is { } name ? $", section {QuoteName(name)}" : "";
-            Line($"@{field.LinkName} = hidden {storage} {type} {value}{placement}, align {Align(field)}");
+            Line($"{GlobalName(field.LinkName)} = {Visibility(field.NativeName)}{storage} {type} {value}{placement}, align {Align(field)}");
         }
         foreach (var reservation in program.Methods.SelectMany(method => method.PersistentReservations))
-            Line($"{Slot(reservation)} = private global {StorageType(reservation.Type)} zeroinitializer, section {QuoteName(reservation.Section ?? ".vyr.noinit")}, align {Align(reservation)}");
+            Line($"{Slot(reservation)} = {(reservation.NativeName is null ? "private " : "")}global {StorageType(reservation.Type)} zeroinitializer, section {QuoteName(reservation.Section ?? ".vyr.noinit")}, align {Align(reservation)}");
         foreach (var method in program.Methods)
             EmitMethod(method);
+        if (_needsClrex)
+            Line("declare void @llvm.arm.clrex()");
         EmitBoundaries();
         EmitMessages();
+        EmitRetention();
         EmitAggregateHelpers();
         EmitCollectionHelpers();
         foreach (string symbol in _externalAddresses.Order(StringComparer.Ordinal))
-            Line($"@{QuoteName(symbol)} = external global i8");
+            if (!_definedNativeSymbols.Contains(symbol))
+                Line($"{QuotedGlobal(symbol)} = external global i8");
         foreach (var width in _fmaWidths.Order())
         {
             string type = width == 32 ? "float" : "double";
@@ -91,7 +96,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     }
 
     private static string DispatchAddress(MethodSymbol method) =>
-        $"i32 ptrtoint (ptr @{method.LinkName} to i32)";
+        $"i32 ptrtoint (ptr {GlobalName(method.LinkName)} to i32)";
 
     private void EmitMethod(LoweredMethod method)
     {
@@ -99,11 +104,15 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         _returnType = symbol.Result;
         _failableMethod = symbol.FailureType is not null;
         var abiParameters = symbol.AbiParameters.ToArray();
-        var parameters = abiParameters.Select((parameter, index) => $"{Type(parameter.Type)} %p{index}");
+        var parameters = abiParameters.Select((parameter, index) => $"{Type(parameter.Type)} {Extension(parameter.Type)}%p{index}");
         var arguments = string.Join(", ", symbol.Result.IsAggregate || _failableMethod ? parameters.Prepend("ptr %out") : parameters);
         string never = symbol.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
         string inline = symbol.Inline ? " alwaysinline" : symbol.NoInline ? " noinline" : "";
-        Line($"define hidden {(_failableMethod ? "i1" : ResultType(symbol.Result))} @{symbol.LinkName}({arguments}) nounwind{never}{inline} null_pointer_is_valid {{");
+        string section = symbol.Section is { } name ? $" section {QuoteName(name)}" : "";
+        string machine = lto
+            ? """ "target-cpu"="cortex-m7" "target-features"="+fp-armv8d16,+fp64,+hwdiv,+thumb-mode" """
+            : "";
+        Line($"define {Visibility(symbol.NativeName)}{(_failableMethod ? "i1" : NativeResultType(symbol.Result))} {GlobalName(symbol.LinkName)}({arguments}) nounwind{never}{inline} null_pointer_is_valid{machine}{section} {{");
         var completions = method.Blocks.SelectMany(block => block.Instructions).OfType<InvokeFailable>()
             .ToDictionary(call => call.Outcome, call => call.ResultType);
         _slots.Clear();
@@ -204,9 +213,15 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 var header = Address(install.Place);
                 Op($"store i32 ptrtoint (ptr getelementptr (i32, ptr @{install.Class.DescriptorName}, i32 {install.Class.Dispatch.Count}) to i32), ptr {header}, align 4");
                 break;
+            case InlineAssembly assembly:
+                EmitInlineAssembly(assembly);
+                break;
+            case NativeAtomic atomic:
+                EmitAtomic(atomic);
+                break;
             case CaptureImplementation capture:
                 string implementation = capture.DispatchReceiver is { } dispatchReceiver
-                    ? DispatchPointer(capture.Method, dispatchReceiver) : $"@{capture.Method.LinkName}";
+                    ? DispatchPointer(capture.Method, dispatchReceiver) : $"{GlobalName(capture.Method.LinkName)}";
                 Op($"{Value(capture.Result)} = ptrtoint ptr {implementation} to {Type(capture.Result.Type)}");
                 break;
             case DeliverSignal delivery:
@@ -214,7 +229,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 Op($"{callback} = inttoptr {Typed(delivery.Implementation)} to ptr");
                 var deliveryArguments = delivery.Receiver is { } subscriber
                     ? delivery.Arguments.Prepend(subscriber) : delivery.Arguments;
-                Op($"call void {callback}({string.Join(", ", deliveryArguments.Select(Typed))})");
+                Op($"call void {callback}({string.Join(", ", deliveryArguments.Select(CallArgument))})");
                 break;
             case DispatchCall dispatch:
                 EmitCall(dispatch.Method.Result, dispatch.Result, DispatchPointer(dispatch.Method, dispatch.Receiver),
@@ -229,12 +244,12 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                     arguments = arguments.Prepend(receiver);
                 }
                 else
-                    callee = call.Callee is { } indirectCallee ? Value(indirectCallee) : $"@{call.Method!.LinkName}";
-                var completionArguments = string.Join(", ", arguments.Select(Typed).Prepend($"ptr {Value(call.Outcome)}"));
+                    callee = call.Callee is { } indirectCallee ? Value(indirectCallee) : $"{GlobalName(call.Method!.LinkName)}";
+                var completionArguments = string.Join(", ", arguments.Select(CallArgument).Prepend($"ptr {Value(call.Outcome)}"));
                 Op($"{Value(call.Success)} = call i1 {callee}({completionArguments})");
                 break;
             case Call call:
-                EmitCall(call.Method.Result, call.Result, $"@{call.Method.LinkName}", call.Arguments);
+                EmitCall(call.Method.Result, call.Result, $"{GlobalName(call.Method.LinkName)}", call.Arguments);
                 break;
             case IndirectCall indirect:
                 EmitCall(indirect.Callee.Type.Signature!.Result, indirect.Result, Value(indirect.Callee), indirect.Arguments);
@@ -242,7 +257,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
             case FusedMultiplyAdd fused:
                 int width = program.Types.Bits(fused.Result.Type);
                 _fmaWidths.Add(width);
-                Op($"{Value(fused.Result)} = call {Type(fused.Result.Type)} @llvm.fma.f{width}({string.Join(", ", fused.Arguments.Select(Typed))})");
+                var fmaArguments = fused.Arguments.Select(argument => $"{Type(argument.Type)} {FlushFloat(argument.Type, Value(argument))}");
+                FinishFloat(fused.Result, $"call {Type(fused.Result.Type)} @llvm.fma.f{width}({string.Join(", ", fmaArguments)})");
                 break;
             case TestConversion test:
                 var valid = EmitCheck(test.Check, test.Value, test.Target);
@@ -336,7 +352,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
 
     private void EmitCall(PrimitiveType type, Operand? result, string callee, IEnumerable<Operand> arguments)
     {
-        var typed = arguments.Select(Typed);
+        var typed = arguments.Select(CallArgument);
         string assignment = "";
         if (result is { } target)
         {
@@ -346,7 +362,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 assignment = $"{Value(target)} = ";
         }
         var never = type.Kind == PrimitiveKind.Never ? " noreturn" : "";
-        Op($"{assignment}call {ResultType(type)} {callee}({string.Join(", ", typed)}){never}");
+        Op($"{assignment}call {NativeResultType(type)} {callee}({string.Join(", ", typed)}){never}");
     }
 
     private string ResultType(PrimitiveType type) => type.IsAggregate ? "void" : Type(type);
@@ -355,7 +371,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     {
         var type = binary.Left.Type;
         string llvm = Type(type);
-        string left = Value(binary.Left), right = Value(binary.Right);
+        string left = FlushFloat(type, Value(binary.Left)), right = FlushFloat(type, Value(binary.Right));
         if (type.IsSigned && binary.Operator is TokenKind.Slash or TokenKind.Percent)
         {
             // Signed minimum / -1 is defined by Vyr. On that one input pair a
@@ -391,7 +407,45 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 TokenKind.GreaterEquals => type.IsSigned ? "icmp sge" : "icmp uge",
                 _ => throw new InvalidOperationException("Unexpected lowered integer operator."),
             };
-        Op($"{Value(binary.Result)} = {instruction} {llvm} {left}, {right}");
+        if (type.Kind == PrimitiveKind.Float && binary.Result.Type.Kind == PrimitiveKind.Float)
+        {
+            if (program.Types.FloatingPoint.Contract)
+                instruction += " contract";
+            if (program.Types.FloatingPoint.Reassociate)
+                instruction += " reassoc";
+        }
+        FinishFloat(binary.Result, $"{instruction} {llvm} {left}, {right}");
+    }
+
+    private string FlushFloat(PrimitiveType type, string value)
+    {
+        if (!program.Types.FloatingPoint.FlushToZero || type.Kind != PrimitiveKind.Float)
+            return value;
+        int width = program.Types.Bits(type);
+        ulong sign = 1UL << (width - 1);
+        ulong normal = width == 32 ? 0x00800000UL : 0x0010000000000000UL;
+        string integer = $"i{width}";
+        string bits = Scratch(), magnitude = Scratch(), tiny = Scratch(), zero = Scratch(), selected = Scratch(), result = Scratch();
+        Op($"{bits} = bitcast {Type(type)} {value} to {integer}");
+        Op($"{magnitude} = and {integer} {bits}, {sign - 1}");
+        Op($"{tiny} = icmp ult {integer} {magnitude}, {normal}");
+        Op($"{zero} = and {integer} {bits}, {sign}");
+        Op($"{selected} = select i1 {tiny}, {integer} {zero}, {integer} {bits}");
+        Op($"{result} = bitcast {integer} {selected} to {Type(type)}");
+        return result;
+    }
+
+    private void FinishFloat(Operand target, string operation)
+    {
+        if (program.Types.FloatingPoint.FlushToZero && target.Type.Kind == PrimitiveKind.Float)
+        {
+            string rounded = Scratch();
+            Op($"{rounded} = {operation}");
+            string flushed = FlushFloat(target.Type, rounded);
+            Op($"{Value(target)} = select i1 true, {Type(target.Type)} {flushed}, {Type(target.Type)} {flushed}");
+        }
+        else
+            Op($"{Value(target)} = {operation}");
     }
 
     private void EmitConversion(ConvertValue conversion)
@@ -414,7 +468,10 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
             ConversionKind.Reinterpret => "bitcast",
             _ => throw new InvalidOperationException("Unexpected lowered conversion."),
         };
-        Op($"{Value(conversion.Result)} = {op} {input} {value} to {output}");
+        if (conversion.Conversion is ConversionKind.Float or ConversionKind.FloatToInt or ConversionKind.IntToFloat)
+            FinishFloat(conversion.Result, $"{op} {input} {FlushFloat(from, value)} to {output}");
+        else
+            Op($"{Value(conversion.Result)} = {op} {input} {value} to {output}");
     }
 
     private void EmitTerminator(Terminator terminator)
@@ -515,6 +572,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 string nonnegative = source.IsSigned ? Test($"icmp sge {typed}, 0") : "true";
                 return And(And(above, nonnegative), Test($"or i1 {belowSurrogates}, {aboveSurrogates}"));
             case CheckKind.FloatConversion:
+                typed = $"{Type(source)} {FlushFloat(source, Value(value))}";
                 double min = (double)_integers.Minimum(target);
                 double exclusiveLower = min - 1;
                 double exclusiveUpper = Math.ScaleB(1, program.Types.Bits(target) - (target.IsSigned ? 1 : 0));
@@ -556,10 +614,10 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         {
             if (relocation.External)
                 _externalAddresses.Add(relocation.Symbol);
-            return $"ptrtoint (ptr getelementptr (i8, ptr @{QuoteName(relocation.Symbol)}, i32 {relocation.Offset}) to i32)";
+            return $"ptrtoint (ptr getelementptr (i8, ptr {QuotedGlobal(relocation.Symbol)}, i32 {relocation.Offset}) to i32)";
         }
         if (value.Reference is { } reference)
-            return $"@{reference.LinkName}";
+            return $"{GlobalName(reference.LinkName)}";
         string bits = value.Bits.ToString(CultureInfo.InvariantCulture);
         return value.Type.Kind == PrimitiveKind.Float
             ? $"bitcast (i{program.Types.Bits(value.Type)} {bits} to {Type(value.Type)})" : bits;
@@ -586,7 +644,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private int Align(PrimitiveType type) => program.Types.Representation(type).Alignment;
     private string Value(Operand value) => value.Immediate is { } literal ? Literal(literal) : $"%t{value.Temporary}";
     private string Typed(Operand value) => $"{Type(value.Type)} {Value(value)}";
-    private string Slot(VariableSymbol value) => value is StaticFieldSymbol field ? $"@{field.LinkName}" : value.PersistentName is { } name ? $"@{name}" : $"%s{_slots[value]}";
+    private string Slot(VariableSymbol value) => value is StaticFieldSymbol field ? $"{GlobalName(field.LinkName)}" : value.PersistentName is { } name ? $"{GlobalName(name)}" : $"%s{_slots[value]}";
     private string Scratch() => $"%x{_scratch++}";
     private static string Number(BigInteger value) => value.ToString(CultureInfo.InvariantCulture);
     private void Op(string text) => Line($"  {text}");

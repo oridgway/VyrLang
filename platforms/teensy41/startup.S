@@ -34,7 +34,7 @@ vector_table:
     .word default_handler         /* DebugMonitor */
     .word 0                       /* reserved */
     .word default_handler         /* PendSV */
-    .word default_handler         /* SysTick */
+    .word vyr_systick_handler     /* SysTick */
     .rept 160
     .word default_handler
     .endr

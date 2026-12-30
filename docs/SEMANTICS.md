@@ -652,3 +652,13 @@ and effects, rather than treating any panic as success.
 [signal acceptance](SIGNALS.md#hardware-acceptance--c-014) records.
 Native interoperability remains C-015 work; the mixed unapplied aspect
 diagnostic boundary and broader conformance remain C-016 work.
+
+## Hardware operations and native boundaries
+
+C-015 binds atomic operations to eligible storage and validates operation,
+type and order before lowering. Inline assembly captures operands in
+source order and checks its output designations against ordinary storage
+permissions. Native declarations and definitions use a shared symbol
+namespace across participating modules, with a target scalar ABI and
+relocatable addresses. See [atomics](ATOMICS.md), [assembly](ASSEMBLY.md)
+and [native interoperation](NATIVE.md).

@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §§14.3, 14.4 and 14.6.1; CONFORMANCE CV-59 AT-21–24.
+class[static] Main {
+    private var total: u32 = 0;
+    private var ticks: u32 = 0;
+    private var ready: boolean = false;
+    private var published: u32 = 0;
+    private var compared: u32 = 42;
+    private var octets: u8 = 0;
+    private var halves: u16 = 0;
+
+    public function[native: "vyr_systick_handler"] interrupt(): void {
+        Atomic<u32>.add(Main.total, 1, MemoryOrder.relaxed);
+        Atomic<u32>.add(Main.compared, 0, MemoryOrder.relaxed);
+        Atomic<u8>.add(Main.octets, 1, MemoryOrder.relaxed);
+        Atomic<u16>.add(Main.halves, 1, MemoryOrder.relaxed);
+        var tick = Atomic<u32>.fetchAdd(Main.ticks, 1, MemoryOrder.relaxed);
+        if (tick == 0) {
+            Main.published = 42;
+            Atomic<boolean>.store(Main.ready, true, MemoryOrder.release);
+        }
+    }
+
+    public function[entry] run(): i32 {
+        var csr: writable volatile u32 = writable volatile u32 at ((0xe000e010 as usize) as address);
+        var reload: writable volatile u32 = writable volatile u32 at ((0xe000e014 as usize) as address);
+        var current: writable volatile u32 = writable volatile u32 at ((0xe000e018 as usize) as address);
+        // Pend SysTick between a hand-written exclusive pair to check that
+        // the hardware invalidates the interrupted reservation.
+        var exclusiveStatus: u32 = uninitialized;
+        var interruptControl: address = ((0xe000ed04 as usize) as address);
+        asm input(cell = addr Main.total, control = interruptControl)
+            output(status = exclusiveStatus) clobber("r4", "r5", "memory") {
+            cpsie i
+            ldrex r4, [${cell}]
+            mov.w r5, #0x04000000
+            str r5, [${control}]
+            dsb sy
+            isb sy
+            strex ${status}, r4, [${cell}]
+        }
+        if (exclusiveStatus == 0 || Atomic<u32>.load(Main.ticks) != 1) { return 3; }
+
+        reload = 4095;
+        current = 0;
+        csr = 7;
+        var n: u32 = 0;
+        while (n < 100000) {
+            Atomic<u32>.add(Main.total, 1, MemoryOrder.relaxed);
+            Atomic<u8>.add(Main.octets, 1, MemoryOrder.relaxed);
+            Atomic<u16>.add(Main.halves, 1, MemoryOrder.relaxed);
+            if (!Atomic<u32>.compareExchange(Main.compared, 42, 42, MemoryOrder.acqRel)) { return 4; }
+            n = n + 1;
+        }
+        var ready = Atomic<boolean>.load(Main.ready, MemoryOrder.acquire);
+        var result: u32 = 0;
+        if (ready) { result = Main.published; }
+        asm clobber("memory") { cpsid i }
+        csr = 0;
+        var ticks = Atomic<u32>.load(Main.ticks);
+        if (!ready || result != 42 || ticks < 2) { return 1; }
+        var expected: u32 = 100000 + ticks;
+        if (Atomic<u32>.load(Main.total) != expected) { return 2; }
+        if (Atomic<u8>.load(Main.octets) != u8.truncate(expected)) { return 5; }
+        if (Atomic<u16>.load(Main.halves) != u16.truncate(expected)) { return 6; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}
