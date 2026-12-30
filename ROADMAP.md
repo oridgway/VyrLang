@@ -36,8 +36,11 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-013 | Voidability, recoverable failure, panic and defer | Verified |
 | C-014 | Compile-time aspects and signals | Host and physical witnesses verified; diagnostic coverage follow-up in C-016 |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Host and physical witnesses verified; remaining conformance and hardware coverage in C-016 |
-| C-016 | Complete language conformance, ABI and hardware/performance verification | Planned |
-| C-017 | Compiler V1.0 release preparation | Planned |
+| C-016 | Conformance, ABI, hardware and performance verification for v0.5.0 beta | Audit recorded. Remediation B–F planned. |
+| C-017 | VS Code extension and basic developer tooling | Planned |
+| C-018 | Raenix port to Vyr | Planned |
+| C-019 | Practical language and compiler refinements | Planned |
+| C-020 | Production readiness and release preparation | Planned |
 
 ## C-001 — First implementation package
 
@@ -716,6 +719,44 @@ does not establish full V1 conformance, Raenix integration or M6 release
 readiness. See [ATOMICS.md](docs/ATOMICS.md#board-qualification),
 [NATIVE.md](docs/NATIVE.md) and [TOOLCHAIN.md](docs/TOOLCHAIN.md#c-015-firmware-verification).
 
+## C-016 — Conformance and beta readiness
+
+[C-016A audit](docs/CONFORMANCE-AUDIT.md) records the fresh Release build,
+537 passing default tests with 65 opt-in skips, and 602 passing tests with
+LLVM enabled. Both suites had zero failures. The build had zero warnings
+and errors. The audit inventories specification sections and 1,558
+conformance table rows, retaining repeated historical identifiers by
+source location. Candidate evidence requires case-level review before
+Verified status. This evidence inventory does not close whole-language
+conformance.
+
+| Package | Scope | Status |
+|---|---|---|
+| C-016A | Whole-language audit and evidence inventory | CV-01–CV-10 independently reviewed. Resume at CV-11. Whole-language review remains open. |
+| C-016B | Frontend diagnostics, mixed configuration-dependent aspects, recovery and vector traceability | Planned |
+| C-016C | Representation, native ABI, section placement and linker contracts | Planned |
+| C-016D | Runtime interactions, cleanup, floating point and optimization | Planned |
+| C-016E | Physical memory, interrupt, ABI and platform qualification | Planned |
+| C-016F | Integrated closure, practical workload performance and beta readiness | Planned |
+
+The first bounded continuation reviewed CV-01–CV-10 against normative
+clauses, implementation paths and actual test inputs/assertions. Its 383
+inventory rows comprise 96 Verified, 278 Implemented but insufficiently
+tested, one Implementation discrepancy and eight informative/aggregate
+entries marked Not applicable. Verified UB entries establish classification
+only. Later implementation claims remain Unreviewed. Existing findings
+A-01–A-08 are preserved. New A-09 assigns the unconditional separate Vyr
+source-graph link collision to C-016C. Its existing targeted regression
+passed, confirming current rejection. No compiler remediation was made.
+Resume with CV-11 at CONFORMANCE.md line 491.
+
+C-016 completion establishes v0.5.0 beta readiness. C-017 adds a VS Code
+extension and basic developer tooling. C-018 ports Raenix to Vyr. C-019
+addresses practical language and compiler refinements informed by that
+work. C-020 covers production readiness and release preparation.
+v1.0.0 is reserved for a production-ready language and compiler validated
+through real software development.
+
 ## Phase-level acceptance direction
 
 - C-002–003: source/lexical and syntax fixtures, invalid-input recovery, diagnostics and traceable source spans. Build progressively from the formal grammar; do not claim acceptance of unimplemented syntax.
@@ -726,7 +767,10 @@ readiness. See [ATOMICS.md](docs/ATOMICS.md#board-qualification),
 - C-013–014: absence, recoverable failure, panic, defer, aspects and signals; test evaluation, result capture, cleanup order and non-return semantics under optimisation.
 - C-015: native boundaries, assembly, volatile, atomics, target capabilities, sections, relocations and platform contracts. Ensure no illegal fallback behaviour.
 - C-016: close all required V1 coverage gaps (including independently resolvable diagnostics in mixed configuration-dependent unapplied aspect bodies) and verify actual hardware, ABI and representative workloads. Compare Vyr with equivalent defined Clang workloads, including DSP, memory, dispatch, stack and code size; investigate major regressions.
-- C-017: stabilise release-facing toolchain, CLI/configuration and diagnostics as appropriate; verify the release build and document supported target/profile, limitations and test evidence. Do not claim V1 conformance if required cases remain unsupported or unverified.
+- C-017: VS Code extension and basic developer tooling.
+- C-018: Raenix port to Vyr.
+- C-019: Practical language and compiler refinements.
+- C-020: Production readiness and release preparation, with v1.0.0 dependent on validation through real software development.
 
 ## Milestones
 
