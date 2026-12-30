@@ -131,6 +131,23 @@ and C-016 conformance obligations are unchanged.
 ## Aspect hooks and signal errors
 
 C-014 runs after hooks following method-local cleanup and before
-delivering the captured completion. Panic bypasses both. Signal add
-and remove use the existing explicit error-handler machinery. See
-[ASPECTS.md](ASPECTS.md) and [SIGNALS.md](SIGNALS.md).
+delivering the captured completion (ordinary, absent or failed).
+Panic bypasses pending cleanup and subsequent hooks. Signal add
+and remove use the existing explicit error-handler machinery;
+structural mutations during active dispatch and dispatch-depth
+overflow are fatal panics, not recoverable failures.
+
+On 30 December 2026 the user confirmed solid orange pin 13 LEDs for
+all five C-014 witnesses at O0 and O2. The aspect panic witness
+checks before-hook and method-body execution with skipped method-local
+defer and after hooks. The signal mutation witness verifies that a
+structural mutation panics after operand evaluation rather than taking
+the recoverable capacity-failure path. The signal depth witness verifies
+the overflow panic after exactly 255 deliveries. Normal aspect and
+signal witness runs also passed at both levels.
+
+These physical results extend the scoped C-013 evidence but do not
+exhaust panic or cleanup conformance. See the
+[aspect hardware record](ASPECTS.md#hardware-acceptance--c-014) and
+[signal hardware record](SIGNALS.md#hardware-acceptance--c-014).
+The C-014 aspect diagnostic boundary remains assigned to C-016.

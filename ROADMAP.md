@@ -34,7 +34,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-012 | Allocators, providers, acquisition and release | Verified |
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Verified |
 | C-013 | Voidability, recoverable failure, panic and defer | Verified |
-| C-014 | Compile-time aspects and signals | Host-tested, physical pending |
+| C-014 | Compile-time aspects and signals | Host and physical witnesses verified; diagnostic coverage follow-up in C-016 |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Planned |
 | C-016 | Complete language conformance, ABI and hardware/performance verification | Planned |
 | C-017 | Compiler V1.0 release preparation | Planned |
@@ -622,9 +622,41 @@ The Release build finished without warnings. The managed suite passed
 509 cases and skipped 51 opt-in cases. All 560 passed with the LLVM suite
 enabled. The five normal and fatal witnesses built at O0 and O2 and
 passed Cortex-M7 emulation. Repeated builds reproduced ELF and HEX bytes.
-Physical Teensy verification remains pending for all C-014 witnesses.
-The aspect record describes the remaining diagnostic coverage boundary
-for mixed configuration-dependent unapplied hooks.
+
+### C-014 physical hardware acceptance
+
+On 30 December 2026, the user confirmed a solid orange pin 13 LED for
+all C-014 firmware witness tests on a physical Teensy 4.1, at O0 and O2.
+
+| Witness | O0 | O2 |
+|---|---|---|
+| Aspect composition | Pass | Pass |
+| Aspect panic | Pass | Pass |
+| Signal operations | Pass | Pass |
+| Signal mutation panic | Pass | Pass |
+| Signal dispatch-depth panic | Pass | Pass |
+
+All ten physical runs passed. The aspect witnesses exercise composed
+hook ordering, captured completion, independent recursive state, deferred
+cleanup and fatal bypass. The signal witnesses exercise subscription
+identity, ordering, reentrant delivery and copied arguments, and the
+fatal mutation and depth-overflow checks. The depth witness uses a
+128 KiB DTCM stack and expects 255 deliveries before the overflow panic.
+
+**C-014 physical smoke acceptance is complete.** These scoped witness
+results supplement the recorded clean Release build, 560 automated
+passing tests, native artifact checks and Cortex-M7 emulation. No
+additional automated test run or instrumented target trace is claimed.
+
+C-016 must audit mixed configuration-dependent unapplied aspect bodies
+against LANGUAGE §12.1.2, ensuring that independently resolvable rules
+are diagnosed without a concrete application. Rules genuinely dependent
+on configuration remain checked at each application. This diagnostic
+coverage boundary is not closed by the physical witness results.
+
+See [aspect acceptance](docs/ASPECTS.md#hardware-acceptance--c-014) and
+[signal acceptance](docs/SIGNALS.md#hardware-acceptance--c-014).
+C-015 retains native export and broader native interoperation work.
 
 ## Phase-level acceptance direction
 
@@ -635,7 +667,7 @@ for mixed configuration-dependent unapplied hooks.
 - C-012R: validated LLVM compiler-rt builtins, no mandatory ARM GNU runtime/toolchain dependency, helper ABI/symbol and reproducibility regressions, O0/O2 physical verification and v0.4.0 release prerequisites.
 - C-013–014: absence, recoverable failure, panic, defer, aspects and signals; test evaluation, result capture, cleanup order and non-return semantics under optimisation.
 - C-015: native boundaries, assembly, volatile, atomics, target capabilities, sections, relocations and platform contracts. Ensure no illegal fallback behaviour.
-- C-016: close all required V1 coverage gaps and verify actual hardware, ABI and representative workloads. Compare Vyr with equivalent defined Clang workloads, including DSP, memory, dispatch, stack and code size; investigate major regressions.
+- C-016: close all required V1 coverage gaps (including independently resolvable diagnostics in mixed configuration-dependent unapplied aspect bodies) and verify actual hardware, ABI and representative workloads. Compare Vyr with equivalent defined Clang workloads, including DSP, memory, dispatch, stack and code size; investigate major regressions.
 - C-017: stabilise release-facing toolchain, CLI/configuration and diagnostics as appropriate; verify the release build and document supported target/profile, limitations and test evidence. Do not claim V1 conformance if required cases remain unsupported or unverified.
 
 ## Milestones

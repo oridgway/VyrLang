@@ -47,4 +47,44 @@ accessors, entry and allocator calls. The [fatal witness](../examples/teensy41-a
 checks before-hook delivery and skipped method cleanup and after hooks.
 The managed suite covers representative CV-45 declaration, configuration
 and application rejection. Both witnesses built reproducibly at O0 and
-O2 and passed Cortex-M7 emulation. Physical checks are pending.
+O2 and passed Cortex-M7 emulation. The subsequent physical results are
+recorded below.
+
+## Hardware acceptance — C-014
+
+**Date:** 30 December 2026.  
+**Target:** Physical Teensy 4.1.  
+
+The user confirmed a solid orange pin 13 LED for both aspect witnesses
+at O0 and O2.
+
+| Witness | O0 | O2 |
+|---|---|---|
+| Normal aspect composition | Pass | Pass |
+| Fatal aspect panic | Pass | Pass |
+
+The normal witness checks ordered hooks, independent recursive state,
+nested handler yields, method and hook defers, failable completion and
+composition through entry, accessors, allocation, virtual, super,
+interface and indirect calls. The fatal witness deliberately raises
+a panic; the success LED requires the expected message length and
+trace of before hooks and body, with method-local defer and after hooks
+skipped.
+
+These four hardware results supplement the C-014 host record of 560
+passing automated tests across all features, reproducible native
+artifacts and Cortex-M7 emulation. No fresh automated run, instrumented
+trace or latency measurement was reported.
+
+## Outstanding diagnostic coverage
+
+C-016 must audit mixed configuration-dependent unapplied aspect bodies
+against LANGUAGE §12.1.2, ensuring that independently resolvable rules
+are diagnosed without a concrete application. Rules genuinely dependent
+on configuration remain checked at each application. This diagnostic
+coverage boundary is not closed by the physical witness results.
+
+The implementation has no symbolic constant evaluator for unapplied
+bodies; the conformance review need not prescribe one if another approach
+meets the normative diagnostic requirements. Native export composition
+remains C-015 work.

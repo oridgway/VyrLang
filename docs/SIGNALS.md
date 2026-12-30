@@ -51,6 +51,36 @@ the reasons and observable effects before signaling success. The latter
 uses a 128 KiB reserved DTCM stack to exercise 255 active deliveries.
 Managed tests cover representative eligibility, layout and authority
 rules from CV-48 and CV-56. All witnesses built reproducibly at O0 and O2
-with no undefined ELF symbols and passed Cortex-M7 emulation. Physical
-verification is pending. Lifetime and concurrency UB cases have no
-prescribed runtime result.
+with no undefined ELF symbols and passed Cortex-M7 emulation. Lifetime
+and concurrency UB cases have no prescribed runtime result.
+
+## Hardware acceptance — C-014
+
+**Date:** 30 December 2026.  
+**Target:** Physical Teensy 4.1.  
+
+The user confirmed a solid orange pin 13 LED for all three signal
+witnesses at both optimisation levels.
+
+| Witness | O0 | O2 |
+|---|---|---|
+| Normal signals | Pass | Pass |
+| Active-dispatch mutation panic | Pass | Pass |
+| Dispatch-depth overflow panic | Pass | Pass |
+
+The normal witness checks empty emission, once-only argument evaluation,
+duplicates, interface identity, stable removal, capacity and missing
+subscription errors, reentrant delivery, fresh argument copies and
+independent instance lists. The mutation witness checks that the
+subscriber operand is evaluated before an active mutation panics,
+that the full-list capacity failure handler is skipped, and that count
+remains unchanged. The depth witness reserves 128 KiB of DTCM stack
+and requires exactly 255 deliveries followed by SignalDepthOverflow
+before the next delivery.
+
+These six physical successes supplement the host, emulation and native
+artifact results recorded for C-014 (560 automated tests across all
+features). The LED outcomes confirm the witness checks as a whole;
+no instrumented traces, stack high-water measurements or performance
+results were reported. They do not establish exhaustive target,
+lifetime or concurrency conformance.

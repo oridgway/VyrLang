@@ -105,7 +105,7 @@ explicitly uninitialized static fields outside the supported subset
 (eligible static storage without an explicit section uses .vyr.noinit),
 nonempty unsupported static field definition-parameter lists,
 unsupported callable signatures and properties, general native
-interoperation, aspects and signals, and assembly and atomic lowering.
+interoperation, and assembly and atomic lowering.
 C-013 implements declared errors, eligible voidable and failable
 operations and lexical defer as described below. Configuration
 supports strict floating-point defaults and rejects unsupported keys.
@@ -607,12 +607,48 @@ from the recorded 529 passing automated tests, verified native artifacts,
 reproducible ELF/HEX and Cortex-M7 emulation at both optimisation levels.
 No new automated test run or instrumented target trace is claimed.
 See [FAILURE.md](FAILURE.md#hardware-acceptance--c-013). Aspect hooks
-and signals remain C-014 work; native interoperability and broad
-conformance remain C-015/C-016 work.
+and signals were subsequently implemented in C-014; native
+interoperability and broad conformance remain C-015/C-016 work.
 
 ## Compile-time aspects and signals
 
 C-014 binds aspect configuration in the application module and hooks in
-the declaring module. The signal binder distinguishes declarations and
-restricted subscriber designations from ordinary values and calls. See
-[ASPECTS.md](ASPECTS.md) and [SIGNALS.md](SIGNALS.md).
+the declaring module. Composed implementations run before hooks in
+application order, capture completion, perform lexical cleanup and
+execute after hooks in reverse order. Hook-local cleanup and yielded
+state are independent per invocation. Panic skips subsequent hooks.
+
+The signal binder distinguishes declarations and restricted subscriber
+designations from ordinary values and calls. Signals use fixed inline or
+static storage; instance registration identity combines the receiver and
+concrete implementation. Delivery is synchronous, ordered and reentrant.
+Structural mutations check activity after operand evaluation and before
+capacity or matching checks. No heap allocation or synchronisation is
+introduced. See [ASPECTS.md](ASPECTS.md) and [SIGNALS.md](SIGNALS.md).
+
+## Hardware acceptance — C-014
+
+On 30 December 2026, the user confirmed solid orange pin 13 LEDs for
+all five aspect and signal witnesses on a physical Teensy 4.1, at
+both O0 and O2.
+
+| Witness | O0 | O2 |
+|---|---|---|
+| Aspect composition | Pass | Pass |
+| Aspect panic | Pass | Pass |
+| Signal operations | Pass | Pass |
+| Signal mutation panic | Pass | Pass |
+| Signal dispatch-depth panic | Pass | Pass |
+
+These ten successful runs supplement the 560 passing automated tests,
+clean Release build, native inspections, reproducible ELF/HEX and
+Cortex-M7 emulation. No additional automated run, instrumented trace,
+stack measurement or performance result is claimed. The fatal
+witnesses signal success only after checking expected panic reasons
+and effects, rather than treating any panic as success.
+
+**C-014 physical smoke acceptance is complete.** See the
+[aspect acceptance](ASPECTS.md#hardware-acceptance--c-014) and
+[signal acceptance](SIGNALS.md#hardware-acceptance--c-014) records.
+Native interoperability remains C-015 work; the mixed unapplied aspect
+diagnostic boundary and broader conformance remain C-016 work.
