@@ -5,7 +5,7 @@ using Vyr.Compiler.Source;
 
 namespace Vyr.Compiler.Lowering;
 
-public static class SemanticLowering
+public static partial class SemanticLowering
 {
     public static LoweredProgram Lower(SemanticResult semantic)
     {
@@ -16,7 +16,7 @@ public static class SemanticLowering
             program.Entry, program.Panic) { Fields = program.Fields };
     }
 
-    private sealed class MethodLowerer(PrimitiveTypes types, BoundMethod method)
+    private sealed partial class MethodLowerer(PrimitiveTypes types, BoundMethod method)
     {
         private sealed class BlockBuilder(int id)
         {
@@ -31,6 +31,8 @@ public static class SemanticLowering
         private int _temporary;
         private readonly List<Operand> _snapshots = [];
         private readonly Stack<(int Break, int Continue)> _loopTargets = new();
+        private readonly Stack<int> _iterationNext = new();
+        private readonly Dictionary<VariableSymbol, MemoryPlace> _iterationBindings = [];
         private readonly ConstantEvaluator _ranges = new(types);
 
         internal LoweredMethod Lower()
@@ -54,7 +56,7 @@ public static class SemanticLowering
         private Operand Temp(PrimitiveType type, bool allocate = true)
         {
             var operand = new Operand(type, _temporary++, null);
-            if (allocate && type.IsComposite)
+            if (allocate && type.IsAggregate)
                 _snapshots.Add(operand);
             return operand;
         }
@@ -77,13 +79,20 @@ public static class SemanticLowering
                     break;
                 case BoundLocal local:
                     _slots.Add(local.Variable);
-                    if (local.Initializer is BoundCompositeLiteral literal)
-                        Initialize(literal, Place(local.Variable));
+                    if (local.Initializer is BoundCompositeLiteral or BoundArrayLiteral)
+                        InitializeValue(local.Initializer, Place(local.Variable));
                     else if (local.Initializer is { } initializer)
                         Add(new Store(local.Location, local.Variable, Value(initializer)));
                     break;
                 case BoundAssign assign:
-                    Add(new Store(assign.Location, assign.Variable, Value(assign.Value)));
+                    if (_iterationBindings.TryGetValue(assign.Variable, out var binding))
+                        Add(new WritePlace(assign.Location, binding, Value(assign.Value)));
+                    else
+                        Add(new Store(assign.Location, assign.Variable, Value(assign.Value)));
+                    break;
+                case BoundAssignElement element:
+                    var indexed = Place(element.Target);
+                    Add(new WritePlace(element.Location, indexed, Value(element.Value)));
                     break;
                 case BoundAssignField field:
                     var destination = Place(field.Target);
@@ -112,6 +121,12 @@ public static class SemanticLowering
                 case BoundLoopTransfer transfer:
                     var targets = _loopTargets.Peek();
                     End(new Jump(transfer.Location, transfer.Continue ? targets.Continue : targets.Break));
+                    break;
+                case BoundIteration iteration:
+                    LowerIteration(iteration);
+                    break;
+                case BoundNextElement next:
+                    End(new Jump(next.Location, _iterationNext.Peek()));
                     break;
                 case BoundSwitch selection:
                     LowerSwitch(selection);
@@ -227,6 +242,33 @@ public static class SemanticLowering
 
             switch (expression)
             {
+                case BoundStringCopy copy:
+                    return LowerStringCopy(copy);
+                case BoundStringOperation operation:
+                    return LowerStringOperation(operation);
+                case BoundSlice slice:
+                    return LowerSlice(slice);
+                case BoundSliceProperty property:
+                    var (_, count) = CaptureCollection(property.Location, property.Receiver);
+                    return property.ByteSize ? BinaryValue(property.Location, TokenKind.Star, count,
+                        Integer(types["usize"], (ulong)types.Representation(property.Receiver.Type.Element!).Size), count.Type) : count;
+                case BoundCollectionAddress address:
+                    var pointer = Temp(address.Type);
+                    Add(new AddressOfPlace(address.Location, pointer, CollectionPlace(address.Receiver)));
+                    return pointer;
+                case BoundSliceAddress address:
+                    return ReadAt(address.Location, CollectionPlace(address.Receiver) with { Type = types["address"] });
+                case BoundFill fill:
+                    LowerFill(fill);
+                    return null;
+                case BoundArrayLiteral array:
+                    var arraySnapshot = Temp(array.Type);
+                    InitializeValue(array, Place(arraySnapshot));
+                    return arraySnapshot;
+                case BoundCollectionIndex index:
+                    return ReadAt(index.Location, Place(index));
+                case BoundStringLength length:
+                    return ReadAt(length.Location, CollectionPlace(length.Receiver) with { Type = length.Type });
                 case BoundCompositeLiteral literal:
                     var snapshot = Temp(literal.Type);
                     Initialize(literal, Place(snapshot));
@@ -237,6 +279,8 @@ public static class SemanticLowering
                     Add(new ReadPlace(field.Location, loaded, place));
                     return loaded;
                 case BoundRead read:
+                    if (_iterationBindings.TryGetValue(read.Variable, out var boundPlace))
+                        return ReadAt(read.Location, boundPlace);
                     var readResult = Temp(read.Type);
                     Add(new Load(read.Location, readResult, read.Variable));
                     return readResult;
@@ -356,13 +400,7 @@ public static class SemanticLowering
 
         private MemoryPlace Place(BoundCompositeField field)
         {
-            var receiver = field.Receiver switch
-            {
-                BoundRead read => Place(read.Variable),
-                BoundCompositeField parent => Place(parent),
-                _ => Place(Value(field.Receiver)),
-            };
-            return FieldPlace(receiver, field.Field);
+            return FieldPlace(CollectionPlace(field.Receiver), field.Field);
         }
 
         private MemoryPlace FieldPlace(MemoryPlace receiver, CompositeField field)
@@ -379,10 +417,7 @@ public static class SemanticLowering
             foreach (var item in literal.Initializers)
             {
                 var field = FieldPlace(destination, item.Field);
-                if (item.Value is BoundCompositeLiteral nested)
-                    Initialize(nested, field);
-                else
-                    Add(new WritePlace(item.Value.Location, field, Value(item.Value)));
+                InitializeValue(item.Value, field);
             }
 
             foreach (var range in literal.Type.Nominal!.Padding)

@@ -108,6 +108,10 @@ internal sealed partial class Binder
                 return Flow.None;
             case BoundReturn:
                 return Flow.Return;
+            case BoundNextElement:
+                return Flow.None;
+            case BoundIteration { Receiver.Type.Kind: PrimitiveKind.Never }:
+                return Flow.None;
             case BoundLoopTransfer transfer:
                 return transfer.Continue ? Flow.Continue : Flow.Break;
             case BoundWhile loop:
@@ -181,6 +185,8 @@ internal sealed partial class Binder
                 case BoundBlock block: foreach (var statement in block.Statements) pending.Push(statement); break;
                 case BoundLocal { Initializer: { } value }: pending.Push(value); break;
                 case BoundAssign assignment: pending.Push(assignment.Value); break;
+                case BoundAssignElement elementAssignment:
+                    pending.Push(elementAssignment.Target); pending.Push(elementAssignment.Value); break;
                 case BoundAssignField fieldAssignment:
                     pending.Push(fieldAssignment.Target); pending.Push(fieldAssignment.Value); break;
                 case BoundReturn { Value: { } value }: pending.Push(value); break;
@@ -205,6 +211,23 @@ internal sealed partial class Binder
                 case BoundConversion conversion: pending.Push(conversion.Operand); break;
                 case BoundCanCast test: pending.Push(test.Operand); break;
                 case BoundPanicField field: pending.Push(field.Receiver); break;
+                case BoundCollectionIndex index: pending.Push(index.Receiver); pending.Push(index.Index); break;
+                case BoundStringLength length: pending.Push(length.Receiver); break;
+                case BoundSlice slice:
+                    pending.Push(slice.Source);
+                    if (slice.Start is { } start) pending.Push(start);
+                    if (slice.End is { } end) pending.Push(end);
+                    break;
+                case BoundSliceProperty property: pending.Push(property.Receiver); break;
+                case BoundCollectionAddress address: pending.Push(address.Receiver); break;
+                case BoundSliceAddress address: pending.Push(address.Receiver); break;
+                case BoundStringCopy copy: pending.Push(copy.Source); break;
+                case BoundStringOperation operation: pending.Push(operation.Receiver); pending.Push(operation.Other); break;
+                case BoundFill fill: pending.Push(fill.Receiver); pending.Push(fill.Value); break;
+                case BoundIteration iteration: pending.Push(iteration.Receiver); pending.Push(iteration.Body); break;
+                case BoundArrayLiteral array:
+                    foreach (var element in array.Elements) pending.Push(element);
+                    break;
                 case BoundCompositeField field: pending.Push(field.Receiver); break;
                 case BoundCompositeLiteral literal:
                     foreach (var initializer in literal.Initializers) pending.Push(initializer.Value);

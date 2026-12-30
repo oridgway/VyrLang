@@ -55,11 +55,11 @@ internal sealed partial class Binder
         if (!EnsureRepresentation(nominal, syntax.Location))
             return new BoundError(syntax.Location, Error);
 
-        var path = operand as BoundCompositeField;
-        return new BoundCompositeField(syntax.Location, operand, field, nominal.ExactLayout || path?.LayoutPath == true,
-            operand is BoundRead || path?.Addressable == true,
-            field.IsReadonly || path?.ReadonlyPath == true || operand is BoundRead { Variable.IsMutable: false },
-            field.IsVolatile || path?.VolatilePath == true)
+        var path = GetStoragePath(operand);
+        return new BoundCompositeField(syntax.Location, operand, field, nominal.ExactLayout || path.Layout,
+            path.Addressable,
+            field.IsReadonly || path.Readonly,
+            field.IsVolatile || path.Volatile)
         {
             Constant = operand.Constant is { Fields.IsDefault: false } value ? value.Fields[field.Index] : null,
         };

@@ -4,10 +4,12 @@ using Vyr.Compiler.Lexing;
 
 namespace Vyr.Compiler.Semantics;
 
-public readonly record struct ConstantValue(PrimitiveType Type, ulong Bits, MethodSymbol? Reference = null, System.Collections.Immutable.ImmutableArray<ConstantValue> Fields = default)
+public readonly record struct ConstantValue(PrimitiveType Type, ulong Bits, MethodSymbol? Reference = null, System.Collections.Immutable.ImmutableArray<ConstantValue> Fields = default, SliceRelocation? Slice = null)
 {
     public bool Boolean => Bits != 0;
 }
+
+public sealed record SliceRelocation(StaticFieldSymbol? Storage, ConstantValue? Text, long Offset);
 
 internal sealed class ConstantEvaluator(PrimitiveTypes types)
 {

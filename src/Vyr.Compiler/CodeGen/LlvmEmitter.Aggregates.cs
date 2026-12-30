@@ -16,6 +16,15 @@ internal sealed partial class LlvmEmitter
 
     private (string Type, string Value) AggregateConstant(ConstantValue value)
     {
+        if (value.Type.Kind == PrimitiveKind.Slice)
+        {
+            var relocation = value.Slice!;
+            string storage = relocation.Storage is { } field ? $"@{field.LinkName}" : AggregateAddress(relocation.Text!.Value);
+            return ("<{ i32, i32 }>",
+                $"<{{ i32 ptrtoint (ptr getelementptr (i8, ptr {storage}, i32 {relocation.Offset}) to i32), i32 {value.Bits} }}>");
+        }
+        if (value.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String)
+            return CollectionConstant(value);
         var nominal = value.Type.Nominal!;
         long cursor = 0;
         var types = new List<string>();
@@ -24,7 +33,7 @@ internal sealed partial class LlvmEmitter
         {
             AddPadding(field.Offset - cursor);
             var item = value.Fields[field.Index];
-            var (type, initializer) = item.Type.IsComposite
+            var (type, initializer) = item.Type.IsAggregate
                 ? AggregateConstant(item) : (StorageType(item.Type), Literal(item));
             types.Add(type);
             values.Add($"{type} {initializer}");
@@ -43,6 +52,31 @@ internal sealed partial class LlvmEmitter
         }
     }
 
+    private (string Type, string Value) CollectionConstant(ConstantValue value)
+    {
+        var types = new List<string>();
+        var values = new List<string>();
+        if (value.Type.Kind == PrimitiveKind.String)
+        {
+            types.Add("i32");
+            values.Add($"i32 {value.Bits}");
+        }
+        foreach (var item in value.Fields)
+        {
+            var (type, initializer) = item.Type.IsAggregate
+                ? AggregateConstant(item) : (StorageType(item.Type), Literal(item));
+            types.Add(type);
+            values.Add($"{type} {initializer}");
+        }
+        if (value.Type.Kind == PrimitiveKind.String && value.Bits < value.Type.Extent)
+        {
+            string tail = $"[{value.Type.Extent - value.Bits} x i32]";
+            types.Add(tail);
+            values.Add($"{tail} zeroinitializer");
+        }
+        return ($"<{{ {string.Join(", ", types)} }}>", $"<{{ {string.Join(", ", values)} }}>");
+    }
+
     private void Copy(string destination, string source, PrimitiveType type)
     {
         _needsCopy = true;
@@ -51,10 +85,18 @@ internal sealed partial class LlvmEmitter
 
     private void EmitAggregateHelpers()
     {
-        foreach (var (constant, symbol) in _aggregateConstants)
+        // Rendering a literal-backed descriptor may register its character storage.
+        var pending = _aggregateConstants.Keys.ToList();
+        for (int index = 0; index < pending.Count; index++)
         {
+            var constant = pending[index];
+            if (constant.Slice?.Text is { } text && !_aggregateConstants.ContainsKey(text))
+            {
+                AggregateAddress(text);
+                pending.Add(text);
+            }
             var (type, value) = AggregateConstant(constant);
-            Line($"{symbol} = private constant {type} {value}, align {Align(constant.Type)}");
+            Line($"{_aggregateConstants[constant]} = private constant {type} {value}, align {Align(constant.Type)}");
         }
 
         // All callers stage distinct source/destination buffers. The byte accesses

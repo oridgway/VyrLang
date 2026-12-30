@@ -4,7 +4,7 @@ using Vyr.Compiler.Targets;
 
 namespace Vyr.Compiler.Semantics;
 
-public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo, Callable, Composite, Enum }
+public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo, Callable, Composite, Enum, Array, Slice, String }
 
 public sealed class PrimitiveType
 {
@@ -17,6 +17,12 @@ public sealed class PrimitiveType
     public bool IsNumeric => IsInteger || Kind == PrimitiveKind.Float;
     public bool IsSigned => Kind == PrimitiveKind.Signed || (Kind == PrimitiveKind.Enum && Nominal?.Underlying?.IsSigned == true);
     public bool IsComposite => Kind == PrimitiveKind.Composite;
+    public bool IsAggregate => Kind is PrimitiveKind.Composite or PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice;
+    public PrimitiveType? Element { get; internal init; }
+    public uint Extent { get; internal init; }
+    public bool WritableSlice { get; internal init; }
+    public bool ContainsReadonly => Nominal?.ContainsReadonly == true || Kind == PrimitiveKind.Array && Element!.ContainsReadonly;
+    public bool ContainsVolatile => Nominal?.ContainsVolatile == true || Kind == PrimitiveKind.Array && Element!.ContainsVolatile;
     public override string ToString() => Name;
 }
 
@@ -67,6 +73,28 @@ public sealed class PrimitiveTypes
         };
         _callables.Add(type);
         _representations.Add(type, new(Target.PointerSize, Target.PointerSize, Target.PointerSize * 8));
+        return type;
+    }
+
+    private readonly Dictionary<(PrimitiveKind, PrimitiveType, uint, bool), PrimitiveType> _collections = [];
+
+    internal PrimitiveType Collection(PrimitiveKind kind, PrimitiveType element, uint extent, bool writable = false)
+    {
+        var key = (kind, element, extent, writable);
+        if (_collections.TryGetValue(key, out var existing))
+            return existing;
+        string name = kind switch
+        {
+            PrimitiveKind.Array => $"Array<{element}>[{extent}]",
+            PrimitiveKind.String => $"String[{extent}]",
+            _ => $"{(writable ? "writable" : "view")} Slice<{element}>",
+        };
+        var type = new PrimitiveType(name, kind) { Element = element, Extent = extent, WritableSlice = writable };
+        _collections.Add(key, type);
+        if (kind == PrimitiveKind.String)
+            SetRepresentation(type, new(Target.PointerSize + 4L * extent, 4, 0));
+        if (kind == PrimitiveKind.Slice)
+            SetRepresentation(type, new(Target.PointerSize * 2, Target.PointerSize, 0));
         return type;
     }
 
@@ -138,6 +166,7 @@ public sealed class StaticFieldSymbol(string name, SourceLocation location, Prim
     public StaticClassSymbol Owner { get; } = owner;
     public bool IsPublic { get; } = isPublic;
     public ConstantValue? Initializer { get; internal set; }
+    public bool Uninitialized { get; internal set; }
     internal string LinkName => $"{Owner.LinkPrefix}.{Owner.Name}.{Name}";
 }
 

@@ -22,7 +22,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-005 | Expressions, control flow, static methods and early native execution | Verified |
 | C-006 | Modules, imports, visibility and participating-module resolution | Verified |
 | C-007 | Composite types, layouts and enums | Verified |
-| C-008 | Native arrays, slices and strings | Planned |
+| C-008 | Native arrays, slices and strings | Host and ARM artifacts verified; board witness pending |
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Planned |
 | C-010 | Classes, constructors and embedded composition | Planned |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Planned |
@@ -251,7 +251,17 @@ M1 and M2 remain the original C-004 achievements; M3 remains scheduled
 after the core collections and memory operations work.
 
 See the [C-007 hardware acceptance record](docs/COMPOSITES.md#hardware-acceptance--c-007).
-C-008 awaits approval.
+### C-008 — Native arrays, slices and strings
+
+C-008 implements fixed arrays, qualified slice descriptors, inline strings
+and their checked operations. The clean Release build passed with zero
+warnings and errors, and all 373 tests passed with opt-in toolchain checks.
+The O0 and O2 witnesses passed host execution and ARM artifact checks.
+Both optimisation levels produced reproducible HEX. Physical Teensy 4.1 verification remains pending.
+See [representation and conformance coverage](docs/COLLECTIONS.md) and the
+[build and flashing instructions](examples/teensy41-collections/README.md).
+
+C-009 awaits approval.
 
 ## Phase-level acceptance direction
 

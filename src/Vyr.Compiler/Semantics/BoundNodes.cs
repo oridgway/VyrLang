@@ -79,3 +79,31 @@ public sealed record BoundCompositeLiteral(SourceLocation Location, PrimitiveTyp
 
 public sealed record BoundAssignField(SourceLocation Location, BoundCompositeField Target,
     BoundExpression Value) : BoundStatement(Location);
+
+public sealed record BoundArrayLiteral(SourceLocation Location, PrimitiveType Type,
+    ImmutableArray<BoundExpression> Elements) : BoundExpression(Location, Type);
+public sealed record BoundCollectionIndex(SourceLocation Location, PrimitiveType Type,
+    BoundExpression Receiver, BoundExpression Index) : BoundExpression(Location, Type);
+public sealed record BoundStringLength(SourceLocation Location, PrimitiveType Type,
+    BoundExpression Receiver) : BoundExpression(Location, Type);
+public sealed record BoundAssignElement(SourceLocation Location, BoundCollectionIndex Target,
+    BoundExpression Value) : BoundStatement(Location);
+public sealed record BoundFill(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver,
+    BoundExpression Value) : BoundExpression(Location, Type);
+public sealed record BoundIteration(SourceLocation Location, BoundExpression Receiver, VariableSymbol Index,
+    VariableSymbol Element, BoundBlock Body, bool Binding) : BoundStatement(Location);
+public sealed record BoundNextElement(SourceLocation Location) : BoundStatement(Location);
+public sealed record BoundSlice(SourceLocation Location, PrimitiveType Type, BoundExpression Source,
+    BoundExpression? Start, BoundExpression? End) : BoundExpression(Location, Type);
+public sealed record BoundSliceProperty(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver,
+    bool ByteSize) : BoundExpression(Location, Type);
+public sealed record BoundSliceAddress(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver)
+    : BoundExpression(Location, Type);
+
+public sealed record BoundStringCopy(SourceLocation Location, PrimitiveType Type, BoundExpression Source)
+    : BoundExpression(Location, Type);
+public sealed record BoundStringOperation(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver,
+    BoundExpression Other, bool Append) : BoundExpression(Location, Type);
+
+public sealed record BoundCollectionAddress(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver)
+    : BoundExpression(Location, Type);

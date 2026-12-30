@@ -9,7 +9,7 @@ namespace Vyr.Compiler.Semantics;
 
 internal sealed partial class Binder
 {
-    private BoundExpression BindExpression(ExpressionSyntax input, PrimitiveType? expected = null, bool storagePath = false)
+    private BoundExpression BindExpression(ExpressionSyntax input, PrimitiveType? expected = null, bool storagePath = false, bool stringCopy = true)
     {
         var syntax = Unwrap(input);
         if (++_depth > 220)
@@ -28,13 +28,17 @@ internal sealed partial class Binder
                 ConditionalSyntax conditional => BindConditional(conditional, expected),
                 CastSyntax cast => BindCast(cast),
                 MemberSyntax member => BindMember(member),
+                SelectionSyntax selection => BindIndex(selection),
+                ArrayLiteralSyntax array => BindArrayLiteral(array, expected),
                 CompositeLiteralSyntax literal => BindCompositeLiteral(literal, expected),
                 InvocationSyntax invocation => BindCall(invocation),
                 PanicSyntax panic => new BoundPanic(panic.Location, _types["never"], panic.Message.DecodedText!),
                 _ => UnsupportedExpression(syntax),
             };
-            if (!storagePath && (bound is BoundCompositeField { VolatilePath: true } || bound.Type.Nominal?.ContainsVolatile == true))
+            if (!storagePath && (bound is BoundCompositeField { VolatilePath: true } || bound.Type.ContainsVolatile))
                 return Fail(syntax, "Volatile field access or composite copy is outside C-007.");
+            if (stringCopy && expected?.Kind == PrimitiveKind.String && IsCharacterSequence(bound.Type))
+                return BindStringCopy(syntax, bound, expected);
             if (expected is not null && expected != Error && bound.Type != Error && bound.Type != expected)
                 return Fail(syntax, $"Expected '{expected}', found '{bound.Type}'. An explicit conversion may be required.");
             return bound;
@@ -53,6 +57,8 @@ internal sealed partial class Binder
             case TokenKind.FalseKeyword:
                 return Literal(literal.Location, new(Boolean, token.Kind == TokenKind.TrueKeyword ? 1UL : 0UL));
             case TokenKind.TextLiteral:
+                if (expected?.Kind == PrimitiveKind.String)
+                    return BindStringLiteral(literal, expected);
                 if (expected != _types["char"])
                     return Fail(literal, "Text requires char context in C-004.");
                 if (Rune.DecodeFromUtf16(token.DecodedText, out var rune, out int units) != System.Buffers.OperationStatus.Done ||
@@ -117,8 +123,18 @@ internal sealed partial class Binder
     private BoundExpression BindUnary(UnarySyntax syntax, PrimitiveType? expected)
     {
         var op = syntax.Operator.Kind;
-        if (op is TokenKind.AddrKeyword or TokenKind.ViewKeyword or TokenKind.WritableKeyword)
+        if (op is TokenKind.ViewKeyword or TokenKind.WritableKeyword)
+            return BindSlice(syntax, expected);
+        if (op == TokenKind.AddrKeyword)
+        {
+            var designator = BindExpression(syntax.Operand, storagePath: true);
+            if (designator.Type.Kind == PrimitiveKind.Slice)
+                return new BoundSliceAddress(syntax.Location, _types["address"], designator);
+            if ((designator.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String || designator is BoundCollectionIndex) &&
+                GetStoragePath(designator).Addressable)
+                return new BoundCollectionAddress(syntax.Location, _types["address"], designator);
             return UnsupportedExpression(syntax);
+        }
         var type = op == TokenKind.Bang ? Boolean : Probe(syntax.Operand) ?? expected;
 
         if (op == TokenKind.Minus && type?.IsInteger == true &&
@@ -156,11 +172,11 @@ internal sealed partial class Binder
 
         var context = logical ? Boolean : lhs ?? rhs ?? (comparison ? null : expected);
         // Address arithmetic is directional; offsets are distinct nominal types.
-        var left = BindExpression(syntax.Left, context);
+        var left = BindExpression(syntax.Left, context, stringCopy: false);
         var rightContext = left.Type == _types["address"] && op is TokenKind.Plus or TokenKind.Minus
             ? rhs ?? (op == TokenKind.Minus && expected == _types["isize"] ? _types["address"] : _types["usize"])
             : left.Type == Error ? context : left.Type;
-        var right = BindExpression(syntax.Right, rightContext);
+        var right = BindExpression(syntax.Right, rightContext, stringCopy: false);
 
         if (left.Type == Error || right.Type == Error)
             return new BoundError(syntax.Location, Error);
@@ -205,11 +221,11 @@ internal sealed partial class Binder
     {
         var condition = BindExpression(syntax.Condition, Boolean);
         var type = Probe(syntax.WhenTrue) ?? Probe(syntax.WhenFalse) ?? expected;
-        var yes = BindExpression(syntax.WhenTrue, type);
-        var no = BindExpression(syntax.WhenFalse, type ?? yes.Type);
+        var yes = BindExpression(syntax.WhenTrue, type, stringCopy: false);
+        var no = BindExpression(syntax.WhenFalse, type ?? yes.Type, stringCopy: false);
         if (yes.Type == Error || no.Type == Error || condition.Type == Error)
             return new BoundError(syntax.Location, Error);
-        if (yes.Type.Kind is PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo)
+        if (yes.Type.Kind is PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice)
             return Fail(syntax, "Conditional arms must produce eligible values.");
         return new BoundConditional(syntax.Location, yes.Type, condition, yes, no)
         {
@@ -272,6 +288,12 @@ internal sealed partial class Binder
                 return Literal(syntax.Location, representation);
             return Fail(syntax, "A callable type qualifier supports only SIZE and ALIGNMENT.");
         }
+        if (receiver is TypeQualifierSyntax collection)
+        {
+            var type = ResolveType(collection.Type);
+            return BindCollectionProperty(syntax, type, member, null) ??
+                Fail(syntax, "This collection type does not have that property.");
+        }
         if (receiver is NameSyntax name)
         {
             string qualifier = Text(name.Name);
@@ -304,6 +326,8 @@ internal sealed partial class Binder
             return new BoundPanicField(syntax.Location, _types[PanicFieldType(field)], operand, field);
         }
         var boundReceiver = BindExpression(receiver, storagePath: true);
+        if (BindCollectionProperty(syntax, boundReceiver.Type, member, boundReceiver) is { } propertyValue)
+            return propertyValue;
         if (boundReceiver.Type.IsComposite)
             return BindStoredField(syntax, receiver, member, boundReceiver);
         return Fail(syntax, $"Member '{member}' is not available on this receiver.");
@@ -385,6 +409,10 @@ internal sealed partial class Binder
             }
         }
 
+        if (Unwrap(syntax.Callee) is MemberSyntax fill && Text(fill.Name) == "fill")
+            return BindFill(syntax, fill);
+        if (Unwrap(syntax.Callee) is MemberSyntax text && Text(text.Name) is "equals" or "append")
+            return BindStringOperation(syntax, text, Text(text.Name) == "append");
         var callee = BindExpression(syntax.Callee);
         if (callee.Type.Signature is not { } signature)
         {
@@ -402,7 +430,11 @@ internal sealed partial class Binder
     private ImmutableArray<BoundExpression> BindArguments(InvocationSyntax syntax, ImmutableArray<PrimitiveType> parameters)
     {
         var arguments = syntax.Arguments.Select((argument, index) =>
-            BindExpression(argument, index < parameters.Length ? parameters[index] : null)).ToImmutableArray();
+        {
+            var type = index < parameters.Length ? parameters[index] : null;
+            RequireExplicitSliceAccess(argument, type);
+            return BindExpression(argument, type);
+        }).ToImmutableArray();
         if (arguments.Length != parameters.Length)
             Report(syntax.Location, "Incorrect argument count.");
         return arguments;
@@ -496,10 +528,12 @@ internal sealed partial class Binder
             CastSyntax { Type: NamedTypeSyntax named } => _types.Find(Text(named.Name)) ??
                 (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type,
             UnarySyntax { Operator.Kind: TokenKind.Bang } => Boolean,
+            UnarySyntax { Operator.Kind: TokenKind.AddrKeyword } => _types["address"],
             UnarySyntax unary => Probe(unary.Operand, depth + 1),
             BinarySyntax binary when IsComparison(binary.Operator.Kind) ||
                 binary.Operator.Kind is TokenKind.AmpersandAmpersand or TokenKind.PipePipe => Boolean,
             BinarySyntax binary => ProbeArithmetic(binary, depth),
+            SelectionSyntax selection when selection.Index is not RangeSyntax => Probe(selection.Receiver, depth + 1)?.Element,
             ConditionalSyntax conditional => Probe(conditional.WhenTrue, depth + 1) ?? Probe(conditional.WhenFalse, depth + 1),
             MemberSyntax member => ProbeMember(member, depth),
             InvocationSyntax invocation => ProbeInvocation(invocation, depth),
@@ -523,6 +557,8 @@ internal sealed partial class Binder
                 is MethodSymbol method)
                 return method.Result;
         }
+        if (Unwrap(syntax.Callee) is MemberSyntax text && Probe(text.Receiver, depth + 1)?.Kind == PrimitiveKind.String)
+            return Text(text.Name) switch { "equals" => Boolean, "append" => _types["void"], _ => null };
         return Probe(syntax.Callee, depth + 1)?.Signature?.Result;
     }
 
@@ -564,6 +600,9 @@ internal sealed partial class Binder
             Text(member.Name) is "SIZE" or "ALIGNMENT")
             return _types["usize"];
         var receiver = Probe(member.Receiver, depth + 1);
+        if ((receiver?.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice ||
+            Unwrap(member.Receiver) is TypeQualifierSyntax) && Text(member.Name) is "SIZE" or "ALIGNMENT" or "CAPACITY" or "LENGTH")
+            return _types["usize"];
         if (receiver?.IsComposite == true &&
             receiver.Nominal!.Members.GetValueOrDefault(Text(member.Name)) is CompositeField stored)
             return stored.Type;

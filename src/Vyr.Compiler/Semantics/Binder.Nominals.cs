@@ -25,7 +25,7 @@ internal sealed partial class Binder
             _nominals.Add(symbol, new(symbol, syntax, _current));
     }
 
-    private void CollectNominalMembers()
+    private void CollectNominalConstants()
     {
         foreach (var entry in _nominals.Values)
         {
@@ -49,48 +49,56 @@ internal sealed partial class Binder
                 continue;
             }
 
-            var aggregate = (AggregateSyntax)entry.Syntax;
-            var fields = ImmutableArray.CreateBuilder<CompositeField>();
-            foreach (var member in aggregate.Members)
+            foreach (var constant in ((AggregateSyntax)entry.Syntax).Members.OfType<ConstantSyntax>())
             {
-                switch (member)
-                {
-                    case FieldSyntax field:
-                        var type = ResolveType(field.Type!);
-                        if (type.Kind is PrimitiveKind.Callable or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo)
-                        {
-                            Report(field.Location, "Field type cannot be stored in a composite.");
-                            type = Error;
-                        }
-                        if (entry.Symbol.ExactLayout && type.Nominal is { ExactLayout: false, Type.IsComposite: true })
-                            Report(field.Location, "A layout cannot contain an ordinary type.");
-                        var stored = new CompositeField(Text(field.Name), field.Location, type, fields.Count,
-                            field.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword),
-                            field.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword));
-                        if (AddNominalMember(entry.Symbol, stored))
-                        {
-                            fields.Add(stored);
-                            if (field.Value is { } value)
-                                _defaults.Add(stored, new(value, entry.Module));
-                        }
-                        break;
-                    case ConstantSyntax constant:
-                        var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, true);
-                        if (AddNominalMember(entry.Symbol, symbol))
-                            _constantDeclarations.Add(new(symbol, constant, null, entry.Module));
-                        break;
-                    case AssertionSyntax assertion:
-                        _assertions.Add((assertion, null, entry.Module));
-                        break;
-                    case PaddingSyntax:
-                        break;
-                    default:
-                        Unsupported(member, "This composite member");
-                        break;
-                }
+                var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, true);
+                if (AddNominalMember(entry.Symbol, symbol))
+                    _constantDeclarations.Add(new(symbol, constant, null, entry.Module));
             }
-            entry.Symbol.Fields = fields.ToImmutable();
         }
+    }
+
+    private void CollectStoredFields(NominalTypeSymbol symbol, AggregateSyntax aggregate)
+    {
+        var fields = ImmutableArray.CreateBuilder<CompositeField>();
+        foreach (var member in aggregate.Members)
+        {
+            switch (member)
+            {
+                case FieldSyntax field:
+                    _constantPosition = field.Span.Start;
+                    var type = ResolveType(field.Type!);
+                    if (ArrayLeaf(type).Kind is PrimitiveKind.Callable or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice)
+                    {
+                        Report(field.Location, "Field type cannot be stored in a composite.");
+                        type = Error;
+                    }
+                    if (field.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword) &&
+                        ArrayLeaf(type).Kind is PrimitiveKind.String or PrimitiveKind.Composite)
+                        Report(field.Location, "A volatile field cannot contain strings or composite values.");
+                    if (symbol.ExactLayout && ContainsLayoutIneligibleValue(type))
+                        Report(field.Location, "A layout cannot contain an ordinary type or a string, including within arrays.");
+                    var stored = new CompositeField(Text(field.Name), field.Location, type, fields.Count,
+                        field.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword),
+                        field.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword));
+                    if (AddNominalMember(symbol, stored))
+                    {
+                        fields.Add(stored);
+                        if (field.Value is { } value)
+                            _defaults.Add(stored, new(value, _current));
+                    }
+                    break;
+                case ConstantSyntax or PaddingSyntax:
+                    break;
+                case AssertionSyntax assertion:
+                    _assertions.Add((assertion, null, _current));
+                    break;
+                default:
+                    Unsupported(member, "This composite member");
+                    break;
+            }
+        }
+        symbol.Fields = fields.ToImmutable();
     }
 
     private bool AddNominalMember(NominalTypeSymbol owner, Symbol member)
@@ -161,7 +169,11 @@ internal sealed partial class Binder
         {
             var declaration = _nominals[symbol];
             if (declaration.Syntax is AggregateSyntax aggregate)
-                InDeclaration(declaration.Module, null, aggregate.Span.Start, () => PlaceFields(symbol, aggregate));
+                InDeclaration(declaration.Module, null, aggregate.Span.Start, () =>
+                {
+                    CollectStoredFields(symbol, aggregate);
+                    PlaceFields(symbol, aggregate);
+                });
             _completed.Add(symbol);
             return _types.HasRepresentation(symbol.Type);
         }
@@ -196,7 +208,7 @@ internal sealed partial class Binder
                      symbol.Members.GetValueOrDefault(Text(field.Name)) is CompositeField stored && stored.Location == field.Location)
             {
                 var target = stored.Type;
-                if (target == Error || target.Nominal is { } nominal && !EnsureRepresentation(nominal, field.Location))
+                if (!EnsureStoredRepresentation(target, field.Location))
                 {
                     valid = false;
                     continue;
@@ -207,8 +219,8 @@ internal sealed partial class Binder
                 offset = Align(offset, fieldAlignment);
                 stored.Offset = offset;
                 offset += representation.Size;
-                symbol.ContainsReadonly |= stored.IsReadonly || target.Nominal?.ContainsReadonly == true;
-                symbol.ContainsVolatile |= stored.IsVolatile || target.Nominal?.ContainsVolatile == true;
+                symbol.ContainsReadonly |= stored.IsReadonly || target.ContainsReadonly;
+                symbol.ContainsVolatile |= stored.IsVolatile || target.ContainsVolatile;
             }
             if (offset > uint.MaxValue)
             {
@@ -333,6 +345,8 @@ internal sealed partial class Binder
         {
             if (type.Nominal is { Exported: false })
                 Report(location, $"An externally visible contract exposes private type '{type.Name}'.");
+            if (type.Element is { } element)
+                Exposed(element, location);
             if (type.Signature is { } signature)
             {
                 Exposed(signature.Result, location);

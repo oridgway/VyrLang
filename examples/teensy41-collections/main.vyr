@@ -1,0 +1,88 @@
+layout PackedSamples {
+    tag: u8;
+    samples: Array<i16>[4];
+}
+
+const Coefficients: Array<i16>[4] = [1, -2, 3, -4];
+const Title: String[4] = "V\0\u{1F600}";
+assert[static](Coefficients.SIZE == 8);
+assert[static](PackedSamples.SIZE == 9);
+assert[static](Title.LENGTH == 3);
+
+class[static] Main {
+    private var samples: PackedSamples = { tag: 7, samples: [2, 3, 5, 7] };
+    private var source: String[4] = Title;
+    private var active: writable Slice<i16> = writable Main.buffer;
+    private var buffer: Array<i16>[4] = [0, 0, 0, 0];
+    private var alternate: Array<i16>[4] = [9, 9, 9, 9];
+    private var scratch: Array<u8>[4] = uninitialized;
+    private var fillCalls: u32 = 0;
+
+    private function[noinline] fillValue(): i16 {
+        Main.fillCalls = Main.fillCalls + 1;
+        return 4;
+    }
+
+    private function[noinline] changeBuffer(): usize {
+        Main.active = writable Main.alternate;
+        return 3;
+    }
+
+    private function[noinline] inside(s: writable Slice<i16>): writable Slice<i16> {
+        s = writable s[1..3];
+        return writable s;
+    }
+
+    private function[noinline] transform(samples: Array<i16>[4], count: u32): Array<i16>[4] {
+        var output: Array<i16>[4] = samples;
+        var index: u64 = 0;
+        while (index < (count as u64)) {
+            output[index] = output[index] * Coefficients[index];
+            index = index + 1;
+        }
+        return output;
+    }
+
+    public function[noinline] copyRow(row: Array<i16>[4]): Array<i16>[4] { return row; }
+
+    public function[entry] run(): i32 {
+        var matrix: Array<i16>[2][4] = [[0, 0, 0, 0], Main.transform(Main.samples.samples, 4)];
+        matrix[0].fill(0);
+        var sum: i32 = 0;
+        matrix[1].forEach((i, value) {
+            if (i == 1) {
+                sum = sum + (value as i32);
+                return void;
+            }
+            sum = sum + (value as i32);
+        });
+        if (sum != -17 || Main.samples.samples[1] != 3) { return 1; }
+
+        var text: String[4] = Main.source;
+        var index: i64 = 1;
+        if (text.LENGTH != 3 || text[index] != "\0") { return 2; }
+        text[index] = "x";
+        if (text[index] != "x" || Main.source[index] != "\0" || text[2] != "\u{1F600}") { return 3; }
+        var slice: writable Slice<i16> = writable Main.buffer;
+        slice.fill(Main.fillValue());
+        var empty: writable Slice<i16> = writable slice[4..];
+        empty.fill(Main.fillValue());
+        if (empty.LENGTH != 0 || Main.fillCalls != 2) { return 9; }
+        var middle: writable Slice<i16> = Main.inside(writable slice);
+        middle.forEach((writable value) { value = value + 1; });
+        var observed: view Slice<i16> = view middle;
+        if (slice.LENGTH != 4 || observed.SIZE != 4 || observed[0] != 5 || slice[3] != 4) { return 4; }
+
+        var larger: String[10] = text;
+        larger.append(larger);
+        if (!larger.equals("Vx\u{1F600}Vx\u{1F600}")) { return 5; }
+        var literal: view Slice<char> = view "Vx\u{1F600}";
+        if (!text.equals(literal)) { return 6; }
+        if (Main.active[Main.changeBuffer()] != 4 || Main.active[3] != 9) { return 7; }
+        Main.scratch.fill(2);
+        if (Main.scratch[3] != 2) { return 8; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}
