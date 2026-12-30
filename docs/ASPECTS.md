@@ -36,7 +36,7 @@ dynamic registration.
 The composed implementation is the target of direct, super, virtual,
 interface, callable-reference and signal delivery paths. Overrides choose
 their own composition. Entry adapters and allocator calls invoke the same
-composed implementation. Native export cases remain in C-015.
+composed implementation. C-015 subsequently implemented native export composition.
 
 ## Verification
 
@@ -87,4 +87,5 @@ coverage boundary is not closed by the physical witness results.
 The implementation has no symbolic constant evaluator for unapplied
 bodies; the conformance review need not prescribe one if another approach
 meets the normative diagnostic requirements. Native export composition
-remains C-015 work.
+was subsequently implemented in C-015 and exercised by the native
+witness at O0 and O2. See [NATIVE.md](NATIVE.md#witnesses).

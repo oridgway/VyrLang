@@ -10,7 +10,8 @@ dotnet build Vyr.slnx --configuration Release
 For each image, press Program when the loader prompts and observe pin 13
 after reboot. Solid orange signals success. Rapid flashing signals a
 reported failure. An LED that stays off supplies no success indication.
-Physical verification remains pending.
+On 30 December 2026 the user confirmed a solid orange pin 13 LED on a
+physical Teensy 4.1 at O0 and O2 for both strict and FTZ configurations.
 
 ```sh
 for mode in strict ftz; do
@@ -24,3 +25,7 @@ for mode in strict ftz; do
   done
 done
 ```
+
+All four physical runs passed. This checks the witness's numeric and
+representation behavior under the selected policies, not FP context
+preservation across nested interrupts. See [NATIVE.md](../../docs/NATIVE.md).

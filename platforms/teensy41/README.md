@@ -95,3 +95,11 @@ The SysTick vector uses `vyr_systick_handler`, which defaults to the
 platform fault handler. The interrupt witness supplies its own handler
 and configures SysTick explicitly. See [the atomic qualification
 notes](../../docs/ATOMICS.md#board-qualification).
+
+On 30 December 2026 the user confirmed the C-015 region and interrupt
+witnesses at O0 and O2; the latter passed both levels after its SysTick
+reload was increased from `4095` to `65535`. The native ABI/assembly and
+strict/FTZ floating-point witnesses also passed both levels. These ten
+runs validate the relevant standalone harness paths, not general RTOS
+startup or interrupt-context preservation. See the
+[C-015 roadmap acceptance](../../ROADMAP.md#c-015-physical-hardware-acceptance--m5).

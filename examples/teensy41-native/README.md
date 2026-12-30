@@ -10,7 +10,8 @@ dotnet build Vyr.slnx --configuration Release
 For each image, press Program when the loader prompts and observe pin 13
 after reboot. Solid orange signals success. Rapid flashing signals a
 reported failure. An LED that stays off supplies no success indication.
-Physical verification remains pending.
+On 30 December 2026 the user confirmed a solid orange pin 13 LED on a
+physical Teensy 4.1 at O0 and O2 for the independently linked native ABI and assembly witness.
 
 Build the independent C object files with `./examples/teensy41-native/build-fixtures.sh`.
 
@@ -24,3 +25,7 @@ for opt in O0 O2; do
   read -r _
 done
 ```
+
+Both physical runs passed. This covers the ABI signatures, assembly
+and related native boundaries exercised by the witness; the complete
+native caller matrix remains C-016 work. See [NATIVE.md](../../docs/NATIVE.md).

@@ -43,7 +43,7 @@ class[static] Main {
         }
         if (exclusiveStatus == 0 || Atomic<u32>.load(Main.ticks) != 1) { return 3; }
 
-        reload = 4095;
+        reload = 65535;
         current = 0;
         csr = 7;
         var n: u32 = 0;

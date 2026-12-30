@@ -89,8 +89,12 @@ through `__vyr_entry`. The normal witness returned zero and the fatal witness
 wrote the LED set register after checking the panic packet and skipped cleanup.
 The subsequent physical boot and LED results are recorded below.
 
-Separate-compilation interoperability and the full native caller matrix,
-including deferred native, external and assembly call forms, remain in C-015.
+Native interoperation, including eligible deferred native, external and
+standalone assembly calls, was subsequently implemented in C-015.
+The representative native witness passed on hardware at O0 and O2.
+The full native caller matrix remains C-016 work; separately compiled
+Vyr source graphs are not supported for linking together. See
+[NATIVE.md](NATIVE.md).
 Signal operations and aspect hooks are documented in C-014. The regressions exercise
 representative paths and outcome classes. They do not exhaust the conformance
 vectors or establish the behaviour of undefined source operations.

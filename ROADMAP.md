@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-014 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-015 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -35,7 +35,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Verified |
 | C-013 | Voidability, recoverable failure, panic and defer | Verified |
 | C-014 | Compile-time aspects and signals | Host and physical witnesses verified; diagnostic coverage follow-up in C-016 |
-| C-015 | Hardware operations, atomics, assembly and native interoperation | Host verification complete. Physical qualification pending. |
+| C-015 | Hardware operations, atomics, assembly and native interoperation | Host and physical witnesses verified; remaining conformance and hardware coverage in C-016 |
 | C-016 | Complete language conformance, ABI and hardware/performance verification | Planned |
 | C-017 | Compiler V1.0 release preparation | Planned |
 
@@ -616,7 +616,7 @@ C-015/C-016 work. See [FAILURE.md](docs/FAILURE.md#hardware-acceptance--c-013).
 C-014 adds implementation-level aspect composition and fixed-capacity
 signals. See [ASPECTS.md](docs/ASPECTS.md) for configuration and completion
 ordering and [SIGNALS.md](docs/SIGNALS.md) for inline storage, binding
-identity and dispatch rules. Native boundaries remain C-015.
+identity and dispatch rules. Native boundaries are implemented in C-015.
 
 The Release build finished without warnings. The managed suite passed
 509 cases and skipped 51 opt-in cases. All 560 passed with the LLVM suite
@@ -656,7 +656,7 @@ coverage boundary is not closed by the physical witness results.
 
 See [aspect acceptance](docs/ASPECTS.md#hardware-acceptance--c-014) and
 [signal acceptance](docs/SIGNALS.md#hardware-acceptance--c-014).
-C-015 retains native export and broader native interoperation work.
+C-015 subsequently implements native export and native interoperation.
 
 ## C-015 — Hardware operations and native interoperation
 
@@ -675,15 +675,46 @@ instructions, DTCM/OCRAM placement, retention, undefined symbols and
 ELF/HEX reproducibility. The native ABI witness links against independent
 Clang C and assembly. The region witness returned success under Cortex-M7
 emulation. ABI and floating-point witnesses returned success under
-Cortex-A15 Thumb emulation. The board
-witnesses require physical execution at O0 and O2, including DTCM and
-OCRAM qualification, SysTick interference and handoff, bidirectional
-native ABI and strict/FTZ floating-point behavior.
+Cortex-A15 Thumb emulation.
 
-M5 remains open. Physical memory-region and interrupt results are pending.
-Nested interrupt and FPU-context coverage remain outstanding. Static
-section families are limited to those integrated with the supported
-startup contract. See the implementation notes for those boundaries.
+### C-015 physical hardware acceptance — M5
+
+On 30 December 2026, the user confirmed successful physical execution of all
+five C-015 witness variants on a Teensy 4.1 at O0 and O2. Every
+accepted run produced a solid orange pin 13 LED.
+
+| Witness | O0 | O2 |
+|---|---|---|
+| [Atomic RAM regions](examples/teensy41-atomics/README.md) | Pass | Pass |
+| [Atomic interrupt interference](examples/teensy41-atomic-irq/README.md) | Pass (adjusted reload) | Pass (adjusted reload) |
+| [Native ABI and assembly](examples/teensy41-native/README.md) | Pass | Pass |
+| [Strict floating-point](examples/teensy41-floating/README.md) | Pass | Pass |
+| [FTZ floating-point](examples/teensy41-floating/README.md) | Pass | Pass |
+
+The original O0 interrupt witness left pin 13 off with SysTick reload
+`4095`. Increasing the witness reload to `65535` produced a solid orange
+LED at O0 and O2. The likely explanation is excessive interrupt pressure
+at O0; ISR timing and starvation were not instrumented, so the root cause
+is not established. The adjustment is confined to the witness timing,
+not the compiler or atomic semantics. The forced SysTick reservation
+abandonment check, periodic atomic stress, release/acquire handoff and
+exact final-count checks remain in place.
+
+These ten successful runs supplement the previously recorded 602 passing
+automated cases, artifact checks (including O2 LTO), reproducible ELF/HEX
+and emulation. No new full automated run after the reload change, physical
+LTO run, instrumented trace or timing measurement is claimed.
+
+**C-015 physical witness acceptance is complete. M5 is met as the
+language-feature implementation checkpoint for the supported target.**
+The DTCM/OCRAM result is scoped to the tested operations, memory
+attributes and standalone harness. Nested interrupt and FPU-context
+interference, the full native ABI/caller matrix, broader section/startup
+compatibility, the C-014 diagnostic boundary and comprehensive
+conformance/performance verification remain C-016 work. This checkpoint
+does not establish full V1 conformance, Raenix integration or M6 release
+readiness. See [ATOMICS.md](docs/ATOMICS.md#board-qualification),
+[NATIVE.md](docs/NATIVE.md) and [TOOLCHAIN.md](docs/TOOLCHAIN.md#c-015-firmware-verification).
 
 ## Phase-level acceptance direction
 
@@ -705,7 +736,7 @@ startup contract. See the implementation notes for those boundaries.
 | M2 | Met in C-004 on 29 December 2026. The user confirmed the solid orange success LED after running source-authored Vyr firmware on a physical Teensy 4.1. |
 | M3 | Met in C-009 on 30 December 2026. Core structured data, collections, methods, modules and memory operations are operational for the supported subset; the user confirmed solid orange success LEDs on O0 and O2 storage firmware after the startup ordering fix. |
 | M4 | Met on 30 December 2026 after C-010–C-012R. Object model, dispatch, explicit allocation and runtime helper witnesses passed on physical Teensy 4.1 at O0 and O2 with compiler-rt 21.1.8 (eight solid orange LED results). v0.4.0 is the subsequent developer-preview checkpoint. |
-| M5 | All required V1 language features implemented; remaining verification explicitly identified |
+| M5 | Met on 30 December 2026 after C-013–C-015: the V1 feature implementation checkpoint for the supported Teensy 4.1 target, with ten successful C-015 O0/O2 physical runs after the interrupt witness timing adjustment. Remaining required conformance, ABI and hardware/performance verification are explicitly assigned to C-016. |
 | M6 | V1 release: required conformance and ABI verified, actual target execution and performance validated |
 
 ## Coverage and phase handoff

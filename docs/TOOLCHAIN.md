@@ -2,7 +2,7 @@
 
 The current toolchain uses LLVM compiler-rt builtins. Sections 3–6 and 9
 retain the initial C-001 probe and hardware records. See §§11–12 for
-C-012R host and physical verification. LANGUAGE.md defines the target contract, and COMPILER.md
+C-012R host and physical verification and the C-015 firmware verification section below. LANGUAGE.md defines the target contract, and COMPILER.md
 defines the compiler architecture.
 
 ## 1. Setup
@@ -445,7 +445,8 @@ measurements were reported.
 libgcc are no longer required by the default pipeline. The remaining
 memory-helper coverage, native interoperability, atomics qualification,
 full ABI and hardware/performance conformance remain assigned to later
-work packages. Apache 2.0 adoption and the v0.4.0 release remain pending.
+work packages. Apache 2.0 adoption and the v0.4.0 developer-preview
+release subsequently completed the M4 checkpoint.
 
 ## C-015 firmware verification
 
@@ -462,5 +463,39 @@ The [atomic region](../examples/teensy41-atomics/README.md),
 [floating-point](../examples/teensy41-floating/README.md) witnesses have
 O0/O2 manifests. Build the independent native fixtures with
 `examples/teensy41-native/build-fixtures.sh` before the ABI witness.
-Board qualification remains pending. See [atomics](ATOMICS.md) for
-memory-region, exclusives, interrupt and DMA responsibilities.
+See [atomics](ATOMICS.md) for memory-region, exclusives, interrupt and
+DMA responsibilities.
+
+### Hardware acceptance — C-015
+
+On 30 December 2026, the user confirmed successful physical execution of all
+five C-015 witness variants on a Teensy 4.1 at O0 and O2. Every
+accepted run produced a solid orange pin 13 LED.
+
+| Witness | O0 | O2 |
+|---|---|---|
+| [Atomic RAM regions](../examples/teensy41-atomics/README.md) | Pass | Pass |
+| [Atomic interrupt interference](../examples/teensy41-atomic-irq/README.md) | Pass (adjusted reload) | Pass (adjusted reload) |
+| [Native ABI and assembly](../examples/teensy41-native/README.md) | Pass | Pass |
+| [Strict floating-point](../examples/teensy41-floating/README.md) | Pass | Pass |
+| [FTZ floating-point](../examples/teensy41-floating/README.md) | Pass | Pass |
+
+The original O0 interrupt witness left pin 13 off with SysTick reload
+`4095`. Increasing the witness reload to `65535` produced a solid orange
+LED at O0 and O2. The likely explanation is excessive interrupt pressure
+at O0; ISR timing and starvation were not instrumented, so the root cause
+is not established. The adjustment is confined to the witness timing,
+not the compiler or atomic semantics. The forced SysTick reservation
+abandonment check, periodic atomic stress, release/acquire handoff and
+exact final-count checks remain in place.
+
+These ten successful runs supplement the previously recorded 602 passing
+automated cases, artifact checks (including O2 LTO), reproducible ELF/HEX
+and emulation. No new full automated run after the reload change, physical
+LTO run, instrumented trace or timing measurement is claimed.
+
+The runtime and target remain LLVM/compiler-rt 21.1.8 and Cortex-M7
+AAPCS32 VFP. No toolchain version change is required for the witness
+timing adjustment. The full ABI, nested interrupt/FPU-context,
+additional platform memory/section contracts and performance checks
+remain C-016 work.

@@ -63,4 +63,12 @@ d8–d15, and call-boundary stack alignment. It also checks aspect delivery,
 deferred native calls, Thumb addresses, symbol retention and static
 relocations. The [floating witness](../examples/teensy41-floating/README.md)
 checks strict and FTZ numeric behavior without flushing copied values.
-Physical board verification remains pending.
+On 30 December 2026 the user confirmed solid orange pin 13 LEDs on
+a physical Teensy 4.1 at O0 and O2 for the native witness and both strict
+and FTZ floating-point configurations (six successful runs). This covers
+the exercised ABI, assembly, aspect and deferred native-call cases
+and floating-point policy behavior, not all ABI signature classes or
+FP context preservation under nested interrupts. O2 LTO has separate
+artifact verification; physical LTO execution is not claimed. The full
+native caller matrix, platform-context preservation and additional
+section/startup configurations remain C-016 work.

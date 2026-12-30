@@ -10,7 +10,8 @@ dotnet build Vyr.slnx --configuration Release
 For each image, press Program when the loader prompts and observe pin 13
 after reboot. Solid orange signals success. Rapid flashing signals a
 reported failure. An LED that stays off supplies no success indication.
-Physical verification remains pending.
+On 30 December 2026 the user confirmed a solid orange pin 13 LED on a
+physical Teensy 4.1 at O0 and O2 for the covered DTCM/OCRAM operations.
 
 ```sh
 for opt in O0 O2; do
@@ -28,3 +29,7 @@ Inspect `atomic_dtcm` and `atomic_ocram` with
 has a DTCM address in `0x20000000–0x2007ffff`, the latter an OCRAM address
 in `0x20200000–0x2027ffff`. No-init storage is initialized by explicit
 atomic stores in the witness before the first atomic read.
+
+The physical results qualify the exercised RAM operations and harness
+configuration; they do not qualify MMIO, DMA sharing, arbitrary cache
+attributes or every atomic operation. See [ATOMICS.md](../../docs/ATOMICS.md).

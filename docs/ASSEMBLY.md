@@ -40,3 +40,14 @@ A standalone body can be called from Vyr, registered as an eligible
 deferred call, or addressed by its executable symbol. Calling an opaque
 body is conservatively memory-effecting. The [native witness](../examples/teensy41-native/README.md)
 checks the emitted two-instruction body and the Thumb address bit.
+
+## Hardware acceptance — C-015
+
+On 30 December 2026 the user confirmed solid orange pin 13 LEDs at O0
+and O2 for the native witness on a physical Teensy 4.1. This supplements
+host and artifact checks of the inline register constraints and standalone
+body, mixed operand handling, clobbers and executable Thumb addresses.
+The witness does not establish correctness of arbitrary assembly bodies
+or exhaust the ABI and register/context preservation matrix. See
+[NATIVE.md](NATIVE.md#witnesses) and the
+[platform witness](../examples/teensy41-native/README.md).

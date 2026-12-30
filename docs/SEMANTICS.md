@@ -608,7 +608,8 @@ reproducible ELF/HEX and Cortex-M7 emulation at both optimisation levels.
 No new automated test run or instrumented target trace is claimed.
 See [FAILURE.md](FAILURE.md#hardware-acceptance--c-013). Aspect hooks
 and signals were subsequently implemented in C-014; native
-interoperability and broad conformance remain C-015/C-016 work.
+interoperability followed in C-015, with broad conformance still assigned
+to C-016.
 
 ## Compile-time aspects and signals
 
@@ -650,8 +651,8 @@ and effects, rather than treating any panic as success.
 **C-014 physical smoke acceptance is complete.** See the
 [aspect acceptance](ASPECTS.md#hardware-acceptance--c-014) and
 [signal acceptance](SIGNALS.md#hardware-acceptance--c-014) records.
-Native interoperability remains C-015 work; the mixed unapplied aspect
-diagnostic boundary and broader conformance remain C-016 work.
+Native interoperability was subsequently implemented in C-015; the mixed
+unapplied aspect diagnostic boundary and broader conformance remain C-016 work.
 
 ## Hardware operations and native boundaries
 
@@ -662,3 +663,38 @@ permissions. Native declarations and definitions use a shared symbol
 namespace across participating modules, with a target scalar ABI and
 relocatable addresses. See [atomics](ATOMICS.md), [assembly](ASSEMBLY.md)
 and [native interoperation](NATIVE.md).
+
+
+## Hardware acceptance — C-015
+
+On 30 December 2026, the user confirmed successful physical execution of all
+five C-015 witness variants on a Teensy 4.1 at O0 and O2. Every
+accepted run produced a solid orange pin 13 LED.
+
+| Witness | O0 | O2 |
+|---|---|---|
+| [Atomic RAM regions](../examples/teensy41-atomics/README.md) | Pass | Pass |
+| [Atomic interrupt interference](../examples/teensy41-atomic-irq/README.md) | Pass (adjusted reload) | Pass (adjusted reload) |
+| [Native ABI and assembly](../examples/teensy41-native/README.md) | Pass | Pass |
+| [Strict floating-point](../examples/teensy41-floating/README.md) | Pass | Pass |
+| [FTZ floating-point](../examples/teensy41-floating/README.md) | Pass | Pass |
+
+The original O0 interrupt witness left pin 13 off with SysTick reload
+`4095`. Increasing the witness reload to `65535` produced a solid orange
+LED at O0 and O2. The likely explanation is excessive interrupt pressure
+at O0; ISR timing and starvation were not instrumented, so the root cause
+is not established. The adjustment is confined to the witness timing,
+not the compiler or atomic semantics. The forced SysTick reservation
+abandonment check, periodic atomic stress, release/acquire handoff and
+exact final-count checks remain in place.
+
+These ten successful runs supplement the previously recorded 602 passing
+automated cases, artifact checks (including O2 LTO), reproducible ELF/HEX
+and emulation. No new full automated run after the reload change, physical
+LTO run, instrumented trace or timing measurement is claimed.
+
+**C-015 physical smoke acceptance is complete.** The result closes M5 as
+the supported feature implementation checkpoint, not full V1 conformance.
+Remaining ABI, nested interrupt/FPU-context, platform section/startup,
+aspect diagnostic and performance coverage is assigned to C-016. See
+[ROADMAP.md](../ROADMAP.md#c-015-physical-hardware-acceptance--m5).

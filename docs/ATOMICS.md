@@ -54,11 +54,31 @@ periodic interrupts. Only this platform witness enables and masks
 interrupts explicitly. Ordinary atomic operations have no such fallback.
 
 The linker maps OCRAM at `0x20200000` and DTCM at `0x20000000`.
-ELF checks verify distinct region symbols. Both are qualification
-candidates until board results are available. Emulation and instruction
-inspection cannot qualify RT1062 memory, exceptions or cache behavior.
+ELF checks verify distinct region symbols. On 30 December 2026 the user
+confirmed solid orange pin 13 LEDs for both the RAM-region and interrupt
+witnesses at O0 and O2 (four successful runs, with the interrupt witness
+using reload `65535`). DTCM and OCRAM are physically verified for the
+operations and memory configuration exercised by the region witness.
+Emulation and instruction inspection alone cannot qualify RT1062 memory,
+exceptions or cache behavior.
 The platform must supply the required memory attributes and preserve
 the execution context. DMA ownership and cache maintenance are separate
 platform responsibilities. Nested interrupt and FPU-context interference
 remain separate physical coverage.
 [Arm Cortex-M7 exclusive monitor](https://support.arm.com/documentation/ddi0489/d/programmers-model/exclusive-monitor).
+
+### Interrupt witness timing
+
+The original O0 interrupt witness left pin 13 off with SysTick reload
+`4095`. Increasing the witness reload to `65535` produced a solid orange
+LED at O0 and O2. The likely explanation is excessive interrupt pressure
+at O0; ISR timing and starvation were not instrumented, so the root cause
+is not established. The adjustment is confined to the witness timing,
+not the compiler or atomic semantics. The forced SysTick reservation
+abandonment check, periodic atomic stress, release/acquire handoff and
+exact final-count checks remain in place.
+
+The supported qualification is not a guarantee of arbitrary interrupt
+rates, DMA atomicity, cache coherency or every RAM mapping. Nested
+interrupt and FPU-context interference remain C-016 hardware coverage.
+See the [witness README](../examples/teensy41-atomic-irq/README.md).
