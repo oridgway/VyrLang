@@ -74,7 +74,9 @@ at both optimisation levels is now user-confirmed; see the acceptance
 record below.
 
 C-009 extends collections with explicit slice mappings and volatile-qualified
-access. See [storage access and verification](STORAGE.md). Object and
+access. The C-009 mapped-slice witness has also passed physical O0 and O2
+verification; see the C-009 acceptance note below and
+[storage access and verification](STORAGE.md). Object and
 voidable-reference collections, complete errors and general native ABI
 verification remain assigned to later phases.
 
@@ -116,3 +118,29 @@ edge cases. No additional automated test run is claimed.
 
 See the [roadmap](../ROADMAP.md#c-008-physical-hardware-acceptance)
 and [semantic notes](SEMANTICS.md#hardware-acceptance--c-008).
+
+## Hardware acceptance — C-009 collection integration
+
+On 30 December 2026, the user confirmed that both O0 and O2
+`examples/teensy41-storage/main.vyr` images ran successfully on a physical
+Teensy 4.1 after the platform GPIO initialisation ordering fix. Both
+reported a solid orange pin 13 success LED.
+
+The witness derives the address of a static array, round-trips it through
+`usize`, establishes a writable slice of three elements using explicit
+`at` and `length`, writes through the slice, and observes the same storage
+through an explicitly mapped ordinary view. A subsequent grouped writable
+mapping is also observed through that view. This adds physical evidence
+for the integration of C-008 collections with C-009 typed storage and
+address operations.
+
+The separate C-009 automated tests also cover empty mappings, invalid
+counts, alignment, byte-count and exclusive-end overflow and
+`InvalidSliceMapping` panic behaviour. Those cases are not claimed as
+physical board tests. The C-008 and C-009 automated results remain 373 and
+400 passing cases respectively, with no additional regression run
+claimed after the platform fix. Full lifetime and target conformance
+remain later verification tasks.
+
+See [C-009 storage hardware acceptance](STORAGE.md#hardware-acceptance--c-009)
+for the full startup correction and acceptance record.

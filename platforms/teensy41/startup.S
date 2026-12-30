@@ -99,6 +99,7 @@ reset_handler:
     b .Lclear
 
 .Lenter:
+    bl configure_led
     bl __vyr_entry
     cmp r0, #0
     bne signal_failure

@@ -33,8 +33,9 @@ C-007 extends the compiler with [composite types, layouts and enums](COMPOSITES.
 C-008 adds [fixed arrays, qualified slices and inline strings](COLLECTIONS.md).
 C-009 adds [ordinary bindings, mapped storage, qualifiers and addresses](STORAGE.md).
 The respective O0 and O2 physical results are recorded in the
-[C-007 hardware acceptance record](#hardware-acceptance--c-007) and
-[C-008 hardware acceptance record](#hardware-acceptance--c-008) below.
+[C-007 hardware acceptance record](#hardware-acceptance--c-007),
+[C-008 hardware acceptance record](#hardware-acceptance--c-008) and
+[C-009 hardware acceptance record](#hardware-acceptance--c-009) below.
 
 C-006 applies this procedural subset to the participating module graph.
 See [modules and imports](MODULES.md) for cross-module visibility,
@@ -50,8 +51,11 @@ primitives, nominal enums, ordinary types, exact layouts, fixed arrays,
 qualified slice descriptors and inline strings within the implemented
 subset. Callable references retain their existing restrictions.
 Ordinary parameters and readonly locals cannot be assigned; qualified
-slice parameters can be explicitly rebound locally. Mutable locals can
-be explicitly uninitialized, subject to their eligibility rules.
+slice parameters can be explicitly rebound locally. Ordinary access binding
+parameters designate existing storage and cannot be rebound; mutable
+ordinary binding slots can be explicitly rebound. Eligible local and static
+storage can be explicitly uninitialized, subject to placement and access
+qualification rules. See STORAGE.md for the C-009 access semantics.
 The binder warns for provable unwritten reads without making the source
 invalid. Lexical declarations take effect after their initializer, nested
 scopes prohibit shadowing accessible values, and constant initializer
@@ -84,10 +88,10 @@ mandatory diagnostics still run in statically skipped and unreachable
 subexpressions. Expression and statement nesting are bounded for recovery.
 
 Excluded declaration features produce diagnostics. These include object and
-instance members, aggregate and collection categories outside the C-008
-subset, volatile storage, general storage bindings and explicit mappings,
+instance members, aggregate and collection categories outside the C-009
+subset, unsupported storage qualifications, binding or mapping forms,
 explicitly uninitialized static fields outside the supported subset
-(static collections use the platform's .vyr.noinit section), nonempty static
+(eligible static storage without an explicit section uses .vyr.noinit), nonempty static
 field definition-parameter lists, callable-valued properties, nested
 callable signatures, voidable/failable operations, general native
 interop, general defer, and assembly and atomic lowering. Configuration
@@ -104,7 +108,8 @@ logical property name, with independent accessibility and no synthesized
 backing storage. Assignment calls the setter without reading the getter.
 Static fields that request uninitialized storage are rejected in this
 phase because the compiler does not establish its startup placement
-contract.
+contract. This is the historical C-005 restriction; C-008 and C-009
+subsequently implement supported uninitialized static storage.
 
 Callable references are non-nullable target pointers. On Cortex-M7 their
 size and alignment are both four bytes. LLVM's ARM function relocations
@@ -112,7 +117,8 @@ preserve the Thumb bit in stored addresses. Callable signatures are
 canonicalized by result and ordered parameter type identity. Calls through
 storage capture the callee before evaluating the arguments. Relocatable
 method references may initialize supported constants and static fields;
-general linker-address constant evaluation remains deferred.
+general linker-address constant evaluation was deferred at C-005; C-009
+adds supported linker-address constants and relocatable initializers.
 
 The binder computes structural loop and switch outcomes, including reachable
 break, continue, return and fallthrough. A for-loop continue targets the
@@ -356,5 +362,44 @@ edge cases.
 **C-008 physical smoke acceptance is complete.** See
 [COLLECTIONS.md](COLLECTIONS.md#hardware-acceptance--c-008) for the detailed
 record and remaining limitations. General storage bindings, explicit
-address mappings and volatile operations remain C-009 work. No
-additional automated test run is claimed.
+address mappings and volatile operations were deferred at C-008 and are
+now implemented for the C-009 subset. No additional automated test run
+is claimed.
+
+## Hardware acceptance — C-009
+
+On 30 December 2026, the user confirmed successful physical execution
+of the storage witness (`examples/teensy41-storage/main.vyr`) on the
+Teensy 4.1 at both O0 and O2, after correcting a platform startup ordering
+defect.
+
+| Optimisation | Host RAM path and ARM artifact verification | Physical witness after fix |
+|---|---|---|
+| O0 | Passed | User-confirmed solid orange pin 13 LED |
+| O2 | Passed | User-confirmed solid orange pin 13 LED |
+
+Originally, both images produced a rapidly flashing orange pin 13 LED.
+The storage witness reads the GPIO7 direction register to confirm the pin
+is configured for output. The reset handler originally performed that
+configuration after the source entry returned. The fix configures the LED
+before calling `__vyr_entry` and retains the post-success configuration.
+No source language or compiler change was required. The exact initial
+failure code was not captured.
+
+The storage witness exercises ordinary bindings, referent assignment,
+explicit rebinding and parameter forwarding, byte-address arithmetic,
+address/integer round trips, explicit ordinary and slice mappings, aligned
+volatile RAM reads and writes at 8/16/32 bits, static storage and linker
+address constants, and a genuine MMIO read. The standard success LED is
+illuminated after the source entry returns zero.
+
+**C-009 physical smoke acceptance is complete. M3 is achieved** for the
+supported procedural core, structured data and memory operations.
+The recorded clean Release build and all 400 passing xUnit tests, host
+execution and native inspection predate the platform startup fix; no
+additional automated test run is claimed. The physical result is witness
+evidence rather than full target, ABI, lifetime or volatile conformance.
+See [STORAGE.md](STORAGE.md#hardware-acceptance--c-009) for the detailed
+record, and the [roadmap](../ROADMAP.md#c-009-physical-hardware-acceptance--m3)
+for milestone status. Object-reference semantics, allocation and release,
+atomics and general native interoperation retain their later assignments.

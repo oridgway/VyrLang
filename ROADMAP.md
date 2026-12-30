@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-008 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-009 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -23,7 +23,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-006 | Modules, imports, visibility and participating-module resolution | Verified |
 | C-007 | Composite types, layouts and enums | Verified |
 | C-008 | Native arrays, slices and strings | Verified |
-| C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Host and ARM artifacts verified; board witness pending |
+| C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Verified |
 | C-010 | Classes, constructors and embedded composition | Planned |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Planned |
 | C-012 | Allocators, providers, acquisition and release | Planned |
@@ -247,8 +247,8 @@ verified on target.
 **C-007 is complete and hardware-verified for its composite witness.**
 Deferred collections, general storage mappings, volatile operations, error
 contracts and native ABI verification retain their later-phase assignments.
-M1 and M2 remain the original C-004 achievements; M3 remains scheduled
-after the core collections and memory operations work.
+M1 and M2 remain the original C-004 achievements. At C-007, M3 was still
+scheduled after the core collections and memory operations work.
 
 See the [C-007 hardware acceptance record](docs/COMPOSITES.md#hardware-acceptance--c-007).
 ### C-008 — Native arrays, slices and strings
@@ -280,10 +280,9 @@ board result does not establish that all such cases were exercised on
 hardware or that full target conformance has been achieved.
 
 **C-008 is complete and hardware-verified for its collection witness.**
-Explicit address mappings, general storage bindings, volatile operations
-and other deferred features retain their later-phase assignments.
-M1 and M2 remain the original C-004 accomplishments, and M3 remains
-scheduled after C-009.
+Explicit address mappings, general storage bindings and volatile operations
+were deferred at C-008 and are now implemented within the C-009 subset.
+M1 and M2 remain the original C-004 accomplishments.
 
 See the [C-008 hardware acceptance record](docs/COLLECTIONS.md#hardware-acceptance--c-008).
 ### C-009 — Storage access, addresses, qualifiers and lifetime
@@ -291,11 +290,44 @@ See the [C-008 hardware acceptance record](docs/COLLECTIONS.md#hardware-acceptan
 C-009 adds ordinary non-owning bindings, explicit address and slice
 mappings, symbolic relocations, placement, and target-width volatile
 accesses. The clean Release build passed with zero warnings and errors.
-All 400 tests passed with the opt-in toolchain checks enabled. LLVM and ARM artifact checks and the RAM host witness pass
-at O0 and O2. Physical verification and final M3 acceptance remain pending.
+All 400 tests passed with the opt-in toolchain checks enabled. LLVM and ARM
+artifact checks and the RAM host witness passed at O0 and O2. These are the
+recorded automated results from the C-009 implementation before the platform
+startup ordering correction described below.
 See the [storage implementation record](docs/STORAGE.md) and
 [build and flashing instructions](examples/teensy41-storage/README.md).
 
+### C-009 physical hardware acceptance — M3
+
+On 30 December 2026, the user initially reported rapid orange pin 13 LED
+flashing on both O0 and O2 images. Inspection identified a platform
+startup ordering defect: the witness reads GPIO7_GDIR to confirm that pin
+13 is configured as an output, but startup originally configured the LED
+only after the Vyr entry returned. The fix calls `configure_led` before
+`__vyr_entry` in `platforms/teensy41/startup.S`, retaining the existing
+post-success call and failure signalling.
+
+After rebuilding and flashing, the user confirmed that both O0 and O2 ran
+with a solid orange pin 13 LED. This confirms successful execution of the
+storage witness as a whole, including address arithmetic and round trips,
+binding aliasing, rebinding and forwarding, ordinary and slice mappings,
+8/16/32-bit volatile RAM accesses, static storage and linker addresses,
+and the GPIO7 direction-register read.
+
+The initial failure was a platform harness ordering defect; the correction
+did not require a change to the language or compiler. The exact original
+failure code was not independently observed. The physical smoke results
+supplement the recorded 400 automated tests and native artifact checks;
+no new automated regression run after the startup correction is claimed.
+
+**C-009 is complete and hardware-verified for its storage witness. M3 is
+met** for the supported core structured data, collections, methods,
+modules and memory operations subset. General allocation, replacement,
+object-reference lifetime, atomic operations, wider native interoperability
+and full target/ABI conformance retain their later-phase assignments.
+
+See [storage hardware acceptance](docs/STORAGE.md#hardware-acceptance--c-009)
+and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-009).
 C-010 awaits approval.
 
 ## Phase-level acceptance direction
@@ -315,7 +347,7 @@ C-010 awaits approval.
 |---|---|
 | M1 | Met in C-004. Source-authored Vyr produced verified native ARM code and linked Teensy firmware. |
 | M2 | Met in C-004 on 29 December 2026. The user confirmed the solid orange success LED after running source-authored Vyr firmware on a physical Teensy 4.1. |
-| M3 | Core structured data, collections, methods, modules and memory operations operational |
+| M3 | Met in C-009 on 30 December 2026. Core structured data, collections, methods, modules and memory operations are operational for the supported subset; the user confirmed solid orange success LEDs on O0 and O2 storage firmware after the startup ordering fix. |
 | M4 | Object model, dispatch and explicit allocation operational |
 | M5 | All required V1 language features implemented; remaining verification explicitly identified |
 | M6 | V1 release: required conformance and ABI verified, actual target execution and performance validated |

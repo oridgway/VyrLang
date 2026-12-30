@@ -71,7 +71,8 @@ for byte, halfword and word operations at O0 and O2. They run the RAM path
 on a host-retargeted non-PIE executable with target-width static addresses.
 The [Teensy witness](../examples/teensy41-storage/README.md) also reads the
 GPIO7 direction register already configured by startup for digital pin 13.
-Physical execution and final M3 acceptance are pending.
+Physical execution at both optimisation levels is now user-confirmed;
+see the acceptance record below.
 
 General raw reservations and typed-storage replacement, object-reference
 lifetime rules, atomic operations and wider native interoperability remain
@@ -79,3 +80,49 @@ outside this implementation. Arbitrary linker section startup contracts
 require platform support. Nonempty static slice mappings need a
 representation the compiler can validate from a numeric address or known
 static storage.
+
+## Hardware acceptance — C-009
+
+**Date:** 30 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witness:** `examples/teensy41-storage/main.vyr`, using
+`vyr.O0.json` and `vyr.O2.json`.
+
+| Optimisation | Host RAM path and ARM artifact verification | Initial physical result | Physical result after startup fix |
+|---|---|---|---|
+| O0 | Passed | Rapid pin 13 LED flashing | User-confirmed pass; solid orange pin 13 LED |
+| O2 | Passed | Rapid pin 13 LED flashing | User-confirmed pass; solid orange pin 13 LED |
+
+The initial images entered the platform failure indication. The witness
+checks bit 3 of GPIO7_GDIR, but the original reset handler configured the
+LED only after calling `__vyr_entry`. The correction adds a call to
+`configure_led` before that entry call in
+`platforms/teensy41/startup.S`. The existing post-success configuration
+and busy-idle loop are unchanged. This establishes the GPIO prerequisite
+before the witness reads the direction register and leaves the standard
+success/failure indication intact. The exact original failure code was
+not captured; no compiler or normative language change was required.
+
+The user reported that the LED stayed solid after rebuilding and confirmed
+both firmware tests passed. Successful execution covers the witness as a
+whole: aligned no-init RAM, volatile byte, halfword and word access,
+repeated and discarded reads and self-assignment, aliasing and rebinding,
+writable parameter forwarding, address arithmetic and round trips,
+explicit ordinary and slice mappings, static data and an external linker
+address, and the read of the actual GPIO7 direction register.
+
+**C-009 physical smoke acceptance is complete; M3 is achieved.** The
+400 passing xUnit cases, clean Release build, reproducible HEX and native
+artifact inspections are the previously recorded automated evidence. No
+post-fix automated regression run, individual instruction trace or
+independent red bootloader LED observation is claimed.
+
+The physical result does not establish exhaustive lifetime, mapping,
+alignment, volatile ordering, panic, section or native ABI conformance.
+General raw reservations and replacement remain C-012 work, atomic and
+wider native interoperability remain C-015 work, and full conformance and
+performance verification remain C-016 work.
+
+See the [roadmap](../ROADMAP.md#c-009-physical-hardware-acceptance--m3),
+[semantic notes](SEMANTICS.md#hardware-acceptance--c-009) and
+[witness guide](../examples/teensy41-storage/README.md).
