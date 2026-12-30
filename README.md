@@ -100,7 +100,7 @@ The reference development environment is Fedora 43 with:
 
 - .NET SDK 10.0.115 (see [global.json](global.json)).
 - LLVM, Clang and LLD 21.1.8.
-- Compatible ARM GNU libgcc 15.2.0 for freestanding helper routines.
+- LLVM compiler-rt builtins 21.1.8 for Teensy 4.1, built with the setup script below.
 - `teensy_loader_cli` for flashing the reference board.
 
 See the [toolchain guide](docs/TOOLCHAIN.md) for target settings and
@@ -115,7 +115,14 @@ dotnet build Vyr.slnx --configuration Release
 dotnet test --configuration Release
 ```
 
-With the external toolchain installed, build the storage witness:
+Install the per-user builtins archive and check the toolchain.
+
+```sh
+./scripts/setup-compiler-rt.sh
+dotnet run --project src/Vyr.Cli --configuration Release --no-build -- doctor
+```
+
+Build the storage witness with the validated toolchain.
 
 ```sh
 dotnet run --project src/Vyr.Cli --configuration Release --no-build -- build \
@@ -131,6 +138,7 @@ commands for both optimisation levels and physical flashing.
 
 | Example | Demonstrates |
 | --- | --- |
+| [Runtime witness](examples/teensy41-runtime/README.md) | Signed and unsigned 64-bit division and remainder on Teensy 4.1 |
 | [First native program](examples/teensy41-first/main.vyr) | Primitive arithmetic, source entry and panic |
 | [Procedural firmware](examples/teensy41-procedural/README.md) | Control flow, static methods and callable references |
 | [Modules](examples/teensy41-modules/README.md) | Imports and cross-module resolution |

@@ -98,9 +98,9 @@ absence handlers and defer integration remain C-013 work. The cleanup
 ordering infrastructure will need to interleave pending defers with
 incomplete acquisitions when defer is enabled. Native interoperability
 and platform-specific startup placement beyond the supported sections
-remain separate. The baseline LLVM and ARM libgcc toolchain remains in
-use. C-012R, licensing, physical M4 acceptance and the v0.4.0 release
-gate remain pending.
+remain separate. The original hardware acceptance used LLVM and ARM
+libgcc. See the [C-012R toolchain record](TOOLCHAIN.md#11-c-012r-host-verification)
+for the rebuilt witnesses and pending post-migration physical checks.
 
 ## Hardware acceptance — C-012
 

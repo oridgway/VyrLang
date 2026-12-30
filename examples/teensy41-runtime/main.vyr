@@ -1,0 +1,20 @@
+// LANGUAGE §4.5 and §14.6, CONFORMANCE HW-ABI-05 (arithmetic).
+// Read a volatile word before widening so the divisor remains dynamic at O2.
+class[static] Main {
+    private volatile var lowDivisor: u32 = 51;
+    private volatile var signedHigh: i32 = -0x71234568;
+
+    public function[entry] run(): i32 {
+        var divisor: u64 = 4294967296 + (Main.lowDivisor as u64);
+        var unsignedValue: u64 = 0xFEDCBA9876543210;
+        var signedValue: i64 = ((Main.signedHigh as i64) << 32) | 0x76543211;
+        var signedDivisor: i64 = divisor as i64;
+
+        if (unsignedValue / divisor != 0xFEDCBA65) { return 1; }
+        if (unsignedValue % divisor != 0xB05B0FF1) { return 2; }
+        if (signedValue / signedDivisor != -0x71234550) { return 3; }
+        if (signedValue % signedDivisor != -0xFFA4FEFF) { return 4; }
+        return 0;
+    }
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

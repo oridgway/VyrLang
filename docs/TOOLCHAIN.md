@@ -1,31 +1,48 @@
-# Vyr initial target toolchain — C-001
+# Vyr Teensy 4.1 toolchain
 
-**Status:** C-001 is complete. Sections 1–6 record the C-001B host probes. Section 9 records acceptance and the user-confirmed O2 hardware smoke result.
+The current toolchain uses LLVM compiler-rt builtins. Sections 3–6 and 9
+retain the initial C-001 probe and hardware records. See §11 for C-012R
+verification. LANGUAGE.md defines the target contract, and COMPILER.md
+defines the compiler architecture.
 
-Follow LANGUAGE.md for required semantics and COMPILER.md for the accepted architecture. The probes use handwritten LLVM IR and Clang-generated reference IR.
+## 1. Setup
 
-## 1. Selected baseline
+Use .NET SDK 10.0.115 and LLVM, Clang and LLD 21.1.8. The driver checks
+`opt`, `clang`, `llc`, `ld.lld`, `llvm-as`, `llvm-dis`, `llvm-nm`,
+`llvm-objdump`, `llvm-readelf`, `llvm-objcopy` and `llvm-ar`. The setup
+script also needs `clang++`, `llvm-ranlib`, CMake 3.20 or newer, Make
+(or a CMake generator such as Ninja), Bash, curl, tar with xz support and
+sha256sum.
 
-| Component | Version / configuration |
-|---|---|
-| Development host | Fedora 43, x86-64 |
-| .NET SDK | 10.0.115 |
-| LLVM backend (llc) | 21.1.8 |
-| Clang | 21.1.8 (Fedora 21.1.8-6.fc43) |
-| LLD | 21.1.8 |
-| LLVM utilities | opt, llvm-as, llvm-dis, llvm-nm, llvm-objdump, llvm-readelf, llvm-objcopy and llvm-ar present; individual versions to be validated by the future toolchain discovery component |
-| Initial freestanding helper provider | ARM GNU libgcc, 15.2.0 (Fedora 15.2.0-1.fc43) |
-| Multilib | thumb/v7e-m+dp/hard |
-
-The managed compiler emits textual LLVM IR; LLVMSharp is not used. GCC is not used to compile Vyr programs. Its compatible static runtime archive is used initially to satisfy selected native helper symbols. Compiler-rt may be substituted in a future validated configuration.
-
-Fedora's Clang reported a bare-metal compiler-rt builtins path, but that file did not exist on the development machine. Treat the reported path as a candidate, not evidence of installed support. The known working libgcc path was:
-
-```text
-/usr/lib/gcc/arm-none-eabi/15.2.0/thumb/v7e-m+dp/hard/libgcc.a
+```sh
+./scripts/setup-compiler-rt.sh
+dotnet run --project src/Vyr.Cli -- doctor
 ```
 
-Do not hardcode this installation path into the compiler. Discover it once using the matching ARM GCC target flags, or accept an explicitly configured, validated archive. The driver should diagnose missing/incompatible dependencies rather than silently select a host or different ABI library. GCC itself need not be present where the correct archive is explicitly configured.
+For LLVM outside `PATH`, set `VYR_LLVM_DIR` to its bin directory when
+running setup and pass `--llvm-dir` to doctor or set `llvmDirectory` in
+the manifest. Setup caches three pinned release tarballs under
+`build/runtime-source-cache` by default. Set `VYR_RUNTIME_SOURCE_CACHE`
+to use an existing cache for an offline build. The script checks every
+source tarball against its SHA-256 before unpacking.
+
+The script builds the upstream standalone builtins target in Release
+mode with PIC disabled and no target sysroot. The upstream CMake
+architecture name is `armv7em`. Clang compiles with the triple and flags
+in §2 and maps the temporary source path to `/llvm-21.1.8`. This route
+builds the builtins archive alone and needs no root access or ARM GNU
+tools. [Upstream Arm builtins build guide](https://releases.llvm.org/21.1.2/docs/HowToCrossCompileBuiltinsOnArm.html)
+and [LLVM 21.1.8 release assets](https://github.com/llvm/llvm-project/releases/tag/llvmorg-21.1.8).
+
+Setup installs `libclang_rt.builtins-armv7em.a`, its JSON build record
+and the upstream `LICENSE.compiler-rt.txt` in
+`${XDG_DATA_HOME:-$HOME/.local/share}/vyr/toolchains/llvm-21.1.8/teensy41`.
+Keep generated sources and binaries outside version control. The LLVM
+sources use Apache-2.0 with LLVM exceptions. Retain the complete upstream
+license and notices when redistributing the archive or firmware containing
+compiler-rt, including the legacy terms for applicable files. Vyr's own
+license adoption remains a separate release gate.
+[Compiler-rt 21.1.8 license and notices](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/compiler-rt/LICENSE.TXT).
 
 ## 2. Target profile
 
@@ -95,28 +112,24 @@ llvm-readelf -r output.o
 
 The explicit disassembler floating-point features were required to decode vadd.f32 and vadd.f64 in the observed object. A branch appearing to target itself in an unlinked relocatable object may be awaiting relocation; inspect relocation records and final linked code.
 
-## 4. Native helper discovery and linkage
+## 4. Native helper linkage
+
+The original C-001 probe used ARM libgcc 15.2.0. C-012R reruns
+the same probe with the selected compiler-rt archive.
 
 ```sh
-runtime=$(arm-none-eabi-gcc \
-    -mcpu=cortex-m7 \
-    -mthumb \
-    -mfpu=fpv5-d16 \
-    -mfloat-abi=hard \
-    -print-libgcc-file-name)
-
-test -f "$runtime"
-
+runtime="${XDG_DATA_HOME:-$HOME/.local/share}/vyr/toolchains/llvm-21.1.8/teensy41/libclang_rt.builtins-armv7em.a"
 ld.lld -r build/toolchain/vyr-helpers.o "$runtime" \
     -o build/toolchain/vyr-helpers-linked.o
-
 llvm-nm --undefined-only build/toolchain/vyr-helpers-linked.o
-llvm-nm --defined-only build/toolchain/vyr-helpers-linked.o | grep aeabi
+llvm-nm --defined-only build/toolchain/vyr-helpers-linked.o
 ```
 
-Observed: LLVM lowered signed and unsigned 64-bit division to __aeabi_ldivmod and __aeabi_uldivmod. LLD resolved both from the selected archive; no undefined symbols remained in the resulting relocatable object. Weak __aeabi_idiv0 and __aeabi_ldiv0 definitions also became present. These are not Vyr's panic implementation: the compiler must lower the specified checks and failures itself.
-
-This test proves representative helper symbol linkage only. Verify actual helper calling conventions, transitive dependencies and native results before claiming full runtime support. Memory helpers and every other required operation remain subject to separate coverage. Never use a runtime helper as a fallback for a native atomic operation forbidden to use one.
+LLVM lowers dynamic signed and unsigned 64-bit division and remainder
+to `__aeabi_ldivmod` and `__aeabi_uldivmod`. LLVM and Vyr preserve the
+caller-side checks for zero divisors and signed overflow. The helper
+calling convention uses core registers even on the hard-float target.
+Vyr's atomic rules continue to require native atomic lowering.
 
 ## 5. Probe evidence
 
@@ -214,23 +227,23 @@ their unsuffixed names on `PATH`. A configured location that fails validation
 is reported directly. The program returns 0 for a valid toolchain, 1 for a
 failed toolchain check and 2 for invalid arguments or configuration.
 
-Discovery validates the LLVM tools listed in §1 at version 21.1.8 and checks
-that Clang and llc list Thumb support. ARM GCC is resolved by its configured path
-(`tools.arm-none-eabi-gcc`) or by name on `PATH`. Discovery asks version 15.2.0
-for its `thumb/v7e-m+dp/hard` archive using the profile flags in §4. An explicit
-`runtimeArchive` can be used without GCC. Since the archive has no reliable
-self-reported version, the explicit path is accepted for byte-identical copies
-of the verified Fedora archive. Its SHA-256 is
-`7774915784680f6be61d950c6495a3f6c3e2b99948f8e70938dcf55279193a7a`.
-Other installations can use GCC discovery, which checks the GCC version,
-selected multilib, ELF attributes and helper exports.
+Runtime discovery uses an explicit `runtimeArchive` first. Otherwise
+it checks the per-user setup location in §1, then asks the validated Clang
+for its builtins archive path using the target flags and
+`--rtlib=compiler-rt`. A Clang-reported candidate must exist. An
+incompatible archive at a selected path fails validation. The supported
+provider is compiler-rt. The old `tools.arm-none-eabi-gcc` setting and
+the libgcc archive route have been retired.
 
-Both discovery routes check ARM ELF class, byte order and representative
-architecture and hard-float ABI attributes, and report
-`__aeabi_ldivmod` and `__aeabi_uldivmod` when exported. The archive includes
-assembly members without floating-point calling-convention tags. This check
-provides baseline compatibility evidence. Runtime behavior and additional
-helper dependencies require separate verification.
+Validation checks regular archive format, each member's ELF format and
+Armv7E-M Thumb attributes, the applicable FP-D16 and AAPCS VFP tags,
+the compiler-rt marker `__compilerrt_abort_impl`, and both required
+division helper exports. Integer-only assembly members can omit the
+floating-point calling-convention attribute. An explicit archive may
+have any filename. Doctor reports its content SHA-256 and, when a
+matching adjacent `<archive>.json` record is present, its recorded
+version, source and build configuration. Unrecorded provenance appears
+as such in doctor output.
 
 ### Automated host-side regression probes
 
@@ -267,7 +280,7 @@ The new `Firmware` output requires a `linkerScript`. Optional
 archive (`.a`) paths. Both settings resolve relative to the manifest. The
 driver assembles any platform assembly with the target's Clang flags, invokes
 `ld.lld -static --no-undefined --fatal-warnings` with the IR object, native
-inputs and validated libgcc archive, and runs `llvm-objcopy -O ihex` after a
+inputs and validated compiler-rt archive, and runs `llvm-objcopy -O ihex` after a
 successful link. Firmware builds return ELF bytes and HEX text. Retention adds
 `firmware.elf`, `firmware.hex` and `firmware.map` alongside the intermediate
 files. See the [Teensy 4.1 harness guide](../platforms/teensy41/README.md)
@@ -322,3 +335,64 @@ object, link and HEX stages. `vyrc build` selects source input and `emit-ir`
 prints verified generated IR. See the [source compilation guide](SEMANTICS.md)
 for the source-authored witness, the exact build commands, and the
 distinction between the C-001 board run and C-004 host evidence.
+
+## 11. C-012R host verification
+
+The Release build finished with zero warnings and errors on Fedora 43.
+The managed suite passed 464 cases with 35 opt-in cases skipped.
+The complete opt-in run passed all 499 cases. Two independent setup
+runs from the cached upstream release assets built identical archives.
+
+```text
+compiler-rt archive SHA-256
+46d9da4ad5c8bd17f6910fc3e8f2d324d41bebc8e96fc402750ae86eb1735e4e
+```
+
+The inventory below covers native undefined references before linking.
+Each row holds at both O0 and O2.
+
+| Input | Compiler-generated native helper references | Other native boundary references |
+|---|---|---|
+| `vyr-helpers.ll` and the source runtime witness | `__aeabi_ldivmod`, `__aeabi_uldivmod` | None |
+| `platforms/teensy41/smoke.ll` | Both division helpers | `smoke_noinit` and `smoke_panic_handler` from startup |
+| First native source witness | `__aeabi_ldivmod` | None |
+| Storage witness | None | `__data_start` from the linker script |
+| Remaining toolchain fixtures and procedural, composite, collection and module witnesses | None | None |
+| C-010 class, C-011 dispatch and C-012 allocator witnesses | None | None |
+
+The Vyr-produced entry, panic, copy and metadata routines and application
+allocator functions are defined within the Vyr output. Board startup,
+flash records and memory layout are platform inputs. Representative
+images needed no application-provided external symbols. The opt-in
+unresolved native symbol test still requires the final link to reject
+a missing external definition.
+
+A supplementary Clang probe at both levels lowered i64-to-f64,
+u64-to-f32, f64-to-i64 and f32-to-u64 conversions to `__aeabi_l2d`,
+`__aeabi_ul2f`, `__aeabi_d2lz` and `__aeabi_f2ulz`. Compiler-rt
+resolved all four. The same probe showed that its `__aeabi_memcpy`,
+`__aeabi_memmove` and `__aeabi_memset` wrappers depend on plain
+`memcpy`, `memmove` and `memset`. The current Vyr aggregate paths
+emit their own copy and clear routines. The representative Vyr and IR
+fixtures did not need the wrappers or their dependencies. Future
+inputs that require them need matching freestanding definitions in
+their native link inputs.
+
+All inspected firmware ELF files had no undefined symbols. The opt-in
+firmware tests check native instructions, ELF segment layout and HEX
+record checksums and payloads. Independent builds of the runtime, class,
+dispatch and allocator witnesses reproduced ELF and HEX bytes at each
+optimisation level. An LLVM-only `PATH` was used for the witness builds.
+The O2 runtime build subprocess trace showed Clang, LLD and LLVM
+utilities, and its map attributed the helper code to compiler-rt.
+With the user archive absent and GCC on the normal development `PATH`,
+doctor reported the missing Clang candidate and the setup command.
+
+Unicorn 2.1.4 in Cortex-M7 mode ran the linked runtime witness entry at
+both levels from the ELF load segments. Both AAPCS division entry points
+executed and all four arithmetic checks passed. Changing the initialized
+divisor word from 51 to 52 produced the expected nonzero result at both
+levels. This covers the linked calling convention and arithmetic in an
+emulator. The board boot and LED behaviour remain pending with the
+[physical test instructions](../examples/teensy41-runtime/README.md).
+C-010, C-011 and C-012 also need post-migration board runs for M4.

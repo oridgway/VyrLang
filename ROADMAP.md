@@ -33,7 +33,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-010 | Classes, constructors and embedded composition | Verified |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Verified |
 | C-012 | Allocators, providers, acquisition and release | Verified |
-| C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Planned |
+| C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Host-verified, physical pending |
 | C-013 | Voidability, recoverable failure, panic and defer | Planned |
 | C-014 | Compile-time aspects and signals | Planned |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Planned |
@@ -455,64 +455,31 @@ conformance remain later work.
 
 See the [allocator hardware acceptance record](docs/ALLOCATORS.md#hardware-acceptance--c-012)
 and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-012).
-C-012R awaits approval.
-
 ## C-012R — Runtime dependency migration
 
-**Status:** Planned. **Schedule:** After C-012, before final M4 acceptance
-and the v0.4.0 release. This is a toolchain engineering work package, not
-a new language feature or a change to the V1 specification.
+**Status:** Implementation and host verification complete. Physical
+Teensy 4.1 verification remains pending at O0 and O2.
 
-The initial Teensy toolchain uses the ARM GNU libgcc archive because a
-compatible bare-metal compiler-rt builtins archive was unavailable in the
-reference Fedora LLVM installation. Preserve that working baseline until
-the replacement is verified. The goal is to remove the mandatory ARM GNU
-toolchain dependency and use LLVM compiler-rt builtins as the default
-runtime helper provider for the supported Cortex-M7 target.
+The Teensy pipeline now discovers and validates pinned LLVM 21.1.8
+compiler-rt builtins. The per-user setup script builds reproducible
+bare-metal archives. The runtime path is configurable and the legacy
+ARM GNU discovery and link route has been removed.
 
-### Work packages
+Release verification passed 464 managed cases with 35 opt-in cases
+skipped, and all 499 cases with the toolchain suite enabled. At O0 and
+O2 the representative firmware linked with no undefined symbols.
+Independent runtime, class, dispatch and allocator builds reproduced
+their ELF and HEX bytes. Cortex-M7 emulation exercised the runtime
+witness's signed and unsigned division and remainder at both levels.
+The [toolchain record](docs/TOOLCHAIN.md#11-c-012r-host-verification)
+lists the helper inventory, archive provenance and remaining memory
+helper coverage.
 
-1. **C-012R-A — Runtime inventory.** Inventory helper dependencies in
-   representative O0 and O2 objects and linked firmware, including
-   existing 64-bit signed/unsigned division and remainder, plus any helpers
-   introduced by C-010–C-012. Identify compiler-generated helper symbols,
-   Vyr-required native boundaries and platform-owned functions separately.
-2. **C-012R-B — Compatible compiler-rt builtins.** Obtain or reproducibly
-   build a pinned compiler-rt builtins archive compatible with the selected
-   LLVM version, Thumb-2 Cortex-M7, little-endian ELF32, fpv5-d16 and
-   hard-float AAPCS32 VFP ABI. Verify the archive's actual contents,
-   target attributes and helper availability. Do not treat a reported
-   resource path as proof of availability or substitute an incompatible
-   host archive. Do not write a new arithmetic runtime merely to avoid
-   using a standard helper implementation.
-3. **C-012R-C — Driver and configuration.** Make validated compiler-rt
-   discovery or explicit configuration the default. Retain existing
-   libgcc support temporarily as an explicit alternative if still needed,
-   but do not require arm-none-eabi-gcc or libgcc for the default build
-   and firmware path. Missing or incompatible helpers must fail with
-   actionable diagnostics; never silently fall back to an unvalidated
-   provider. Preserve the external LLVM/textual IR architecture.
-4. **C-012R-D — Verification.** Run the complete opt-in host regression
-   suite and native artifact inspections for both optimisation levels.
-   Verify helper arithmetic results, calling conventions, symbol
-   resolution, linker placement, startup and absence of unexpected
-   dependencies. Rebuild representative prior firmware and the M4
-   witnesses with compiler-rt, inspect their ELF/HEX artifacts and test
-   reproducibility. Confirm the default builds do not rely on ARM GNU
-   tools or libgcc. Verify on the physical Teensy 4.1 at O0 and O2,
-   including at least one helper-dependent witness.
-5. **C-012R-E — Documentation and acceptance.** Update the toolchain guide,
-   setup instructions, configuration and tests, record actual versions,
-   library provenance, licensing and remaining optional dependencies.
-   If a required helper or ABI path cannot be validated, stop and record
-   the blocking defect rather than claiming migration complete.
-
-**Acceptance:** compiler-rt supplies the required helpers for the supported
-subset; the default Teensy firmware pipeline succeeds without libgcc or
-ARM GCC; previous regressions pass; O0/O2 native and physical tests pass.
-Any optional legacy libgcc route must be clearly documented as such.
-Full ABI, native interoperability and hardware/performance verification
-retain their C-015/C-016 assignments.
+Use the [runtime witness instructions](examples/teensy41-runtime/README.md)
+for physical O0 and O2 checks. The post-migration C-010 through C-012
+board checks and physical M4 acceptance remain open. Full native
+interoperability and hardware performance verification remain assigned
+to C-015/C-016. Apache 2.0 adoption and v0.4.0 release gates remain open.
 
 ## M4 and v0.4.0 release gate
 
@@ -564,7 +531,7 @@ Release only after the following are complete:
 - [x] C-010 — Classes, constructors and embedded composition (host and physical O0/O2 witness verification complete).
 - [x] C-011 — Inheritance, class polymorphism, interfaces and metadata (host and physical O0/O2 witness verification complete).
 - [x] C-012 — Allocators, providers, acquisition and release (host and physical O0/O2 witness verification complete).
-- [ ] C-012R — Runtime dependency migration.
+- [ ] C-012R — Runtime dependency migration (host verified, physical O0/O2 pending).
 - [ ] Clean Release build and complete automated regression suite,
       including opt-in LLVM/toolchain checks.
 - [ ] M4 physical hardware verification at O0 and O2.

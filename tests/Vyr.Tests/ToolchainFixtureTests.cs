@@ -8,9 +8,63 @@ namespace Vyr.Tests;
 public sealed class ToolchainFixtureTests : IDisposable
 {
     public static bool Enabled => Environment.GetEnvironmentVariable("VYR_TEST_TOOLCHAIN") == "1";
-    private const string SkipReason = "Set VYR_TEST_TOOLCHAIN=1 with the pinned LLVM and ARM libgcc installed.";
+    private const string SkipReason = "Set VYR_TEST_TOOLCHAIN=1 with the pinned LLVM and compiler-rt installed.";
     private readonly DirectoryInfo _workspace = Directory.CreateTempSubdirectory("vyr-probes-");
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    [Fact(Skip = SkipReason, SkipUnless = nameof(Enabled))]
+    public async Task RuntimeDiscoveryAcceptsAnExplicitCopyAndRejectsIncompatibleArchives()
+    {
+        var configuration = new CompilationConfiguration();
+        var discovered = await ToolchainDiscovery.InspectAsync(configuration, Cancellation);
+        Assert.True(discovered.Success, string.Join(Environment.NewLine, discovered.Diagnostics));
+        Assert.Equal("LLVM compiler-rt builtins", discovered.Runtime.Provider);
+        Assert.DoesNotContain(discovered.Tools, tool => tool.Name == "arm-none-eabi-gcc");
+
+        var explicitArchive = Path.Combine(_workspace.FullName, "explicit builtins.a");
+        File.Copy(discovered.Runtime.Archive!, explicitArchive);
+        var explicitReport = await ToolchainDiscovery.InspectAsync(configuration with { RuntimeArchive = explicitArchive }, Cancellation);
+        Assert.True(explicitReport.Success, string.Join(Environment.NewLine, explicitReport.Diagnostics));
+        Assert.Equal(explicitArchive, explicitReport.Runtime.Archive);
+        Assert.Equal(discovered.Runtime.Sha256, explicitReport.Runtime.Sha256);
+
+        async Task Run(string name, params string[] arguments)
+        {
+            var path = discovered.Tools.Single(tool => tool.Name == name).Path!;
+            var result = await ToolProcess.RunAsync(path, arguments, Cancellation);
+            Assert.Null(result.Diagnostic);
+        }
+
+        var source = Path.Combine(_workspace.FullName, "marker.c");
+        await File.WriteAllTextAsync(source, "void __compilerrt_abort_impl(void) {}\n", Cancellation);
+        var obj = Path.Combine(_workspace.FullName, "marker.o");
+        foreach (var target in new[] { "host", "soft", "hard" })
+        {
+            var flags = target == "host" ? Array.Empty<string>() :
+                new[] { "--target=thumbv7em-unknown-none-eabihf", "-mcpu=cortex-m7", "-mfpu=fpv5-d16",
+                    $"-mfloat-abi={target}" };
+            await Run("clang", [.. flags, "-ffreestanding", "-c", source, "-o", obj]);
+            var invalidArchive = Path.Combine(_workspace.FullName, target + ".a");
+            await Run("llvm-ar", "rcs", invalidArchive, obj);
+            var invalid = await ToolchainDiscovery.InspectAsync(configuration with { RuntimeArchive = invalidArchive }, Cancellation);
+            Assert.False(invalid.Runtime.Valid);
+            Assert.Equal(invalidArchive, invalid.Runtime.Archive);
+            Assert.Contains(invalid.Diagnostics, error => error.Message.Contains("does not export '__aeabi_ldivmod'", StringComparison.Ordinal));
+            Assert.Equal(target != "hard", invalid.Diagnostics.Any(error =>
+                error.Message.Contains("Expected ELF32", StringComparison.Ordinal)));
+
+            if (target == "soft")
+            {
+                var mixed = Path.Combine(_workspace.FullName, "mixed.a");
+                File.Copy(discovered.Runtime.Archive!, mixed);
+                await Run("llvm-ar", "r", mixed, obj);
+                var mixedReport = await ToolchainDiscovery.InspectAsync(configuration with { RuntimeArchive = mixed }, Cancellation);
+                Assert.False(mixedReport.Runtime.Valid);
+                Assert.Equal(discovered.Runtime.Helpers, mixedReport.Runtime.Helpers);
+                Assert.Contains(mixedReport.Diagnostics, error => error.Message.Contains("Expected ELF32", StringComparison.Ordinal));
+            }
+        }
+    }
 
     // Host-side ABI and instruction probes for LANGUAGE §§14.6–14.10.
     // CV-03, CV-52 and CV-59 provide related language vectors for later phases.

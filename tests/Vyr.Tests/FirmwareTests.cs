@@ -9,7 +9,7 @@ namespace Vyr.Tests;
 
 public sealed class FirmwareTests : IDisposable
 {
-    private const string SkipReason = "Set VYR_TEST_TOOLCHAIN=1 with the pinned LLVM and ARM libgcc installed.";
+    private const string SkipReason = "Set VYR_TEST_TOOLCHAIN=1 with the pinned LLVM and compiler-rt installed.";
     private const uint FlashBase = 0x60000000;
     private const uint FlashLimit = FlashBase + 7936 * 1024;
     private const uint DtcBase = 0x20000000;
@@ -86,7 +86,8 @@ public sealed class FirmwareTests : IDisposable
 
         var map = await File.ReadAllTextAsync(Path.Combine(directory, "firmware.map"), Cancellation);
         Assert.Matches($@"(?m)^\s*20000000\s+{symbols["__data_load"]:x}\s+\S+\s+\d+\s+\.data\s*$", map);
-        Assert.Contains("libgcc.a(", map);
+        Assert.Contains($"{toolchain.Runtime.Archive}(", map);
+        Assert.DoesNotContain("libgcc.a(", map);
         Assert.Contains("__vyr_panic", map);
 
         var bytes = ReadHex(firmware.Hex);

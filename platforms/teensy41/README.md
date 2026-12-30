@@ -7,7 +7,7 @@ separate signing workflow. [PJRC Teensy code security](https://www.pjrc.com/teen
 
 ## Build and flash manually
 
-From the repository root with LLVM 21.1.8 and ARM libgcc 15.2.0 installed:
+From the repository root with [LLVM and compiler-rt builtins 21.1.8](../../docs/TOOLCHAIN.md#1-setup) installed.
 
 ```sh
 dotnet run --project src/Vyr.Cli --configuration Release -- build-ir \

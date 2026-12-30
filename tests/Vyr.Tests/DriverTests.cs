@@ -23,7 +23,7 @@ public sealed class DriverTests : IDisposable
               "artifactDirectory": "build/probe",
               "llvmDirectory": "llvm/bin",
               "tools": { "clang": "somewhere/clang" },
-              "runtimeArchive": "runtime/libgcc.a"
+              "runtimeArchive": "runtime/libclang_rt.builtins.a"
             }
             """);
         Assert.Null(result.Diagnostic);
@@ -36,7 +36,7 @@ public sealed class DriverTests : IDisposable
         Assert.Equal(At("build/probe"), config.ArtifactDirectory);
         Assert.Equal(At("llvm/bin"), config.LlvmDirectory);
         Assert.Equal(At("somewhere/clang"), config.ToolPaths["clang"]);
-        Assert.Equal(At("runtime/libgcc.a"), config.RuntimeArchive);
+        Assert.Equal(At("runtime/libclang_rt.builtins.a"), config.RuntimeArchive);
     }
 
     [Theory]
@@ -51,6 +51,7 @@ public sealed class DriverTests : IDisposable
     [InlineData("""{"tools":{"clang":" "}}""")]
     [InlineData("""{"tools":{"clang":"one","clang":"two"}}""")]
     [InlineData("""{"tools":{"sh":"bin/sh"}}""")]
+    [InlineData("""{"tools":{"arm-none-eabi-gcc":"bin/arm-none-eabi-gcc"}}""")]
     [InlineData("""{"target":"host","target":"teensy41"}""")]
     [InlineData("""{"target": """)]
     public void InvalidManifestProducesAConfigurationDiagnostic(string json)
@@ -91,7 +92,7 @@ public sealed class DriverTests : IDisposable
         {
             LlvmDirectory = At("missing LLVM"),
             ToolPaths = new Dictionary<string, string> { ["opt"] = opt },
-            RuntimeArchive = At("wrong libgcc.a"),
+            RuntimeArchive = At("wrong builtins.a"),
         };
         File.WriteAllText(config.RuntimeArchive, "not an archive");
         var report = await new CompilationDriver(config).InspectToolchainAsync(TestContext.Current.CancellationToken);
@@ -101,6 +102,30 @@ public sealed class DriverTests : IDisposable
             diagnostic.Code == "VYR1101");
         Assert.Contains(report.Tools, tool => tool is { Name: "opt", Version: "21.1.80", Valid: false } && tool.Path == opt);
         Assert.Contains(report.Tools, tool => tool.Name == "clang" && !tool.Valid && tool.Path == At("missing LLVM/clang"));
+    }
+
+    [Fact]
+    public async Task MissingCompilerRtDoesNotDiscoverGcc()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        var missing = At("missing builtins.a");
+        var gcc = At("gcc");
+        File.WriteAllText(gcc, "#!/bin/sh\nexit 99\n");
+        File.SetUnixFileMode(gcc, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var config = new CompilationConfiguration
+        {
+            LlvmDirectory = _workspace.FullName,
+            ToolPaths = new Dictionary<string, string> { ["arm-none-eabi-gcc"] = gcc },
+            RuntimeArchive = missing,
+        };
+        var report = await ToolchainDiscovery.InspectAsync(config, TestContext.Current.CancellationToken);
+        Assert.False(report.Runtime.Valid);
+        Assert.DoesNotContain(report.Tools, tool => tool.Name == "arm-none-eabi-gcc");
+        Assert.DoesNotContain(report.Diagnostics, diagnostic => diagnostic.Path == gcc);
+        Assert.Contains(report.Diagnostics, diagnostic => diagnostic.Path == missing &&
+            diagnostic.Message.Contains("setup-compiler-rt.sh", StringComparison.Ordinal));
     }
 
     private string At(string name) => Path.Combine(_workspace.FullName, name);

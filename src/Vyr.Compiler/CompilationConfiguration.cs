@@ -61,7 +61,7 @@ public static class ProjectConfiguration
             var tools = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var (name, value) in manifest.Tools)
             {
-                if (!ToolchainDiscovery.LlvmTools.Contains(name) && name != ToolchainDiscovery.ArmGcc)
+                if (!ToolchainDiscovery.LlvmTools.Contains(name))
                     throw new FormatException($"Unknown tool '{name}'.");
                 tools.Add(name, Resolve(value, $"tools.{name}"));
             }

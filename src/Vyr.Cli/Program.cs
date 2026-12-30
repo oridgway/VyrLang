@@ -201,7 +201,13 @@ internal static class Program
             Console.WriteLine($"{tool.Name}: {tool.Version ?? "unknown version"} ({tool.Path ?? "missing"}) [{(tool.Valid ? "OK" : "unavailable or incompatible")}]");
 
         var runtime = report.Runtime;
-        Console.WriteLine($"Runtime: ARM libgcc {runtime.Version ?? "unknown version"} ({runtime.Archive ?? "missing"}), required {ToolchainDiscovery.RuntimeVersion} [{(runtime.Valid ? "OK" : "unavailable or incompatible")}]");
+        Console.WriteLine($"Runtime: {runtime.Provider} {runtime.Version ?? "(version unrecorded)"} ({runtime.Archive ?? "missing"}) [{(runtime.Valid ? "OK" : "unavailable or incompatible")}]");
+        if (runtime.Source is { } source)
+            Console.WriteLine($"Runtime source: {source}");
+        if (runtime.Configuration is { } buildConfiguration)
+            Console.WriteLine($"Runtime build: {buildConfiguration}");
+        if (runtime.Sha256 is { } sha256)
+            Console.WriteLine($"Runtime SHA-256: {sha256}");
         Console.WriteLine($"Runtime helper exports: {(runtime.Helpers.Count == 0 ? "none verified" : string.Join(", ", runtime.Helpers))}");
         foreach (var diagnostic in report.Diagnostics)
             PrintDiagnostic(diagnostic);

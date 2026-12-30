@@ -36,8 +36,8 @@ public sealed class TargetProfile
             ["address"] = 32, ["f32"] = 32,
         });
 
-    internal string[] GccFlags => [$"-mcpu={Cpu}", "-mthumb", $"-mfpu={Fpu}", $"-mfloat-abi={FloatAbi}"];
+    private string[] MachineFlags => [$"-mcpu={Cpu}", "-mthumb", $"-mfpu={Fpu}", $"-mfloat-abi={FloatAbi}"];
     internal string[] ClangFlags =>
-        [$"--target={ClangTarget}", .. GccFlags, "-ffreestanding", "-fno-unwind-tables",
+        [$"--target={ClangTarget}", .. MachineFlags, "-ffreestanding", "-fno-unwind-tables",
          "-fno-asynchronous-unwind-tables"];
 }

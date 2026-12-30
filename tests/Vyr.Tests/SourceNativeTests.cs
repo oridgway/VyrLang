@@ -7,7 +7,7 @@ namespace Vyr.Tests;
 
 public sealed partial class SourceNativeTests : IDisposable
 {
-    private const string SkipReason = "Set VYR_TEST_TOOLCHAIN=1 with the pinned LLVM and ARM libgcc installed.";
+    private const string SkipReason = "Set VYR_TEST_TOOLCHAIN=1 with the pinned LLVM and compiler-rt installed.";
     private readonly DirectoryInfo _workspace = Directory.CreateTempSubdirectory("vyr-native-source-");
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -42,7 +42,7 @@ public sealed partial class SourceNativeTests : IDisposable
         Assert.Contains("fadd float", raw);
         Assert.Contains("call void @__vyr_panic(i32 2, i32 0)", raw);
         Assert.Contains("target triple = \"thumbv7em-unknown-none-eabihf\"", raw);
-        Assert.Contains("libgcc.a(", await File.ReadAllTextAsync(Path.Combine(directory, "firmware.map"), Cancellation));
+        Assert.Contains($"{toolchain.Runtime.Archive}(", await File.ReadAllTextAsync(Path.Combine(directory, "firmware.map"), Cancellation));
 
         var headers = await Run(toolchain, "llvm-readelf", "-h", "-A", obj);
         Assert.Contains("Machine:                           ARM", headers);
@@ -56,6 +56,47 @@ public sealed partial class SourceNativeTests : IDisposable
         Assert.Contains("vadd.f32", disassembly);
         Assert.Contains("60001000", await Run(toolchain, "llvm-readelf", "-h", elf));
         Assert.EndsWith(":00000001FF", firmware.Hex.TrimEnd());
+    }
+
+    // LANGUAGE §§4.5 and 14.6, CONFORMANCE HW-ABI-05 (arithmetic).
+    [Theory(Skip = SkipReason, SkipType = typeof(ToolchainFixtureTests), SkipUnless = nameof(ToolchainFixtureTests.Enabled))]
+    [InlineData(OptimizationLevel.O0)]
+    [InlineData(OptimizationLevel.O2)]
+    public async Task RuntimeWitnessRetainsDynamicDivisionAndLinksBothAapcsHelpers(OptimizationLevel optimization)
+    {
+        var platform = Path.Combine(AppContext.BaseDirectory, "platforms", "teensy41");
+        var input = Path.Combine(AppContext.BaseDirectory, "fixtures", "semantic", "runtime.vyr");
+        var source = Assert.IsType<SourceText>(SourceText.ReadFile(input).Source);
+        var driver = new CompilationDriver(new CompilationConfiguration
+        {
+            Optimization = optimization,
+            Output = OutputKind.Firmware,
+            ArtifactDirectory = _workspace.FullName,
+            LinkerScript = Path.Combine(platform, "smoke.ld"),
+            NativeInputs = [Path.Combine(platform, "boot.S"), Path.Combine(platform, "startup.S")],
+        });
+        var result = await driver.BuildSourceAsync(source, Cancellation);
+        SemanticTests.Valid(result.Semantics);
+        var native = Assert.IsType<IrBuildResult>(result.Native);
+        Assert.True(native.Success, string.Join(Environment.NewLine, native.Diagnostics));
+        var directory = Assert.IsType<string>(native.ArtifactDirectory);
+        var ir = await File.ReadAllTextAsync(Path.Combine(directory, "optimized.ll"), Cancellation);
+        Assert.Contains("load volatile i32", ir);
+        var toolchain = await driver.InspectToolchainAsync(Cancellation);
+        var obj = Path.Combine(directory, "output.o");
+        var elf = Path.Combine(directory, "firmware.elf");
+        var map = await File.ReadAllTextAsync(Path.Combine(directory, "firmware.map"), Cancellation);
+        var symbols = await Run(toolchain, "llvm-nm", "--undefined-only", obj);
+        var disassembly = await Run(toolchain, "llvm-objdump", "-d", "--mcpu=cortex-m7", elf);
+        foreach (var helper in new[] { "__aeabi_ldivmod", "__aeabi_uldivmod" })
+        {
+            Assert.Contains(helper, symbols);
+            Assert.Matches($@"\bbl\s+[^\n]*<{helper}>", disassembly);
+        }
+        Assert.Contains($"{toolchain.Runtime.Archive}(", map);
+        Assert.DoesNotContain("libgcc.a(", map);
+        Assert.Empty((await Run(toolchain, "llvm-nm", "--undefined-only", elf)).Trim());
+        Assert.EndsWith(":00000001FF", Assert.IsType<FirmwareImage>(native.Firmware).Hex.TrimEnd());
     }
 
     // Host execution validates scalar LLVM semantics and the selected panic
