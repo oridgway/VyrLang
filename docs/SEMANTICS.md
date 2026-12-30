@@ -30,6 +30,8 @@ hardware result applies to the separate handwritten IR image.
 ## Supported semantics
 
 C-007 extends the compiler with [composite types, layouts and enums](COMPOSITES.md).
+The O0 and O2 physical results are recorded in the
+[C-007 hardware acceptance record](#hardware-acceptance--c-007) below.
 
 C-006 applies this procedural subset to the participating module graph.
 See [modules and imports](MODULES.md) for cross-module visibility,
@@ -37,12 +39,13 @@ constant dependencies and the C-006 artifact tests. The subsequent
 physical results are recorded in the [C-006 hardware acceptance record](#hardware-acceptance--c-006)
 below.
 
-The single-module path supports static classes, primitive module and class
-constants, initialized static fields, primitive getter/setter properties,
+The participating-module procedural path supports static classes, module
+and class constants, initialized static fields, getter/setter properties,
 and ordinary methods of static classes with direct and indirect calls.
-Locals, parameters and returns support primitives and callable references
-with primitive signatures. Parameters and readonly
-locals cannot be assigned. Mutable locals can be explicitly uninitialized.
+Locals, parameters, returns and supported callable signatures include
+primitives, nominal enums, ordinary types and exact layouts within the
+implemented subset. Callable references retain their existing restrictions.
+Parameters and readonly locals cannot be assigned. Mutable locals can be explicitly uninitialized.
 The binder warns for provable unwritten reads without making the source
 invalid. Lexical declarations take effect after their initializer, nested
 scopes prohibit shadowing accessible values, and constant initializer
@@ -64,14 +67,15 @@ and fields support the native panic boundary.
 
 Statements include local declarations, assignment, invocation, discard,
 returns, static assertion, if/else, while, for, break, continue, and
-integer and character switches without fallthrough.
+integer, character and enum switches without fallthrough.
 Return coverage uses structural reachability and only prunes a condition
 that is fully evaluable under the source constant rules. Binding and
 mandatory diagnostics still run in statically skipped and unreachable
 subexpressions. Expression and statement nesting are bounded for recovery.
 
 Excluded declaration features produce diagnostics. These include object and
-instance members, general aggregates and collections, volatile storage,
+instance members, aggregate categories outside the C-007 subset,
+collections, volatile storage,
 general bindings, explicitly uninitialized static fields, nonempty static
 field definition-parameter lists, callable-valued properties, nested
 callable signatures, voidable/failable operations, general native
@@ -294,6 +298,29 @@ whole at both optimisation levels. It does not independently verify every
 generated instruction, all filesystem resolution and visibility cases,
 or full native ABI and target conformance. The deferred nominal type,
 failure, aspect, signal, allocator and representation dependency coverage
-described in MODULES.md remains assigned to subsequent phases. The red
+described in MODULES.md was deferred at C-006; C-007 adds the supported
+nominal type, aggregate representation and export-visibility cases, with
+remaining coverage assigned to subsequent phases. The red
 bootloader LED state and instrumented execution traces were not separately
 reported for these runs.
+
+## Hardware acceptance — C-007
+
+On 29 December 2026, the user confirmed successful physical execution
+of the composite witness (`examples/teensy41-composites/main.vyr`) at
+both O0 and O2 on the Teensy 4.1.
+
+The recorded Release build and all 349 automated cases passed; host
+execution and ARM artifacts were verified for both optimisation levels.
+The new hardware result confirms the source witness as a whole, including
+its representation assertions, composite initialisation and copying,
+aggregate callable/property values, and enum checks. It is not exhaustive
+target verification of aggregate representations, padding, internal
+or native ABI behaviour and individual instructions.
+
+**C-007 physical smoke acceptance is complete.** The detailed record
+and remaining limitations are in
+[COMPOSITES.md](COMPOSITES.md#hardware-acceptance--c-007).
+Collections, general mappings and volatile operations, instance types,
+error contracts and full native ABI checks remain later work.
+No additional automated test run is claimed.

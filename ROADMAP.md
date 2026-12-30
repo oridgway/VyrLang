@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001, C-004, C-005 and C-006 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-007 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -21,7 +21,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-004 | Symbols, primitive typing, constant evaluation, basic lowering and native code generation | Verified |
 | C-005 | Expressions, control flow, static methods and early native execution | Verified |
 | C-006 | Modules, imports, visibility and participating-module resolution | Verified |
-| C-007 | Composite types, layouts and enums | Implemented and verified on host; board witness pending |
+| C-007 | Composite types, layouts and enums | Verified |
 | C-008 | Native arrays, slices and strings | Planned |
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Planned |
 | C-010 | Classes, constructors and embedded composition | Planned |
@@ -224,10 +224,33 @@ C-007A–H implement nominal values, target representations, initialisation
 and copying, checked enum conversions, and aggregate lowering and code
 generation. The Release build passed with zero warnings and errors. All
 349 tests passed with opt-in toolchain checks. The O0 and O2 composite
-witnesses passed host execution and ARM artifact checks. Physical execution
-on Teensy 4.1 is pending. See [composite implementation and test coverage](docs/COMPOSITES.md)
-and the [witness build and flashing guide](examples/teensy41-composites/README.md).
+witnesses passed host execution and ARM artifact checks. See
+[composite implementation and test coverage](docs/COMPOSITES.md) and the
+[witness build and flashing guide](examples/teensy41-composites/README.md).
 
+### C-007 physical hardware acceptance
+
+On 29 December 2026, the user confirmed that the C-007 composite firmware
+tests passed on a physical Teensy 4.1 at both O0 and O2. The witness checks
+ordinary and exact representations, nested composite values, compile-time
+size/alignment/offset assertions, unaligned field access, field defaults and
+initialisation order, independent copies, aggregate properties and callable
+arguments/results, checked enum conversions and exhaustive enum switches.
+
+This is separate user-confirmed physical smoke evidence in addition to
+the recorded 349 passing automated tests and ARM artifact inspections.
+Overlapping copies with nonzero explicit layout padding were separately
+verified in host-retargeted tests; the board result is not a claim that
+every padding case, generated instruction or native ABI contract has been
+verified on target.
+
+**C-007 is complete and hardware-verified for its composite witness.**
+Deferred collections, general storage mappings, volatile operations, error
+contracts and native ABI verification retain their later-phase assignments.
+M1 and M2 remain the original C-004 achievements; M3 remains scheduled
+after the core collections and memory operations work.
+
+See the [C-007 hardware acceptance record](docs/COMPOSITES.md#hardware-acceptance--c-007).
 C-008 awaits approval.
 
 ## Phase-level acceptance direction

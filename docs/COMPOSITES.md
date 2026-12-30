@@ -57,8 +57,45 @@ attributes, initialised ELF bytes, HEX termination and ELF symbol resolution.
 Host-retargeted tests ran the witness and exercised overlapping copies of
 layout values with nonzero explicit padding at both optimisation levels.
 
-Board acceptance remains pending for the [C-007 witness](../examples/teensy41-composites/README.md).
-The checks cover the implemented subset. Arrays, slices and strings remain
+Board execution of the [C-007 witness](../examples/teensy41-composites/README.md)
+at both optimisation levels is now user-confirmed; see the acceptance
+record below. The checks cover the implemented subset. Arrays, slices and strings remain
 C-008 work. General storage mappings and volatile operations remain C-009
 work. Instance types, error contracts and general native ABI verification
 remain assigned to their later phases.
+
+## Hardware acceptance — C-007
+
+**Date:** 29 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witness:** `examples/teensy41-composites/main.vyr` with the
+`vyr.O0.json` and `vyr.O2.json` manifests.
+
+Following the hardware test instructions, the user reported that the
+tests passed.
+
+| Optimisation | Host execution and ARM artifact checks | Physical witness |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The witness asserts the representations of `Wire`, `Frame` and
+`EmptyBytes`, including the unaligned word field and explicit padding.
+It checks nested defaults, composite constants, independent value copies
+through an indirect aggregate call, static getter/setter results,
+field-by-field initialisation, enum conversion and membership checks,
+exhaustive enum switches and source-order evaluation of literal fields.
+The startup harness signals success after the generated entry returns zero.
+
+**C-007 physical smoke acceptance is complete.** This confirms execution
+of the composite witness at both optimisation levels. Specific LED states
+and instrumented execution traces were not independently supplied.
+The nonzero-padding overlapping-copy tests and ELF byte inspections are
+separate host/artifact evidence; this board result does not independently
+verify every representation edge case, instruction or native ABI
+requirement.
+
+The recorded 349 passing automated cases and clean Release build are
+unchanged. No further automated test run is claimed. See the
+[roadmap](../ROADMAP.md#c-007-physical-hardware-acceptance)
+and [semantic notes](SEMANTICS.md#hardware-acceptance--c-007).
