@@ -560,9 +560,9 @@ Release only after the following are complete:
 - [x] M4 physical hardware verification at O0 and O2 (eight successful runs).
 - [x] Apache 2.0 project licensing, dependency audit and distribution notices.
 - [x] Confirm Teensy platform provenance and record the applicable PJRC terms.
-- [ ] Update the compiler version to 0.4.0, the README, roadmap,
+- [x] Update the compiler version to 0.4.0, the README, roadmap,
       implementation/toolchain notes and release notes.
-- [ ] Create and publish annotated Git tag `v0.4.0` on the verified
+- [x] Create and publish annotated Git tag `v0.4.0` on the verified
       release commit and publish the corresponding GitHub developer
       preview/pre-release.
 
