@@ -1,7 +1,5 @@
 # Source compilation and the procedural subset
 
-C-010 adds [root classes, constructors and embedded composition](CLASSES.md).
-
 ## Build the source witness
 
 From the repository root with the pinned .NET and external LLVM toolchain:
@@ -34,10 +32,12 @@ hardware result applies to the separate handwritten IR image.
 C-007 extends the compiler with [composite types, layouts and enums](COMPOSITES.md).
 C-008 adds [fixed arrays, qualified slices and inline strings](COLLECTIONS.md).
 C-009 adds [ordinary bindings, mapped storage, qualifiers and addresses](STORAGE.md).
+C-010 adds [root classes, constructors and embedded composition](CLASSES.md).
 The respective O0 and O2 physical results are recorded in the
 [C-007 hardware acceptance record](#hardware-acceptance--c-007),
-[C-008 hardware acceptance record](#hardware-acceptance--c-008) and
-[C-009 hardware acceptance record](#hardware-acceptance--c-009) below.
+[C-008 hardware acceptance record](#hardware-acceptance--c-008),
+[C-009 hardware acceptance record](#hardware-acceptance--c-009) and
+[C-010 hardware acceptance record](#hardware-acceptance--c-010) below.
 
 C-006 applies this procedural subset to the participating module graph.
 See [modules and imports](MODULES.md) for cross-module visibility,
@@ -51,7 +51,10 @@ and ordinary methods of static classes with direct and indirect calls.
 Locals, parameters, returns and supported callable signatures include
 primitives, nominal enums, ordinary types, exact layouts, fixed arrays,
 qualified slice descriptors and inline strings within the implemented
-subset. Callable references retain their existing restrictions.
+subset. C-010 extends the supported types with thin nominal references to
+ordinary and standalone final root classes, including eligible reference
+fields, parameters, returns, arrays and slices. Callable references retain
+their existing restrictions.
 Ordinary parameters and readonly locals cannot be assigned; qualified
 slice parameters can be explicitly rebound locally. Ordinary access binding
 parameters designate existing storage and cannot be rebound; mutable
@@ -89,9 +92,11 @@ that is fully evaluable under the source constant rules. Binding and
 mandatory diagnostics still run in statically skipped and unreachable
 subexpressions. Expression and statement nesting are bounded for recovery.
 
-Excluded declaration features produce diagnostics. These include object and
-instance members, aggregate and collection categories outside the C-009
-subset, unsupported storage qualifications, binding or mapping forms,
+Excluded declaration features produce diagnostics. These include inheritance,
+abstract classes, overrides, interfaces, persistent and allocator-backed
+construction, raw reservations, replacement and release, aggregate and
+collection categories outside the C-010 subset, unsupported storage
+qualifications, binding or mapping forms,
 explicitly uninitialized static fields outside the supported subset
 (eligible static storage without an explicit section uses .vyr.noinit), nonempty static
 field definition-parameter lists, callable-valued properties, nested
@@ -100,6 +105,20 @@ interop, general defer, and assembly and atomic lowering. Configuration
 supports strict floating-point defaults and rejects unsupported keys.
 Text use includes char, fixed-capacity strings, supported literal-backed
 character slices and diagnostic literals.
+
+## C-010 object semantics
+
+The root-class subset supports explicit instance access through `this`,
+instance-scoped private/protected accessibility, instance methods and
+properties, local construction, implicit and explicit constructors and
+inline embedded objects and arrays. Thin references designate complete
+objects; assignment does not clone the object or extend its lifetime.
+Ordinary root objects contain the required header and use shared immutable
+dispatch-only descriptors for overridable calls. Standalone final roots
+without interfaces are headerless. The representation service separates
+reference size/alignment from complete object size/alignment. Constructor-only
+readonly field authority and explicit embedded construction are enforced.
+See [CLASSES.md](CLASSES.md) for implementation details and scope.
 
 ## C-005 procedural semantics
 
@@ -405,3 +424,35 @@ See [STORAGE.md](STORAGE.md#hardware-acceptance--c-009) for the detailed
 record, and the [roadmap](../ROADMAP.md#c-009-physical-hardware-acceptance--m3)
 for milestone status. Object-reference semantics, allocation and release,
 atomics and general native interoperation retain their later assignments.
+
+## Hardware acceptance — C-010
+
+On 30 December 2026, the user confirmed successful physical execution
+of both O0 and O2 class witness firmware images
+(`examples/teensy41-classes/main.vyr`) on a Teensy 4.1.
+
+| Optimisation | Host execution and ARM artifact verification | Physical witness |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The source witness checks ordinary and final root objects, explicit and
+implicit constructors, readonly constructor initialisation, independent
+and aliased references, instance methods and properties, descriptor-based
+dispatch, volatile reference slots, arrays and slices of references,
+nested embedded objects and arrays, argument capture and construction
+order, recursion and 500 loop iterations constructing local objects.
+
+The previously recorded clean Release build and all 422 automated cases
+passed; raw and optimised IR, ARM objects and ELF/HEX artifacts were
+verified at O0 and O2. The physical results confirm successful execution
+of the class witness as a whole. Exact LED states, individual instruction
+traces and measured stack usage were not separately supplied. No new
+automated test run is claimed.
+
+**C-010 physical smoke acceptance is complete.** See
+[CLASSES.md](CLASSES.md#hardware-acceptance--c-010) for the detailed record.
+Inheritance, abstract classes, overrides and interfaces remain C-011 work.
+Allocation providers, persistent acquisition and release remain C-012
+work; compiler-rt migration remains C-012R work. M4 and the v0.4.0
+release gate remain pending. M1, M2 and M3 achievements are unchanged.

@@ -92,5 +92,52 @@ reservations, replacement and release remain assigned to C-012. Voidable
 reference contracts and later language facilities remain deferred. No runtime
 ownership or lifetime tracking is required for the implemented model.
 
-The [Teensy class witness](../examples/teensy41-classes/README.md) awaits
-physical verification at both optimisation levels.
+The [Teensy class witness](../examples/teensy41-classes/README.md) has
+passed user-confirmed physical verification at both optimisation levels;
+see the acceptance record below.
+
+## Hardware acceptance — C-010
+
+**Date:** 30 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witness:** `examples/teensy41-classes/main.vyr`, using
+`vyr.O0.json` and `vyr.O2.json`.
+
+Following the manual build and flash instructions, the user confirmed
+that both tests passed.
+
+| Optimisation | Host execution and ARM artifact verification | Physical witness execution |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The source witness checks independent and aliased objects, constructor
+initialisers and readonly field assignment, descriptor dispatch, instance
+methods and properties, implicit construction, thin-reference forwarding,
+volatile reference-slot access, reference arrays and slices, nested
+embedded objects and embedded arrays with strengthened base alignment,
+single evaluation of embedded constructor arguments, ascending construction
+order, recursion and repeated construction over 500 loop iterations.
+The existing platform success signalling is unchanged.
+
+The representation assertions include a four-byte Counter reference and a
+12-byte complete Counter object, a two-byte headerless Cell and a one-byte
+empty final Tag. Separate native tests inspect the read-only descriptor
+section, indirect calls and volatile word operations. The physical witness
+establishes successful execution of the supported code as a whole, rather
+than independently proving every emitted representation or instruction.
+
+**C-010 physical smoke acceptance is complete.** The recorded clean
+Release build, 422 passing automated cases, host execution, IR verification,
+ARM artifact inspections and reproducible HEX are unchanged. No further
+automated test run is claimed. Exact LED states, target stack measurements
+and instrumented execution traces were not separately reported.
+
+Inheritance, overrides, abstract classes and interfaces remain C-011 work;
+persistent and allocator-backed construction, replacement and release
+remain C-012 work. C-012R and full M4 acceptance remain pending. Exhaustive
+object layout, lifetime, native ABI and performance conformance remain
+subject to later verification.
+
+See the [roadmap](../ROADMAP.md#c-010-physical-hardware-acceptance) and
+[semantic acceptance notes](SEMANTICS.md#hardware-acceptance--c-010).
