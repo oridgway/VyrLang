@@ -9,6 +9,7 @@ public sealed record LoweredProgram(
     PrimitiveTypes Types, ImmutableArray<LoweredMethod> Methods, MethodSymbol? Entry, MethodSymbol? Panic)
 {
     public ImmutableArray<StaticFieldSymbol> Fields { get; init; } = [];
+    public ImmutableArray<ClassSymbol> Classes { get; init; } = [];
 }
 
 public sealed record LoweredMethod(
@@ -66,3 +67,7 @@ public sealed record MoveCharacters(SourceLocation Location, MemoryPlace Destina
     Operand Count) : Instruction(Location);
 public sealed record EqualCharacters(SourceLocation Location, Operand Result, MemoryPlace Left, Operand LeftCount,
     MemoryPlace Right, Operand RightCount) : Instruction(Location);
+
+public sealed record InstallDescriptor(SourceLocation Location, MemoryPlace Place, ClassSymbol Class) : Instruction(Location);
+public sealed record DispatchCall(SourceLocation Location, Operand? Result, MethodSymbol Method, Operand Receiver,
+    ImmutableArray<Operand> Arguments) : Instruction(Location);

@@ -18,11 +18,12 @@ internal sealed partial class Binder
 
     private static bool IsBindingTarget(PrimitiveType type) => type.Kind is not
         (PrimitiveKind.Error or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or
-         PrimitiveKind.Binding or PrimitiveKind.Slice or PrimitiveKind.Callable);
+         PrimitiveKind.Binding or PrimitiveKind.Slice or PrimitiveKind.Callable or PrimitiveKind.ObjectReference);
 
     private static bool IsVolatileStorage(PrimitiveType type) => ArrayLeaf(type).Kind is
         PrimitiveKind.Signed or PrimitiveKind.Unsigned or PrimitiveKind.Float or PrimitiveKind.Address or
-        PrimitiveKind.Boolean or PrimitiveKind.Char or PrimitiveKind.Enum or PrimitiveKind.PanicReason;
+        PrimitiveKind.Boolean or PrimitiveKind.Char or PrimitiveKind.Enum or PrimitiveKind.PanicReason ||
+        type.Kind == PrimitiveKind.ObjectReference;
 
     private BoundExpression BindAccess(UnarySyntax syntax, PrimitiveType? expected)
     {
@@ -48,6 +49,10 @@ internal sealed partial class Binder
         var address = _types["address"];
         if (target.Type.Kind == PrimitiveKind.Slice)
             return new BoundSliceAddress(syntax.Location, address, target);
+        if (target.Type.Kind == PrimitiveKind.ObjectReference)
+            return new BoundConversion(syntax.Location, address, target, ConversionKind.Identity);
+        if (target is BoundObjectField { Embedded: true, Type.Kind: PrimitiveKind.Array })
+            return new BoundCollectionAddress(syntax.Location, address, target);
         if (!GetStoragePath(target).Addressable)
             return Fail(syntax, "addr requires addressable storage.");
         return new BoundCollectionAddress(syntax.Location, address, target)
@@ -93,7 +98,7 @@ internal sealed partial class Binder
         }
 
         var target = ResolveType(syntax.Type);
-        if (!IsBindingTarget(target) || ArrayLeaf(target).Kind == PrimitiveKind.Callable ||
+        if (!IsBindingTarget(target) || ArrayLeaf(target).Kind is PrimitiveKind.Callable or PrimitiveKind.ObjectReference ||
             volatility && !IsVolatileStorage(target) || syntax.Count is not null)
             return Fail(syntax, "Invalid ordinary mapped storage type or qualification.");
         if (!EnsureStoredRepresentation(target, syntax.Location))
@@ -146,6 +151,8 @@ internal sealed partial class Binder
             return;
         foreach (var parameter in parameters.Items)
         {
+            if (Text(parameter.Name) == "static" && variable is StaticFieldSymbol { Owner.ReferenceType: not null })
+                continue;
             if (Text(parameter.Name) == "alignment" && parameter.Value is ExpressionSyntax expression &&
                 variable.Type.Kind is not (PrimitiveKind.Error or PrimitiveKind.Binding or PrimitiveKind.Slice))
             {
@@ -331,7 +338,7 @@ internal sealed partial class Binder
     private BoundStatement BindStorageWrite(AssignmentSyntax syntax, BoundExpression target)
     {
         var path = GetStoragePath(target);
-        if (!path.Addressable || path.Readonly || target.Type.ContainsReadonly)
+        if (!path.Addressable || (path.Readonly || target.Type.ContainsReadonly) && !HasConstructorAuthority(target))
             Report(target.Location, "Assignment requires mutable addressable storage without readonly constituents.");
         ValidateStorageOperation(target);
         return new BoundWriteStorage(syntax.Location, target, BindExpression(syntax.Value, target.Type));

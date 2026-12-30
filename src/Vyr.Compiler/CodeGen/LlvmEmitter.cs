@@ -35,6 +35,12 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         Line($"target triple = \"{target.Triple}\"");
         Line("%vyr.panicinfo = type { i32, i32, i32, i32 }");
         Line();
+        foreach (var owner in program.Classes.Where(owner => !owner.IsFinal))
+        {
+            var slots = owner.Dispatch.Select(method => $"i32 ptrtoint (ptr @{method.LinkName} to i32)").ToArray();
+            string value = slots.Length == 0 ? "zeroinitializer" : $"[{string.Join(", ", slots)}]";
+            Line($"@{owner.DescriptorName} = private constant [{Math.Max(slots.Length, 1)} x i32] {value}, section \".vyr.descriptors\", align 4");
+        }
         foreach (var field in program.Fields)
         {
             if (field.Uninitialized)
@@ -69,7 +75,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     {
         var symbol = method.Symbol;
         _returnType = symbol.Result;
-        var parameters = symbol.Parameters.Select((parameter, index) => $"{Type(parameter.Type)} %p{index}");
+        var abiParameters = symbol.AbiParameters.ToArray();
+        var parameters = abiParameters.Select((parameter, index) => $"{Type(parameter.Type)} %p{index}");
         var arguments = string.Join(", ", symbol.Result.IsAggregate ? parameters.Prepend("ptr %out") : parameters);
         string never = symbol.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
         string inline = symbol.Inline ? " alwaysinline" : symbol.NoInline ? " noinline" : "";
@@ -87,8 +94,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                     Op($"{Value(temporary)} = alloca {StorageType(temporary.Type)}, align {Align(temporary.Type)}");
                 foreach (var slot in method.Slots)
                     Op($"{Slot(slot)} = alloca {StorageType(slot.Type)}, align {Align(slot)}");
-                for (int index = 0; index < symbol.Parameters.Length; index++)
-                    WriteSlot(symbol.Parameters[index], $"%p{index}");
+                for (int index = 0; index < abiParameters.Length; index++)
+                    WriteSlot(abiParameters[index], $"%p{index}");
             }
             foreach (var instruction in block.Instructions)
                 EmitInstruction(instruction);
@@ -153,6 +160,21 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 break;
             case ConvertValue conversion:
                 EmitConversion(conversion);
+                break;
+            case InstallDescriptor install:
+                var header = Address(install.Place);
+                Op($"store i32 ptrtoint (ptr @{install.Class.DescriptorName} to i32), ptr {header}, align 4");
+                break;
+            case DispatchCall dispatch:
+                string receiver = Scratch(), descriptorBits = Scratch(), descriptor = Scratch();
+                string slot = Scratch(), methodAddress = Scratch(), methodPointer = Scratch();
+                Op($"{receiver} = inttoptr {Typed(dispatch.Receiver)} to ptr");
+                Op($"{descriptorBits} = load i32, ptr {receiver}, align 4");
+                Op($"{descriptor} = inttoptr i32 {descriptorBits} to ptr");
+                Op($"{slot} = getelementptr i32, ptr {descriptor}, i32 {dispatch.Method.DispatchSlot}");
+                Op($"{methodAddress} = load i32, ptr {slot}, align 4");
+                Op($"{methodPointer} = inttoptr i32 {methodAddress} to ptr");
+                EmitCall(dispatch.Method.Result, dispatch.Result, methodPointer, dispatch.Arguments.Prepend(dispatch.Receiver));
                 break;
             case Call call:
                 EmitCall(call.Method.Result, call.Result, $"@{call.Method.LinkName}", call.Arguments);
@@ -468,7 +490,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private string StorageType(PrimitiveType type) => type.Kind switch
     {
         PrimitiveKind.Boolean => "i8",
-        PrimitiveKind.Composite or PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice => $"[{program.Types.Representation(type).Size} x i8]",
+        PrimitiveKind.Composite or PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice or PrimitiveKind.ObjectStorage => $"[{program.Types.Representation(type).Size} x i8]",
         _ => Type(type),
     };
     private int Align(VariableSymbol slot) => Math.Max(slot.PlacementAlignment, Align(slot.Type));

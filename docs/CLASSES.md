@@ -1,0 +1,96 @@
+# Classes, constructors and embedded composition
+
+C-010 supports ordinary and standalone final root classes alongside
+existing static classes. Imports preserve the declaration's nominal
+identity. Static and instance members share a namespace. Static access
+uses the declaring class. A private or protected instance member requires
+direct `this` in the declaring class. Getter and setter access checks
+are independent. Properties have no backing storage and an assignment
+invokes only the setter, with the receiver captured before the RHS.
+
+## Representation and calls
+
+A reference is four bytes on Cortex-M7. Copying a reference preserves
+identity and never copies the complete object. A readonly reference slot
+protects the slot. Mutation of a designated object follows the permissions
+of its fields. `addr` of a reference produces the complete object address.
+An individual volatile reference slot uses a single word operation.
+
+The shared representation service holds both the reference representation
+and complete object size/alignment. An ordinary root begins with a
+four-byte descriptor binding. A standalone final root has no header.
+Fields follow in declaration order with natural or explicitly strengthened
+placement alignment. The final size includes tail padding and has a
+positive minimum. Reference cycles are independent of object layout.
+Embedded containment and representation-query cycles are diagnosed.
+
+The linker emits immutable class dispatch tables in `.vyr.descriptors`.
+Each public or protected overridable instance method or accessor occupies
+a compiler-assigned slot. Dispatch loads the slot from the receiver's
+descriptor in constant time. Private methods, explicit final methods and
+methods on standalone final roots use direct calls. The descriptors contain
+dispatch entries only. The internal calling convention passes the thin
+receiver as the first source argument, following the private output buffer
+in aggregate-returning methods.
+
+## Construction and lifetime
+
+A local construction site reserves aligned object storage in the method
+frame. The descriptor is established before constructor argument evaluation,
+then the constructor runs declaration initialisers in order and executes its
+body. A root without an explicit constructor or embedded fields receives
+an implicit public constructor. Locally constructed objects have lexical
+duration. Fixed frame reservations let loop iterations reuse storage after
+each iteration's lifetime ends, while recursive invocations have separate
+frames. Returning a direct local construction produces a lifetime warning.
+
+Direct assignments in the declaring constructor can initialise readonly
+fields and their inline constituents. This permission stays with direct
+`this` and does not pass through another object reference, a binding, or an
+accessor. Partial construction and escape remain governed by source-level
+lifetime rules.
+
+Embedded fields store complete objects inline. Embedded arrays use
+`OBJECT_SIZE` stride regardless of stronger placement of the array base.
+One outermost `construct` is required for every embedded field. A constructor
+cannot complete normally before these statements, and a direct embedded
+reference cannot be evaluated before its construction. Arrays capture
+constructor arguments once and initialise elements in increasing index order.
+Indexing returns an ordinary reference and value iteration copies references.
+The embedded array itself cannot be copied, rebound, sliced or filled.
+
+## Verification and limits
+
+| Authority | Covered behaviour |
+|---|---|
+| LANGUAGE.md §§9.1–9.3, CV-08–10 and CV-19 | Reference identity and aliasing, class categories, private instance access, field and property semantics |
+| §§9.4–9.5 and 10.6, CV-23 and CV-25–30 | Constructors, readonly initialisation, local duration, containment cycles, inline fields and arrays, argument capture, required diagnostics and lifetime classification |
+| §9.9, CV-37–42 and final V1 reconciliation | Thin references, reference and object representation queries, descriptor placement, dispatch and volatile reference slots |
+
+The clean .NET 10 Release build completed with zero warnings and errors.
+Restore used the cached packages with NuGet audit disabled because the audit
+endpoint was unreachable. All 422 xUnit cases passed, including the opt-in
+toolchain cases. The sandbox blocked the test CLI named pipe, so verification
+used the xUnit in-process runner.
+
+The O0 and O2 tests build ARM objects and linked ELF/HEX images, check
+descriptor sections and indirect ARM calls, and run the same source witness
+on a host-retargeted executable. The host harness uses a low-address thread
+stack and a non-PIE image to preserve 32-bit references. The witness checks
+ordinary and final objects, aliased mutation, instance accessors, explicit
+and implicit construction, embedded order, reference arrays and slices,
+recursion, and repeated loop construction. Host execution and ARM inspection
+are separate from physical execution. Both ELF images have a 12-byte,
+four-byte-aligned read-only descriptor section and no undefined symbols.
+Raw and optimised LLVM IR passed verification, raw stack reservations occur
+in method entry blocks, and repeated builds produced byte-identical HEX
+at each optimisation level.
+
+Inheritance, overrides, abstract classes, interfaces, and interface tables
+remain C-011 work. Persistent and allocator-backed construction, raw
+reservations, replacement and release remain assigned to C-012. Voidable
+reference contracts and later language facilities remain deferred. No runtime
+ownership or lifetime tracking is required for the implemented model.
+
+The [Teensy class witness](../examples/teensy41-classes/README.md) awaits
+physical verification at both optimisation levels.

@@ -16,7 +16,7 @@ internal sealed partial class Binder
     }
 
     private sealed record ConstantDeclaration(
-        ConstantSymbol Symbol, ConstantSyntax Syntax, StaticClassSymbol? Owner, ModuleScope Module);
+        ConstantSymbol Symbol, ConstantSyntax Syntax, ClassSymbol? Owner, ModuleScope Module);
 
     private static bool HasSyntaxErrors(ModuleScope module) =>
         module.Source.Syntax.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -118,7 +118,7 @@ internal sealed partial class Binder
                 {
                     NameSyntax name => _module.GetValueOrDefault(Text(name.Name)) as ConstantSymbol,
                     MemberSyntax member when Unwrap(member.Receiver) is NameSyntax qualifier &&
-                        _module.GetValueOrDefault(Text(qualifier.Name)) is StaticClassSymbol owner =>
+                        _module.GetValueOrDefault(Text(qualifier.Name)) is ClassSymbol owner =>
                         FindMember(owner, Text(member.Name), member.Location, report: false) as ConstantSymbol,
                     MemberSyntax member when Unwrap(member.Receiver) is NameSyntax qualifier &&
                         _module.GetValueOrDefault(Text(qualifier.Name)) is NominalTypeSymbol owner =>

@@ -16,6 +16,7 @@ public static partial class SemanticLowering
                 types.Representation(access.Type).Alignment, IndirectAddress: Value(access.Reference),
                 Volatile: access.Reference.Type.VolatileAccess),
             BoundCompositeField field => Place(field),
+            BoundObjectField field => Place(field),
             BoundCollectionIndex index => Place(index),
             _ => Place(Value(expression)),
         };
@@ -49,11 +50,14 @@ public static partial class SemanticLowering
                 _slots.Add(iteration.Element);
             LowerCollectionLoop(iteration.Location, iteration.Index, count, (index, next) =>
             {
-                var element = ElementPlace(iteration.Location, source, iteration.Element.Type, index);
+                bool embedded = iteration.Receiver is BoundObjectField { Embedded: true };
+                var element = ElementPlace(iteration.Location, source,
+                    embedded ? iteration.Element.Type.Class!.ObjectStorage! : iteration.Element.Type, index);
                 if (iteration.Binding)
                     _iterationBindings.Add(iteration.Element, element);
                 else
-                    Add(new Store(iteration.Location, iteration.Element, ReadAt(iteration.Location, element)));
+                    Add(new Store(iteration.Location, iteration.Element, embedded
+                        ? ObjectAddress(iteration.Location, element, iteration.Element.Type) : ReadAt(iteration.Location, element)));
                 _iterationNext.Push(next);
                 Statement(iteration.Body);
                 _iterationNext.Pop();
@@ -295,7 +299,8 @@ public static partial class SemanticLowering
                 captured = CaptureCollection(access.Location, type, source);
             index = CheckedIndex(access.Location, index, 5);
             Require(access.Location, BinaryValue(access.Location, TokenKind.Less, index, captured.Count, types["boolean"]), 5);
-            return ElementPlace(access.Location, captured.Elements, access.Type, index);
+            return ElementPlace(access.Location, captured.Elements,
+                access.Receiver is BoundObjectField { Embedded: true } ? access.Type.Class!.ObjectStorage! : access.Type, index);
         }
     }
 }

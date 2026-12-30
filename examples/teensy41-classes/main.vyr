@@ -1,0 +1,109 @@
+class Counter {
+    private var count: u32 = 2;
+    public readonly var seed: u32 = uninitialized;
+
+    public constructor(initial: u32) {
+        this.seed = initial;
+        this.count = this.count + initial;
+    }
+
+    public function add(delta: u32): void { this.count = this.count + delta; }
+    public function[get] total(): u32 { return this.count; }
+    public function[set] total(value: u32): void { this.count = value; }
+}
+
+class[final] Cell {
+    public var item: u16 = 0;
+    public constructor(value: u16) { this.item = value + Main.nextCell(); }
+}
+
+class[final] Group {
+    public var[embedded] counter: Counter;
+    public var[embedded, alignment: 8] cells: Array<Cell>[3];
+
+    public constructor(value: u16) {
+        construct this.counter(10);
+        construct this.cells(Main.capture(value));
+    }
+}
+
+class[final] Wrapper {
+    public var[embedded] group: Group;
+    public constructor() {
+        construct this.group(9);
+    }
+}
+
+class[final] Tag {}
+
+assert[static](Counter.SIZE == 4);
+assert[static](Counter.OBJECT_SIZE == 12);
+assert[static](Counter.OBJECT_ALIGNMENT == 4);
+assert[static](Cell.OBJECT_SIZE == 2);
+assert[static](Cell.OBJECT_ALIGNMENT == 2);
+assert[static](Tag.OBJECT_SIZE == 1);
+assert[static](Group.OBJECT_ALIGNMENT == 8);
+
+class[static] Main {
+    private var captures: u32 = 0;
+    private var rank: u16 = 0;
+
+    public function nextCell(): u16 {
+        var current = Main.rank;
+        Main.rank = current + 1;
+        return current;
+    }
+
+    public function capture(value: u16): u16 {
+        Main.captures = Main.captures + 1;
+        return value;
+    }
+
+    private function[noinline] increment(value: Counter): void { value.add(1); }
+
+    private function[noinline] forward(value: Counter): Counter {
+        return value;
+    }
+
+    private function[noinline] recurse(depth: u32): u32 {
+        var here = new Counter(depth);
+        if (depth == 0) { return here.total; }
+        return Main.recurse(depth - 1) + here.total;
+    }
+
+    public function[entry] run(): i32 {
+        var a = new Counter(10);
+        var b = new Counter(20) on Memory.local;
+        var copy = Main.forward(a);
+        Main.increment(copy);
+        if (a.total != 13 || b.total != 22 || addr a != addr copy || addr a == addr b) { return 1; }
+        b.total = 7;
+        if (b.total != 7 || b.seed != 20) { return 2; }
+        volatile var volatileAlias: Counter = a;
+        discard volatileAlias;
+        volatileAlias = volatileAlias;
+        var references: Array<Counter>[2] = [volatileAlias, b];
+        var observed: view Slice<Counter> = view references;
+        if (addr observed[0] != addr a || addr observed[1] != addr b) { return 8; }
+
+        var nested = new Wrapper();
+        if (nested.group.counter.total != 12 || nested.group.cells.SIZE != 6 || Main.captures != 1) { return 3; }
+        var sum: u32 = 0;
+        nested.group.cells.forEach((cell) { sum = sum + (cell.item as u32); });
+        if (sum != 30 || nested.group.cells[0].item != 9 || nested.group.cells[2].item != 11 || (addr nested.group.cells[1]) - (addr nested.group.cells[0]) != 2) { return 4; }
+
+        var index: u32 = 0;
+        while (index < 500) {
+            var temp = new Counter(index);
+            if (temp.total != index + 2) { return 5; }
+            index = index + 1;
+        }
+        if (Main.recurse(3) != 14) { return 6; }
+        var tag = new Tag();
+        var second = new Tag();
+        if (addr tag == addr second) { return 7; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

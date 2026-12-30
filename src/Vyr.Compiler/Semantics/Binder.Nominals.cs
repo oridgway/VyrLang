@@ -9,7 +9,7 @@ internal sealed partial class Binder
 {
     private sealed record NominalDeclaration(NominalTypeSymbol Symbol, DeclarationSyntax Syntax, ModuleScope Module);
     private sealed record FieldDefault(ExpressionSyntax Syntax, ModuleScope Module);
-    private readonly List<(StaticClassSymbol Owner, AggregateSyntax Declaration, ModuleScope Module)> _classes = [];
+    private readonly List<(ClassSymbol Owner, AggregateSyntax Declaration, ModuleScope Module)> _classes = [];
     private readonly Dictionary<NominalTypeSymbol, NominalDeclaration> _nominals = [];
     private readonly Dictionary<CompositeField, FieldDefault> _defaults = [];
     private readonly HashSet<object> _resolving = [];
@@ -68,7 +68,7 @@ internal sealed partial class Binder
                 case FieldSyntax field:
                     _constantPosition = field.Span.Start;
                     var type = ResolveType(field.Type!);
-                    if (ArrayLeaf(type).Kind is PrimitiveKind.Callable or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice or PrimitiveKind.Binding)
+                    if (ArrayLeaf(type).Kind is PrimitiveKind.Callable or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice or PrimitiveKind.Binding or PrimitiveKind.ObjectReference)
                     {
                         Report(field.Location, "Field type cannot be stored in a composite.");
                         type = Error;
@@ -134,7 +134,7 @@ internal sealed partial class Binder
         return false;
     }
 
-    private void InDeclaration(ModuleScope module, StaticClassSymbol? owner, int position, Action action)
+    private void InDeclaration(ModuleScope module, ClassSymbol? owner, int position, Action action)
     {
         var saved = (_current, _owner, _constantPosition, _scope);
         _current = module;
@@ -325,6 +325,15 @@ internal sealed partial class Binder
                 if (constant.ResolvedType is { } type)
                     Exposed(type, constant.Location);
         }
+        foreach (var (owner, _, module) in _classes)
+            if (module.Exports.ContainsValue(owner))
+            {
+                foreach (var field in owner.InstanceFields.Where(field => field.IsPublic))
+                    Exposed(field.Field.Type, field.Location);
+                if (owner.Constructor is { IsPublic: true } constructor)
+                    foreach (var parameter in constructor.Parameters)
+                        Exposed(parameter.Type, parameter.Location);
+            }
         foreach (var (field, _, module) in _fields)
             if (field.IsPublic && module.Exports.ContainsValue(field.Owner))
                 Exposed(field.Type, field.Location);
@@ -343,7 +352,8 @@ internal sealed partial class Binder
 
         void Exposed(PrimitiveType type, SourceLocation location)
         {
-            if (type.Nominal is { Exported: false })
+            if (type.Nominal is { Exported: false } || type.Class is { } owner &&
+                !_objectDeclarations[owner].Module.Exports.ContainsValue(owner))
                 Report(location, $"An externally visible contract exposes private type '{type.Name}'.");
             if (type.Element is { } element)
                 Exposed(element, location);

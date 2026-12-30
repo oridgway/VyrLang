@@ -13,7 +13,7 @@ public static partial class SemanticLowering
             throw new InvalidOperationException("Cannot lower an invalid compilation.");
         var program = semantic.Program;
         return new(program.Types, [.. program.Methods.Select(method => new MethodLowerer(program.Types, method).Lower())],
-            program.Entry, program.Panic) { Fields = program.Fields };
+            program.Entry, program.Panic) { Fields = program.Fields, Classes = program.Classes };
     }
 
     private sealed partial class MethodLowerer(PrimitiveTypes types, BoundMethod method)
@@ -26,7 +26,7 @@ public static partial class SemanticLowering
         }
 
         private readonly List<BlockBuilder> _blocks = [];
-        private readonly List<VariableSymbol> _slots = [.. method.Symbol.Parameters];
+        private readonly List<VariableSymbol> _slots = [.. method.Symbol.AbiParameters];
         private BlockBuilder _current = null!;
         private int _temporary;
         private readonly List<Operand> _snapshots = [];
@@ -97,6 +97,12 @@ public static partial class SemanticLowering
                         Add(new WritePlace(assign.Location, Place(assign.Variable), Value(assign.Value)));
                     else
                         Add(new Store(assign.Location, assign.Variable, Value(assign.Value)));
+                    break;
+                case BoundInitialiseField fieldInitialiser:
+                    InitializeValue(fieldInitialiser.Value, Place(fieldInitialiser.Destination));
+                    break;
+                case BoundConstructObject construct:
+                    LowerEmbeddedConstruction(construct);
                     break;
                 case BoundWriteStorage write:
                     var place = CollectionPlace(write.Target);
@@ -288,7 +294,28 @@ public static partial class SemanticLowering
                     InitializeValue(array, Place(arraySnapshot));
                     return arraySnapshot;
                 case BoundCollectionIndex index:
-                    return ReadAt(index.Location, Place(index));
+                    var element = Place(index);
+                    return index.Receiver is BoundObjectField { Embedded: true }
+                        ? ObjectAddress(index.Location, element, index.Type) : ReadAt(index.Location, element);
+                case BoundObjectField field:
+                    var fieldPlace = Place(field);
+                    return field.Embedded ? ObjectAddress(field.Location, fieldPlace, field.Type)
+                        : ReadAt(field.Location, fieldPlace);
+                case BoundNewObject creation:
+                    var allocation = Place(Temp(creation.Class.ObjectStorage!));
+                    return ConstructObject(creation.Location, creation.Class, allocation,
+                        () => [.. creation.Arguments.Select(Value)]);
+                case BoundObjectCall call:
+                    var objectReceiver = Value(call.Receiver);
+                    var objectArguments = call.Arguments.Select(Value).ToImmutableArray();
+                    Operand? callResult = call.Type == types["void"] || call.Type == types["never"] ? null : Temp(call.Type);
+                    if (call.Method.DispatchSlot >= 0)
+                        Add(new DispatchCall(call.Location, callResult, call.Method, objectReceiver, objectArguments));
+                    else
+                        Add(new Call(call.Location, callResult, call.Method, [objectReceiver, .. objectArguments]));
+                    if (call.Type == types["never"])
+                        End(new Unreachable(call.Location));
+                    return callResult;
                 case BoundStringLength length:
                     return ReadAt(length.Location, CollectionPlace(length.Receiver) with { Type = length.Type });
                 case BoundCompositeLiteral literal:

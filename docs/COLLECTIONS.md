@@ -1,5 +1,7 @@
 # Native collections and text
 
+C-010 adds ordinary reference arrays and slices and [inline embedded object arrays](CLASSES.md).
+
 The C-008 compiler recognises fixed arrays, qualified slice descriptors, and
 inline strings. Constructed types use canonical element types and evaluated
 extents or capacities, including across module imports. Multidimensional

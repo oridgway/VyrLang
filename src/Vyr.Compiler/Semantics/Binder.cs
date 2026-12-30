@@ -37,10 +37,10 @@ internal sealed partial class Binder
     private readonly List<ConstantDeclaration> _constantDeclarations = [];
     private readonly List<(MethodSymbol Symbol, FunctionSyntax Syntax, ModuleScope Module)> _methods = [];
     private readonly List<(StaticFieldSymbol Symbol, FieldSyntax Syntax, ModuleScope Module)> _fields = [];
-    private readonly List<(AssertionSyntax Syntax, StaticClassSymbol? Owner, ModuleScope Module)> _assertions = [];
+    private readonly List<(AssertionSyntax Syntax, ClassSymbol? Owner, ModuleScope Module)> _assertions = [];
     private readonly List<ConstantSymbol> _localConstants = [];
     private Scope _scope = new(null);
-    private StaticClassSymbol? _owner;
+    private ClassSymbol? _owner;
     private MethodSymbol? _method;
     private MethodSymbol? _entry;
     private MethodSymbol? _panic;
@@ -94,6 +94,9 @@ internal sealed partial class Binder
             _owner = owner;
             CollectClass(owner, declaration);
         }
+        foreach (var declaration in _classes)
+            if (declaration.Owner.ReferenceType is not null)
+                EnsureObjectRepresentation(declaration.Owner, declaration.Declaration.Location);
         foreach (var declaration in _nominals.Values)
         {
             EnsureRepresentation(declaration.Symbol, declaration.Syntax.Location);
@@ -179,6 +182,7 @@ internal sealed partial class Binder
             bodies.Add(new(method, body));
         }
 
+        BindConstructors(bodies);
         CheckInlineCycles(bodies);
 
         if (_executable && !syntaxDiagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
@@ -191,7 +195,7 @@ internal sealed partial class Binder
 
         return new(primary, new(_types, bodies.ToImmutable(),
             [.. _constantDeclarations.Select(item => item.Symbol), .. _localConstants], _entry, _panic)
-            { Fields = [.. _fields.Select(item => item.Symbol)] },
+            { Fields = [.. _fields.Select(item => item.Symbol)], Classes = [.. _classes.Select(item => item.Owner).Where(owner => owner.ReferenceType is not null)] },
             [.. syntaxDiagnostics, .. _diagnostics.OrderBy(error => error.Identity.Path, StringComparer.Ordinal)
                 .ThenBy(error => error.Location?.Span.Start)])
         { Modules = _graph.Modules };
@@ -205,11 +209,8 @@ internal sealed partial class Binder
             var declaration = item is ModifiedDeclarationSyntax modified ? modified.Declaration : item;
             switch (declaration)
             {
-                case AggregateSyntax aggregate when aggregate.Keyword.Kind == TokenKind.ClassKeyword &&
-                    HasFlag(aggregate.Parameters, "static") && aggregate.BaseType is null && aggregate.Interfaces.IsEmpty:
-                    var type = new StaticClassSymbol(Text(aggregate.Name), aggregate.Location) { LinkPrefix = _current.LinkPrefix };
-                    if (DeclareModule(type, exported))
-                        _classes.Add((type, aggregate, _current));
+                case AggregateSyntax aggregate when aggregate.Keyword.Kind == TokenKind.ClassKeyword:
+                    DeclareClass(aggregate, exported);
                     break;
                 case AggregateSyntax composite when composite.Keyword.Kind is TokenKind.TypeKeyword or TokenKind.LayoutKeyword:
                     DeclareNominal(composite.Name, composite, exported, PrimitiveKind.Composite,
@@ -248,7 +249,7 @@ internal sealed partial class Binder
         return false;
     }
 
-    private void CollectClass(StaticClassSymbol owner, AggregateSyntax aggregate)
+    private void CollectClass(ClassSymbol owner, AggregateSyntax aggregate)
     {
         foreach (var item in aggregate.Members)
         {
@@ -265,7 +266,7 @@ internal sealed partial class Binder
             }
 
             bool visible = member.Modifier.Kind == TokenKind.PublicKeyword;
-            if (member.Modifier.Kind == TokenKind.ProtectedKeyword)
+            if (owner.ReferenceType is null && member.Modifier.Kind == TokenKind.ProtectedKeyword)
                 Report(member.Location, "A static class cannot declare protected members.");
 
             _constantPosition = member.Span.Start;
@@ -274,9 +275,23 @@ internal sealed partial class Binder
                 case ConstantSyntax:
                     break;
                 case FunctionSyntax function when function.Body is not null && function.Assembly is null:
-                    var method = CollectMethod(owner, function, visible);
+                    bool instance = owner.ReferenceType is not null && !HasFlag(function.Parameters, "static");
+                    var method = CollectMethod(owner, function, visible, instance);
                     if (method.Accessor is not null ? AddAccessor(owner, method) : DeclareMember(owner, method))
+                    {
                         _methods.Add((method, function, _current));
+                        if (instance && !owner.IsFinal && member.Modifier.Kind != TokenKind.PrivateKeyword &&
+                            !HasFlag(function.Parameters, "final"))
+                        {
+                            method.DispatchSlot = owner.Dispatch.Count;
+                            owner.Dispatch.Add(method);
+                        }
+                    }
+                    break;
+                case ConstructorSyntax constructor when owner.ReferenceType is not null:
+                    CollectConstructor(owner, constructor, visible, member.Modifier.Kind);
+                    break;
+                case FieldSyntax field when owner.ReferenceType is not null && !HasFlag(field.Parameters, "static"):
                     break;
                 case FieldSyntax field:
                     var fieldType = field.Type is { } explicitType ? ResolveType(explicitType) : Error;
@@ -296,10 +311,12 @@ internal sealed partial class Binder
                     break;
             }
         }
+        if (owner.ReferenceType is not null && owner.Constructor is null)
+            CollectConstructor(owner, null, true, TokenKind.PublicKeyword);
         _constantPosition = null;
     }
 
-    private bool AddAccessor(StaticClassSymbol owner, MethodSymbol method)
+    private bool AddAccessor(ClassSymbol owner, MethodSymbol method)
     {
         bool getter = method.Accessor == "get";
         if (getter ? method.Parameters.Length != 0 || method.Result.Kind is PrimitiveKind.Void or PrimitiveKind.Never
@@ -328,7 +345,8 @@ internal sealed partial class Binder
             return false;
         }
         var other = getter ? property.Setter : property.Getter;
-        if (other is not null && (getter ? method.Result != other.Parameters[0].Type : method.Parameters[0].Type != other.Result))
+        if (other is not null && ((method.Receiver is null) != (other.Receiver is null) ||
+            (getter ? method.Result != other.Parameters[0].Type : method.Parameters[0].Type != other.Result)))
             Report(method.Location, "Getter and setter types must match exactly.");
         if (getter)
             property.Getter = method;
@@ -337,7 +355,7 @@ internal sealed partial class Binder
         return true;
     }
 
-    private bool DeclareMember(StaticClassSymbol owner, Symbol symbol)
+    private bool DeclareMember(ClassSymbol owner, Symbol symbol)
     {
         if (symbol.Name is "SIZE" or "ALIGNMENT" or "OBJECT_SIZE" or "OBJECT_ALIGNMENT")
             Report(symbol.Location, $"'{symbol.Name}' is a reserved representation member.");
@@ -348,18 +366,22 @@ internal sealed partial class Binder
         return false;
     }
 
-    private MethodSymbol CollectMethod(StaticClassSymbol owner, FunctionSyntax function, bool visible)
+    private MethodSymbol CollectMethod(ClassSymbol owner, FunctionSyntax function, bool visible, bool instance)
     {
         bool entry = HasFlag(function.Parameters, "entry");
         bool panic = HasFlag(function.Parameters, "panic");
+        if (instance && (entry || panic))
+            Report(function.Location, "Entry and panic handlers must be static.");
         if (function.Parameters is { } flags)
         {
             foreach (var flag in flags.Items)
             {
                 var name = Text(flag.Name);
-                if (name == "static")
+                if (name == "static" && owner.ReferenceType is null)
                     Report(flag.Location, "Members of a static class are implicitly static.");
-                else if (name is not ("entry" or "panic" or "inline" or "noinline" or "get" or "set"))
+                else if (name == "final" && !instance)
+                    Report(flag.Location, "Only an instance method can be final.");
+                else if (name is not ("static" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set"))
                     Unsupported(flag, $"Method flag '{name}'");
             }
         }
@@ -375,6 +397,8 @@ internal sealed partial class Binder
         var method = new MethodSymbol(Text(function.Name), function.Location, owner, result, parameters.ToImmutable(), visible, entry, panic,
             HasFlag(function.Parameters, "inline"), HasFlag(function.Parameters, "noinline"),
             HasFlag(function.Parameters, "get") ? "get" : HasFlag(function.Parameters, "set") ? "set" : null);
+        if (instance)
+            method.Receiver = new("this", function.Location, owner.ReferenceType!, false);
         if (entry)
         {
             if (_entry is not null)
@@ -438,7 +462,8 @@ internal sealed partial class Binder
             PrimitiveTypeSyntax primitive => _types.Find(Text(primitive.Keyword)),
             ReturnMarkerTypeSyntax marker when returnType => _types.Find(Text(marker.Keyword)),
             NamedTypeSyntax { Id: null } named => _types.Find(Text(named.Name)) ??
-                (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type,
+                (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type ??
+                (_module.GetValueOrDefault(Text(named.Name)) as ClassSymbol)?.ReferenceType,
             _ => null,
         };
         if (type is not null && (type.Kind != PrimitiveKind.PanicInfo || panicInfo))
@@ -566,12 +591,12 @@ internal sealed partial class Binder
                 if (target is NameSyntax name && _scope.Find(Text(name.Name)) is VariableSymbol slot)
                     return BindSlotAssignment(assignment, slot);
                 if (target is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax qualifier &&
-                    _module.GetValueOrDefault(Text(qualifier.Name)) is StaticClassSymbol owner)
+                    _module.GetValueOrDefault(Text(qualifier.Name)) is ClassSymbol owner)
                 {
                     var selected = FindMember(owner, Text(member.Name), member.Location, report: true);
                     if (selected is StaticFieldSymbol field)
                         return BindSlotAssignment(assignment, field);
-                    if (selected is PropertySymbol property && VisibleAccessor(property.Setter) is { } setter)
+                    if (selected is PropertySymbol property && VisibleAccessor(property.Setter) is { Receiver: null } setter)
                     {
                         RequireExplicitSliceAccess(assignment.Value, setter.Parameters[0].Type);
                         var value = BindExpression(assignment.Value, setter.Parameters[0].Type);
@@ -581,13 +606,15 @@ internal sealed partial class Binder
                     BindExpression(assignment.Value);
                     break;
                 }
+                if (target is MemberSyntax instanceMember && TryBindInstanceAssignment(assignment, instanceMember) is { } instanceAssignment)
+                    return instanceAssignment;
                 if (target is MemberSyntax or SelectionSyntax || target is MappingSyntax && assignment.Target is ParenthesizedSyntax)
                 {
                     var destination = BindExpression(target, storagePath: true);
                     if (destination is BoundCompositeField fieldDestination && !fieldDestination.VolatilePath)
                     {
                         var path = GetStoragePath(destination);
-                        if (!path.Addressable || path.Readonly || destination.Type.ContainsReadonly)
+                        if (!path.Addressable || (path.Readonly || destination.Type.ContainsReadonly) && !HasConstructorAuthority(destination))
                             Report(target.Location, "Assignment requires a mutable stored field without readonly constituents.");
                         ValidateStorageOperation(destination);
                         return new BoundAssignField(assignment.Location, fieldDestination, BindExpression(assignment.Value, destination.Type));
@@ -597,6 +624,8 @@ internal sealed partial class Binder
                 Report(target.Location, "Assignment requires a mutable variable or an accessible setter.");
                 BindExpression(assignment.Value);
                 break;
+            case ConstructSyntax construct:
+                return BindEmbeddedConstruction(construct);
             case IterationSyntax iteration:
                 return BindIteration(iteration);
             case TransferSyntax { Keyword.Kind: TokenKind.ReturnKeyword } transfer when _iterations != 0:
@@ -608,6 +637,9 @@ internal sealed partial class Binder
                     RequireExplicitSliceAccess(returned, _method!.Result);
                 var actual = transfer.Value is MarkerSyntax { Token.Kind: TokenKind.VoidKeyword } or null
                     ? null : BindExpression(transfer.Value, _method!.Result);
+                if (actual is BoundNewObject)
+                    _diagnostics.Add(new("VYR2311", DiagnosticSeverity.Warning, DiagnosticCategory.Semantic,
+                        "Returning this locally constructed object does not extend its lifetime.", _tree.Source.Identity, actual.Location));
                 if (actual is null && _method!.Result.Kind is not (PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.Error))
                     Report(transfer.Location, "A value-returning method requires a return value.");
                 return new BoundReturn(transfer.Location, actual);
@@ -625,7 +657,7 @@ internal sealed partial class Binder
                 return new BoundIf(conditional.Location, BindExpression(conditional.Condition, Boolean),
                     BindBlock(conditional.Then), conditional.Else is { } alternative ? BindStatement(alternative) : null);
             case WhileSyntax loop:
-                var condition = BindExpression(loop.Condition, Boolean);
+                var condition = WithoutLocalConstruction(() => BindExpression(loop.Condition, Boolean));
                 return new BoundWhile(loop.Location, condition, BindLoopBody(loop.Body));
             case ForSyntax loop:
                 return BindFor(loop);
@@ -789,6 +821,14 @@ internal sealed partial class Binder
                 case BoundUnary unary: Visit(unary.Operand); break;
                 case BoundConversion conversion: Visit(conversion.Operand); break;
                 case BoundPanicField field: Visit(field.Receiver); break;
+                case BoundObjectField field: Visit(field.Receiver); break;
+                case BoundObjectCall call:
+                    Visit(call.Receiver);
+                    foreach (var argument in call.Arguments) Visit(argument);
+                    break;
+                case BoundNewObject creation:
+                    foreach (var argument in creation.Arguments) Visit(argument);
+                    break;
                 case BoundBinary binary:
                     Visit(binary.Left);
                     if (!(binary.Operator == TokenKind.AmpersandAmpersand && binary.Left.Constant is { Boolean: false }) &&
@@ -820,7 +860,7 @@ internal sealed partial class Binder
 
     private void DeclareLocal(Symbol symbol)
     {
-        if (IsProtected(symbol.Name) || _module.GetValueOrDefault(symbol.Name) is StaticClassSymbol or NominalTypeSymbol)
+        if (IsProtected(symbol.Name) || _module.GetValueOrDefault(symbol.Name) is ClassSymbol or NominalTypeSymbol)
             Report(symbol.Location, $"'{symbol.Name}' is a protected or accessible type qualifier.");
         else if (_scope.Find(symbol.Name) is not null || _module.GetValueOrDefault(symbol.Name) is ConstantSymbol)
             Report(symbol.Location, $"Duplicate or shadowing declaration '{symbol.Name}'.");

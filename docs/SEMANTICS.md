@@ -1,5 +1,7 @@
 # Source compilation and the procedural subset
 
+C-010 adds [root classes, constructors and embedded composition](CLASSES.md).
+
 ## Build the source witness
 
 From the repository root with the pinned .NET and external LLVM toolchain:

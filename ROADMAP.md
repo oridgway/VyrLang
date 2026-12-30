@@ -30,7 +30,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-007 | Composite types, layouts and enums | Verified |
 | C-008 | Native arrays, slices and strings | Verified |
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Verified |
-| C-010 | Classes, constructors and embedded composition | Planned |
+| C-010 | Classes, constructors and embedded composition | Host and ARM artifacts verified; board witness pending |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Planned |
 | C-012 | Allocators, providers, acquisition and release | Planned |
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Planned |
@@ -335,7 +335,15 @@ and full target/ABI conformance retain their later-phase assignments.
 
 See [storage hardware acceptance](docs/STORAGE.md#hardware-acceptance--c-009)
 and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-009).
-C-010 awaits approval.
+### C-010 — Classes, constructors and embedded composition
+
+C-010 adds root classes, thin references, descriptor dispatch, instance
+members, local construction and embedded objects and arrays. The O0 and
+O2 class witnesses passed host execution and ARM artifact checks.
+Physical verification is pending. See the [class implementation record](docs/CLASSES.md)
+and [build and flashing instructions](examples/teensy41-classes/README.md).
+
+C-011 awaits approval.
 
 ## C-012R — Runtime dependency migration
 

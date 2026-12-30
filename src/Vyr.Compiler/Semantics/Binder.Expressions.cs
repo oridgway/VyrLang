@@ -23,6 +23,7 @@ internal sealed partial class Binder
             {
                 LiteralSyntax literal => BindLiteral(literal, expected),
                 NameSyntax name => BindName(name),
+                NewSyntax creation => BindNewObject(creation),
                 UnarySyntax unary => BindUnary(unary, expected),
                 BinarySyntax binary => BindBinary(binary, expected),
                 ConditionalSyntax conditional => BindConditional(conditional, expected),
@@ -40,8 +41,12 @@ internal sealed partial class Binder
             if (bound.Type.Kind == PrimitiveKind.Binding && expected?.Kind != PrimitiveKind.Binding &&
                 !preserveAccess && designatesStorage)
                 bound = new BoundDereference(bound.Location, bound.Type.Element!, bound);
+            if (!storagePath && bound is BoundObjectField { Embedded: true, Type.Kind: PrimitiveKind.Array })
+                return Fail(syntax, "An embedded array cannot be copied as a value.");
             if (!storagePath && bound.Type.Kind != PrimitiveKind.Binding)
                 ValidateStorageOperation(bound);
+            if (bound is BoundObjectField { Field.Type.Kind: PrimitiveKind.Binding } field && expected?.Kind != PrimitiveKind.Binding)
+                bound = new BoundDereference(field.Location, field.Type.Element!, field);
             if (stringCopy && expected?.Kind == PrimitiveKind.String && IsCharacterSequence(bound.Type))
                 return BindStringCopy(syntax, bound, expected);
             if (expected is not null && expected != Error && bound.Type != Error && bound.Type != expected)
@@ -103,6 +108,9 @@ internal sealed partial class Binder
 
     private BoundExpression BindName(NameSyntax name)
     {
+        if (name.Name.Kind == TokenKind.ThisKeyword)
+            return _method?.Receiver is { } receiver ? new BoundRead(name.Location, receiver)
+                : Fail(name, "this requires an instance member or constructor.");
         var spelling = Text(name.Name);
         var symbol = _scope.Find(spelling) ?? _module.GetValueOrDefault(spelling);
         return symbol switch
@@ -248,7 +256,7 @@ internal sealed partial class Binder
 
     private ConversionKind? ClassifyCast(PrimitiveType from, PrimitiveType to) => (from.Kind, to.Kind) switch
     {
-        _ when from == to && to.IsNumeric => ConversionKind.Identity,
+        _ when from == to && (to.IsNumeric || to.Kind == PrimitiveKind.ObjectReference) => ConversionKind.Identity,
         _ when from.IsInteger && to.IsInteger => ConversionKind.Integer,
         _ when from.Kind == PrimitiveKind.Enum && to.IsInteger => ConversionKind.Integer,
         _ when from.IsInteger && to.Kind == PrimitiveKind.Enum => ConversionKind.EnumFromInteger,
@@ -301,13 +309,15 @@ internal sealed partial class Binder
             var type = _types.Find(qualifier);
             if (type is not null && TryPrimitiveMember(type, member) is { } value)
                 return Literal(syntax.Location, value);
-            if (_module.GetValueOrDefault(qualifier) is StaticClassSymbol owner)
+            if (_module.GetValueOrDefault(qualifier) is ClassSymbol owner)
             {
+                if (member is "SIZE" or "ALIGNMENT" or "OBJECT_SIZE" or "OBJECT_ALIGNMENT")
+                    return BindClassQuery(syntax, owner, member);
                 return FindMember(owner, member, syntax.Location, report: true) switch
                 {
                     ConstantSymbol constant => UseConstant(syntax, constant),
                     StaticFieldSymbol slot => ReadVariable(syntax.Location, slot),
-                    PropertySymbol property when VisibleAccessor(property.Getter) is { } getter =>
+                    PropertySymbol property when VisibleAccessor(property.Getter) is { Receiver: null } getter =>
                         new BoundCall(syntax.Location, getter, []),
                     MethodSymbol method when !method.IsPanic && MethodReferenceType(method) is { } callableType =>
                         Literal(syntax.Location, new(callableType, 0, method)),
@@ -324,7 +334,23 @@ internal sealed partial class Binder
             var operand = BindExpression(receiver, receiverType);
             return new BoundPanicField(syntax.Location, _types[PanicFieldType(field)], operand, field);
         }
+        bool previousQuery = _embeddedQuery;
+        _embeddedQuery = member is "LENGTH" or "SIZE" or "ALIGNMENT" &&
+            receiver is MemberSyntax { Receiver: NameSyntax { Name.Kind: TokenKind.ThisKeyword } };
         var boundReceiver = BindExpression(receiver, storagePath: true);
+        _embeddedQuery = previousQuery;
+        if (boundReceiver.Type.Class is not null)
+            return BindInstanceMember(syntax, boundReceiver);
+        if (boundReceiver is BoundObjectField { Embedded: true, Type.Kind: PrimitiveKind.Array } array &&
+            member is "LENGTH" or "SIZE" or "ALIGNMENT")
+        {
+            var element = array.Type.Element!.Class!.ObjectRepresentation!.Value;
+            return Literal(syntax.Location, new(_types["usize"], member switch
+            {
+                "LENGTH" => array.Type.Extent, "SIZE" => (ulong)(element.Size * array.Type.Extent),
+                _ => (ulong)element.Alignment,
+            }));
+        }
         if (BindCollectionProperty(syntax, boundReceiver.Type, member, boundReceiver) is { } propertyValue)
             return propertyValue;
         if (boundReceiver.Type.IsComposite)
@@ -390,10 +416,10 @@ internal sealed partial class Binder
             }
             if (_types.Find(ownerName) is { } primitive)
                 return BindIntrinsic(syntax, operation, primitive);
-            if (_module.GetValueOrDefault(ownerName) is StaticClassSymbol owner)
+            if (_module.GetValueOrDefault(ownerName) is ClassSymbol owner)
             {
                 var selected = FindMember(owner, operation, member.Location, report: true);
-                if (selected is MethodSymbol method)
+                if (selected is MethodSymbol { Receiver: null } method)
                 {
                     var values = BindArguments(syntax, [.. method.Parameters.Select(parameter => parameter.Type)]);
                     if (method.IsPanic)
@@ -408,6 +434,8 @@ internal sealed partial class Binder
             }
         }
 
+        if (Unwrap(syntax.Callee) is MemberSyntax instance && Probe(instance.Receiver)?.Class is not null)
+            return BindInstanceCall(syntax, instance);
         if (Unwrap(syntax.Callee) is MemberSyntax fill && Text(fill.Name) == "fill")
             return BindFill(syntax, fill);
         if (Unwrap(syntax.Callee) is MemberSyntax text && Text(text.Name) is "equals" or "append")
@@ -482,6 +510,8 @@ internal sealed partial class Binder
 
     private PrimitiveType? MethodReferenceType(MethodSymbol method)
     {
+        if (method.Receiver is not null)
+            return null;
         if (method.IsPanic || method.Result.Kind is PrimitiveKind.Error or PrimitiveKind.Callable ||
             method.Parameters.Any(parameter => parameter.Type.Kind is PrimitiveKind.Error or PrimitiveKind.Callable or PrimitiveKind.PanicInfo))
             return null;
@@ -491,7 +521,7 @@ internal sealed partial class Binder
     private MethodSymbol? VisibleAccessor(MethodSymbol? accessor) =>
         accessor is not null && (accessor.IsPublic || accessor.Owner == _owner) ? accessor : null;
 
-    private Symbol? FindMember(StaticClassSymbol owner, string name, SourceLocation location, bool report)
+    private Symbol? FindMember(ClassSymbol owner, string name, SourceLocation location, bool report)
     {
         var symbol = owner.Members.GetValueOrDefault(name);
         bool visible = owner == _owner || symbol is MethodSymbol { IsPublic: true } or ConstantSymbol { IsPublic: true } or StaticFieldSymbol { IsPublic: true } or PropertySymbol;
@@ -517,6 +547,8 @@ internal sealed partial class Binder
         type = syntax switch
         {
             LiteralSyntax { Token.Kind: TokenKind.TrueKeyword or TokenKind.FalseKeyword } => Boolean,
+            NameSyntax { Name.Kind: TokenKind.ThisKeyword } => _method?.Receiver?.Type,
+            NewSyntax creation => ProbeClassType(creation.Type),
             NameSyntax name => (_scope.Find(Text(name.Name)) ?? _module.GetValueOrDefault(Text(name.Name))) switch
             {
                 VariableSymbol variable => ValueType(variable.Type),
@@ -528,7 +560,7 @@ internal sealed partial class Binder
             MappingSyntax mapping => ResolveType(mapping.Type),
             CastSyntax { Type: PrimitiveTypeSyntax primitive } => _types.Find(Text(primitive.Keyword)),
             CastSyntax { Type: NamedTypeSyntax named } => _types.Find(Text(named.Name)) ??
-                (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type,
+                (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type ?? ProbeClassType(named),
             UnarySyntax { Operator.Kind: TokenKind.Bang } => Boolean,
             UnarySyntax { Operator.Kind: TokenKind.AddrKeyword } => _types["address"],
             UnarySyntax unary => Probe(unary.Operand, depth + 1),
@@ -555,10 +587,13 @@ internal sealed partial class Binder
                 return operation == "canCast" ? Boolean : type;
             if (_module.GetValueOrDefault(qualifier) is NominalTypeSymbol)
                 return operation switch { "canCast" => Boolean, "offsetOf" => _types["usize"], _ => null };
-            if ((_module.GetValueOrDefault(qualifier) as StaticClassSymbol)?.Members.GetValueOrDefault(operation)
+            if ((_module.GetValueOrDefault(qualifier) as ClassSymbol)?.Members.GetValueOrDefault(operation)
                 is MethodSymbol method)
                 return method.Result;
         }
+        if (Unwrap(syntax.Callee) is MemberSyntax instance && Probe(instance.Receiver, depth + 1)?.Class is { } owner &&
+            owner.Members.GetValueOrDefault(Text(instance.Name)) is MethodSymbol { Receiver: not null } instanceMethod)
+            return instanceMethod.Result;
         if (Unwrap(syntax.Callee) is MemberSyntax text && Probe(text.Receiver, depth + 1)?.Kind == PrimitiveKind.String)
             return Text(text.Name) switch { "equals" => Boolean, "append" => _types["void"], _ => null };
         return Probe(syntax.Callee, depth + 1)?.Signature?.Result;
@@ -588,8 +623,9 @@ internal sealed partial class Binder
                 if (nominal.Members.GetValueOrDefault(key) is ConstantSymbol constant)
                     return nominal.Type.Kind == PrimitiveKind.Enum ? nominal.Type : ProbeConstant(constant);
             }
-            if (_module.GetValueOrDefault(name) is StaticClassSymbol owner)
-                return owner.Members.GetValueOrDefault(Text(member.Name)) switch
+            if (_module.GetValueOrDefault(name) is ClassSymbol owner)
+                return Text(member.Name) is "SIZE" or "ALIGNMENT" or "OBJECT_SIZE" or "OBJECT_ALIGNMENT" ? _types["usize"] :
+                    owner.Members.GetValueOrDefault(Text(member.Name)) switch
                 {
                     ConstantSymbol constant => ProbeConstant(constant),
                     StaticFieldSymbol field => ValueType(field.Type),
@@ -605,6 +641,13 @@ internal sealed partial class Binder
         if ((receiver?.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice ||
             Unwrap(member.Receiver) is TypeQualifierSyntax) && Text(member.Name) is "SIZE" or "ALIGNMENT" or "CAPACITY" or "LENGTH")
             return _types["usize"];
+        if (receiver?.Class is { } instanceOwner)
+            return instanceOwner.Members.GetValueOrDefault(Text(member.Name)) switch
+            {
+                InstanceFieldSymbol field => ValueType(field.Field.Type),
+                PropertySymbol { Getter: { } getter } => getter.Result,
+                _ => null,
+            };
         if (receiver?.IsComposite == true &&
             receiver.Nominal!.Members.GetValueOrDefault(Text(member.Name)) is CompositeField stored)
             return stored.Type;

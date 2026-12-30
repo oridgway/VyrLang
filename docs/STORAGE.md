@@ -1,5 +1,8 @@
 # Storage access, addresses and qualifiers
 
+C-010 adds [local objects and volatile thin-reference slots](CLASSES.md).
+Extracting object identity from a volatile reference slot reads that slot once.
+
 C-009 implements ordinary access bindings and explicit mappings for the
 supported procedural value types. A binding slot contains one target-width
 address. Lowering distinguishes a binding slot from its referent. An

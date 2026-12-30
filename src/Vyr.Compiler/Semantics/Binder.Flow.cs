@@ -21,8 +21,8 @@ internal sealed partial class Binder
         try
         {
             var initializer = BindStatement(loop.Initializer);
-            var condition = BindExpression(loop.Condition, Boolean);
-            var update = BindStatement(loop.Update);
+            var condition = WithoutLocalConstruction(() => BindExpression(loop.Condition, Boolean));
+            var update = WithoutLocalConstruction(() => BindStatement(loop.Update));
             var body = BindLoopBody(loop.Body);
             return new(loop.Location, initializer, condition, update, body);
         }
@@ -185,6 +185,24 @@ internal sealed partial class Binder
                 case BoundBlock block: foreach (var statement in block.Statements) pending.Push(statement); break;
                 case BoundLocal { Initializer: { } value }: pending.Push(value); break;
                 case BoundAssign assignment: pending.Push(assignment.Value); break;
+                case BoundInitialiseField initialise: pending.Push(initialise.Value); break;
+                case BoundConstructObject construct:
+                    if (construct.Class.Constructor is { } embeddedConstructor)
+                        yield return embeddedConstructor;
+                    foreach (var argument in construct.Arguments) pending.Push(argument);
+                    break;
+                case BoundObjectField field: pending.Push(field.Receiver); break;
+                case BoundObjectCall call:
+                    if (call.Method.DispatchSlot < 0)
+                        yield return call.Method;
+                    pending.Push(call.Receiver);
+                    foreach (var argument in call.Arguments) pending.Push(argument);
+                    break;
+                case BoundNewObject creation:
+                    if (creation.Class.Constructor is { } constructor)
+                        yield return constructor;
+                    foreach (var argument in creation.Arguments) pending.Push(argument);
+                    break;
                 case BoundWriteStorage storageWrite:
                     pending.Push(storageWrite.Target); pending.Push(storageWrite.Value); break;
                 case BoundAssignElement elementAssignment:

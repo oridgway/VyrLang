@@ -36,7 +36,7 @@ internal sealed partial class Binder
             writable && (receiver.Type.Kind == PrimitiveKind.Slice ? !receiver.Type.WritableAccess : path.Readonly)) ||
             receiver.Type.Kind is not (PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice) ||
             receiver.Type.ContainsVolatile ||
-            binding && receiver.Type.Element!.Kind == PrimitiveKind.Callable)
+            binding && receiver.Type.Element!.Kind is PrimitiveKind.Callable or PrimitiveKind.ObjectReference)
         {
             Unsupported(syntax, "This forEach receiver or binding mode");
             return new BoundCompileTimeStatement(syntax.Location);
@@ -378,6 +378,7 @@ internal sealed partial class Binder
 
     private static (bool Addressable, bool Readonly, bool Layout, bool Volatile) GetStoragePath(BoundExpression value) => value switch
     {
+        BoundObjectField field => (!field.Embedded, field.Field.IsReadonly || field.Embedded, false, field.Field.IsVolatile),
         BoundRead read => (true, !read.Variable.IsMutable, false, read.Variable.IsVolatile),
         BoundDereference access => (true, !access.Reference.Type.WritableAccess, false, access.Reference.Type.VolatileAccess),
         BoundCompositeField field => (field.Addressable, field.ReadonlyPath, field.LayoutPath, field.VolatilePath),

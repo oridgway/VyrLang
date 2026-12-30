@@ -4,12 +4,13 @@ using Vyr.Compiler.Targets;
 
 namespace Vyr.Compiler.Semantics;
 
-public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo, Callable, Composite, Enum, Array, Slice, String, Binding }
+public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo, Callable, Composite, Enum, Array, Slice, String, Binding, ObjectReference, ObjectStorage }
 
 public sealed class PrimitiveType
 {
     internal PrimitiveType(string name, PrimitiveKind kind) { Name = name; Kind = kind; }
     public string Name { get; }
+    public ClassSymbol? Class { get; internal init; }
     public NominalTypeSymbol? Nominal { get; internal init; }
     public CallableSignature? Signature { get; internal init; }
     public PrimitiveKind Kind { get; }
@@ -17,7 +18,7 @@ public sealed class PrimitiveType
     public bool IsNumeric => IsInteger || Kind == PrimitiveKind.Float;
     public bool IsSigned => Kind == PrimitiveKind.Signed || (Kind == PrimitiveKind.Enum && Nominal?.Underlying?.IsSigned == true);
     public bool IsComposite => Kind == PrimitiveKind.Composite;
-    public bool IsAggregate => Kind is PrimitiveKind.Composite or PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice;
+    public bool IsAggregate => Kind is PrimitiveKind.Composite or PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice or PrimitiveKind.ObjectStorage;
     public PrimitiveType? Element { get; internal init; }
     public uint Extent { get; internal init; }
     public bool WritableAccess { get; internal init; }
@@ -141,19 +142,31 @@ public abstract class Symbol(string name, SourceLocation location)
     public SourceLocation Location { get; } = location;
 }
 
-public sealed class StaticClassSymbol(string name, SourceLocation location) : Symbol(name, location)
+public sealed class ClassSymbol(string name, SourceLocation location) : Symbol(name, location)
 {
     internal string LinkPrefix { get; set; } = "vyr";
+    public PrimitiveType? ReferenceType { get; internal set; }
+    public PrimitiveType? ObjectStorage { get; internal set; }
+    public bool IsFinal { get; internal set; }
+    public TypeRepresentation? ObjectRepresentation { get; internal set; }
+    internal List<InstanceFieldSymbol> InstanceFields { get; } = [];
+    internal MethodSymbol? Constructor { get; set; }
+    internal List<MethodSymbol> Dispatch { get; } = [];
+    internal string DescriptorName => $"{LinkPrefix}.{Name}.descriptor";
     internal Dictionary<string, Symbol> Members { get; } = new(StringComparer.Ordinal);
 }
 
 public sealed class MethodSymbol(
-    string name, SourceLocation location, StaticClassSymbol owner, PrimitiveType result,
+    string name, SourceLocation location, ClassSymbol owner, PrimitiveType result,
     ImmutableArray<VariableSymbol> parameters, bool isPublic, bool isEntry, bool isPanic, bool inline, bool noInline, string? accessor) : Symbol(name, location)
 {
-    public StaticClassSymbol Owner { get; } = owner;
+    public ClassSymbol Owner { get; } = owner;
     public PrimitiveType Result { get; } = result;
     public ImmutableArray<VariableSymbol> Parameters { get; } = parameters;
+    public VariableSymbol? Receiver { get; internal set; }
+    public bool IsConstructor { get; internal set; }
+    internal int DispatchSlot { get; set; } = -1;
+    internal IEnumerable<VariableSymbol> AbiParameters => Receiver is null ? Parameters : Parameters.Prepend(Receiver);
     public bool IsPublic { get; } = isPublic;
     public bool IsEntry { get; } = isEntry;
     public bool IsPanic { get; } = isPanic;
@@ -180,9 +193,9 @@ public sealed class ConstantSymbol(string name, SourceLocation location, bool is
 }
 
 public sealed class StaticFieldSymbol(string name, SourceLocation location, PrimitiveType type,
-    bool mutable, StaticClassSymbol owner, bool isPublic) : VariableSymbol(name, location, type, mutable)
+    bool mutable, ClassSymbol owner, bool isPublic) : VariableSymbol(name, location, type, mutable)
 {
-    public StaticClassSymbol Owner { get; } = owner;
+    public ClassSymbol Owner { get; } = owner;
     public bool IsPublic { get; } = isPublic;
     public ConstantValue? Initializer { get; internal set; }
     public bool Uninitialized { get; internal set; }
@@ -229,4 +242,13 @@ public sealed class CompositeField(string name, SourceLocation location, Primiti
     public bool IsVolatile { get; } = isVolatile;
     public long Offset { get; internal set; }
     public ConstantValue? Default { get; internal set; }
+}
+
+internal sealed class InstanceFieldSymbol(CompositeField field, bool isPublic, bool embedded)
+    : Symbol(field.Name, field.Location)
+{
+    internal CompositeField Field { get; } = field;
+    internal bool IsPublic { get; } = isPublic;
+    internal bool Embedded { get; } = embedded;
+    internal int PlacementAlignment { get; set; }
 }
