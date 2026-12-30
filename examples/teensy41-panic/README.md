@@ -22,7 +22,11 @@ teensy_loader_cli --mcu=TEENSY41 -w -v "$O2_DIR/firmware.hex"
 ```
 
 A solid orange LED signals success. Rapid flashing signals a failed check.
-Both optimisations await physical verification.
+Both optimisation levels passed physical verification on 30 December 2026:
+the user confirmed a solid orange pin 13 LED after each build. This
+is witness-level evidence in addition to the recorded host emulation
+and native artifact checks. See the
+[C-013 hardware acceptance](../../docs/FAILURE.md#hardware-acceptance--c-013).
 
 The panic handler turns the LED on only after verifying the explicit reason
 code, the unavailable location value, and all four retained UTF-8 bytes

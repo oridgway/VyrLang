@@ -33,7 +33,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Verified |
 | C-012 | Allocators, providers, acquisition and release | Verified |
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Verified |
-| C-013 | Voidability, recoverable failure, panic and defer | Host-verified, physical pending |
+| C-013 | Voidability, recoverable failure, panic and defer | Verified |
 | C-014 | Compile-time aspects and signals | Planned |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Planned |
 | C-016 | Complete language conformance, ABI and hardware/performance verification | Planned |
@@ -448,7 +448,7 @@ or instrumented execution traces were separately reported.
 C-013 extends this baseline with general user errors, voidability, general failable
 callables, provider absence handlers and defer integration. C-012R
 runtime migration and post-migration M4 verification are now complete.
-The remaining v0.4.0 release gates are listed below.
+The v0.4.0 release checkpoint is recorded below.
 Full V1, ABI and lifetime conformance remain later work.
 
 See the [allocator hardware acceptance record](docs/ALLOCATORS.md#hardware-acceptance--c-012)
@@ -493,7 +493,8 @@ The default firmware pipeline no longer requires ARM GCC or libgcc.
 See the [runtime witness instructions](examples/teensy41-runtime/README.md)
 and [physical verification record](docs/TOOLCHAIN.md#12-c-012r--m4-physical-verification).
 Full native interoperability and hardware performance verification remain
-assigned to C-015/C-016. Apache 2.0 adoption and v0.4.0 release gates remain open.
+assigned to C-015/C-016. Apache 2.0 adoption and the v0.4.0 release
+checkpoint were subsequently completed.
 
 ## M4 and v0.4.0 release gate
 
@@ -563,7 +564,7 @@ Release only after the following are complete:
       release commit and publish the corresponding GitHub developer
       preview/pre-release.
 
-v0.4.0 is the planned first formally open-source Vyr compiler release,
+v0.4.0 is the first formally open-source Vyr compiler release,
 not the final V1 compiler. Maintain clear distinction between implemented
 semantics, tested behaviour and deferred conformance. A possible future
 repository or organisation migration is independent of this release gate.
@@ -580,7 +581,35 @@ Both [normal](examples/teensy41-failure/README.md) and
 emulation at O0 and O2. Native ELF and HEX reproducibility was checked
 at each level. The Release build passed without warnings. The managed run
 passed 488 tests with 41 opt-in cases skipped, and all 529 passed with LLVM
-checks enabled. Physical verification remains pending.
+checks enabled.
+
+### C-013 physical hardware acceptance
+
+On 30 December 2026, the user confirmed a solid orange pin 13 LED for
+all four C-013 firmware builds on a physical Teensy 4.1.
+
+| Witness | O0 | O2 |
+|---|---|---|
+| Normal failure and defer | Pass | Pass |
+| Fatal panic and cleanup bypass | Pass | Pass |
+
+The normal witness exercises successful, absent and failed outcomes
+through virtual, interface and callable-reference invocations, voidable
+storage and collections, a present zero-valued error, provider resolution,
+defer capture, loop and recursive exits, deferred release and the ordering
+of inner defers, abandoned acquisition deallocation and outer defers.
+The panic witness deliberately raises a panic and checks its reason,
+unavailable location, retained UTF-8 bytes (including embedded NUL),
+interrupted initialization and skipped defers and deallocation before
+signalling success.
+
+**C-013 is complete and physically verified for these witnesses.** The
+four physical runs supplement the recorded 529 automated cases,
+Cortex-M7 emulation and reproducible native artifacts. No fresh automated
+test run or instrumented target trace is claimed by this hardware report.
+Aspect hooks and signals remain C-014 work; native interoperability,
+the full native caller matrix and broader target conformance remain
+C-015/C-016 work. See [FAILURE.md](docs/FAILURE.md#hardware-acceptance--c-013).
 
 ## Phase-level acceptance direction
 
@@ -601,7 +630,7 @@ checks enabled. Physical verification remains pending.
 | M1 | Met in C-004. Source-authored Vyr produced verified native ARM code and linked Teensy firmware. |
 | M2 | Met in C-004 on 29 December 2026. The user confirmed the solid orange success LED after running source-authored Vyr firmware on a physical Teensy 4.1. |
 | M3 | Met in C-009 on 30 December 2026. Core structured data, collections, methods, modules and memory operations are operational for the supported subset; the user confirmed solid orange success LEDs on O0 and O2 storage firmware after the startup ordering fix. |
-| M4 | Met on 30 December 2026 after C-010–C-012R. Object model, dispatch, explicit allocation and runtime helper witnesses passed on physical Teensy 4.1 at O0 and O2 with compiler-rt 21.1.8 (eight solid orange LED results). v0.4.0 release preparation remains open. |
+| M4 | Met on 30 December 2026 after C-010–C-012R. Object model, dispatch, explicit allocation and runtime helper witnesses passed on physical Teensy 4.1 at O0 and O2 with compiler-rt 21.1.8 (eight solid orange LED results). v0.4.0 is the subsequent developer-preview checkpoint. |
 | M5 | All required V1 language features implemented; remaining verification explicitly identified |
 | M6 | V1 release: required conformance and ABI verified, actual target execution and performance validated |
 

@@ -87,10 +87,43 @@ of O0 and O2. The ELF and HEX files matched across each pair. Native inspection
 found no undefined ELF symbols. Cortex-M7 emulation with Unicorn 2.1.4 entered the linked images
 through `__vyr_entry`. The normal witness returned zero and the fatal witness
 wrote the LED set register after checking the panic packet and skipped cleanup.
-The physical boot and LED checks remain pending.
+The subsequent physical boot and LED results are recorded below.
 
 Separate-compilation interoperability and the full native caller matrix,
 including deferred native, external and assembly call forms, remain in C-015.
 Signal operations and aspect hooks remain in C-014. The regressions exercise
 representative paths and outcome classes. They do not exhaust the conformance
 vectors or establish the behaviour of undefined source operations.
+
+## Hardware acceptance — C-013
+
+**Date:** 30 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witnesses:** `examples/teensy41-failure/main.vyr` and
+`examples/teensy41-panic/main.vyr`, each with O0 and O2 configurations.
+
+The user confirmed “**Solid orange pin 13 LED** for all builds.”
+
+| Witness | O0 physical | O2 physical |
+| --- | --- | --- |
+| Normal failure and defer | Pass | Pass |
+| Fatal panic and cleanup bypass | Pass | Pass |
+
+The normal witness exercises the distinct completion outcomes,
+voidable storage and elements, zero-valued present errors,
+provider resolution, deferred capture and release, loop and recursive
+completion and lexical ordering of cleanup around abandoned acquisitions.
+The panic witness deliberately enters the fatal handler during
+initialization of an acquired object. Its success LED requires the
+expected explicit panic reason, unavailable location, four retained
+UTF-8 bytes (including NUL), a trace showing initialization was
+interrupted, one acquisition and zero deallocations. Neither pending
+defer may execute.
+
+**C-013 physical smoke acceptance is complete.** All four successes
+supplement the previously recorded clean Release build, 529 automated
+passing cases, native artifact inspections, reproducibility and
+Cortex-M7 emulation. The user reported the LED result, not instrumented
+traces, measured timing, exhaustive failure cases or stack usage.
+No additional automated test run is claimed. C-014/C-015 boundaries
+and C-016 conformance obligations are unchanged.

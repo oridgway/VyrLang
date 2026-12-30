@@ -98,15 +98,16 @@ that is fully evaluable under the source constant rules. Binding and
 mandatory diagnostics still run in statically skipped and unreachable
 subexpressions. Expression and statement nesting are bounded for recovery.
 
-Excluded declaration features produce diagnostics. These include general
-user-defined error declarations and aggregate and collection categories
-outside the C-012 subset, unsupported storage
-qualifications, binding or mapping forms,
+Excluded declaration features produce diagnostics. These include
+aggregate and collection categories outside the implemented subset,
+unsupported storage qualifications, binding or mapping forms,
 explicitly uninitialized static fields outside the supported subset
-(eligible static storage without an explicit section uses .vyr.noinit), nonempty static
-field definition-parameter lists, callable-valued properties, nested
-callable signatures, voidable operations, general failable operations
-beyond the supported AllocationError subset, general native interop, general defer, and assembly and atomic lowering. Configuration
+(eligible static storage without an explicit section uses .vyr.noinit),
+nonempty unsupported static field definition-parameter lists,
+unsupported callable signatures and properties, general native
+interoperation, aspects and signals, and assembly and atomic lowering.
+C-013 implements declared errors, eligible voidable and failable
+operations and lexical defer as described below. Configuration
 supports strict floating-point defaults and rejects unsupported keys.
 Text use includes char, fixed-capacity strings, supported literal-backed
 character slices and diagnostic literals.
@@ -129,7 +130,8 @@ See [CLASSES.md](CLASSES.md) for implementation details and scope.
 
 C-011 supports single inheritance, abstract class contracts, explicit
 overrides, finality, inherited construction and nominal interfaces within
-the current non-voidable, non-failable subset. Derived layouts preserve the
+the original non-voidable, non-failable subset. C-013 extends dispatch with
+eligible voidable and failable contracts. Derived layouts preserve the
 complete base prefix including trailing padding. Class upcasts and eligible
 interface conversions preserve the complete object address. Each required
 object header points to a shared immutable dispatch descriptor, with fixed
@@ -155,7 +157,29 @@ applicable control transfers; panic bypasses cleanup. Explicit release
 uses the original allocation base without consulting class descriptors,
 clearing reference slots or automatically releasing independent
 allocations. See [ALLOCATORS.md](ALLOCATORS.md) for implementation
-details, C-013 integration requirements and verification.
+details and verification, and [FAILURE.md](FAILURE.md) for C-013 cleanup
+integration.
+
+## C-013 failure handling and cleanup semantics
+
+Declared complete errors and their identifier types preserve nominal
+identity. Voidable references retain the native pointer representation;
+voidable complete errors use a presence flag independent of their
+identifier and payload. Presence comparisons do not refine source types.
+
+Eligible ordinary, virtual, interface and static callable-reference
+calls support declared absence and exact nominal recoverable failure
+contracts. The internal completion ABI generalises the C-012 status
+and caller-owned outcome buffer. Postfix handlers distinguish successful
+presence, successful absence and failure, with explicit resolution and
+yield rules. Provider expressions resolve before allocation is attempted.
+
+Deferred calls and releases capture their operands at registration.
+Outgoing return, yield and fail values are captured before lexical
+cleanup. Executed defers and pending incomplete-acquisition deallocations
+share an ordered cleanup list; panic bypasses both. The native panic
+boundary and explicit UTF-8 diagnostic messages remain non-returning.
+See [FAILURE.md](FAILURE.md) for the representation, scope and evidence.
 
 ## C-005 procedural semantics
 
@@ -491,9 +515,10 @@ automated test run is claimed.
 [CLASSES.md](CLASSES.md#hardware-acceptance--c-010) for the detailed record.
 Inheritance, abstract classes, overrides and interfaces were deferred at
 C-010 and are now implemented within the C-011 subset.
-Allocation providers, persistent acquisition and release remain C-012
-work; compiler-rt migration remains C-012R work. M4 and the v0.4.0
-release gate remain pending. M1, M2 and M3 achievements are unchanged.
+Allocation providers, persistent acquisition and release were subsequently
+implemented in C-012. Compiler-rt migration, M4 and the v0.4.0
+checkpoint were subsequently completed. M1, M2 and M3 achievements
+are unchanged.
 
 ## Hardware acceptance — C-011
 
@@ -525,8 +550,8 @@ exhaustive native ABI or target performance conformance.
 See [DISPATCH.md](DISPATCH.md#hardware-acceptance--c-011) for the detailed
 record. Allocators and release were deferred at C-011 and are implemented
 within the C-012 subset. C-012R (runtime migration), M4 and the v0.4.0
-release gate remain pending. Later language facilities and full
-conformance verification retain their scheduled work packages.
+checkpoint were subsequently completed. Later language facilities and
+full conformance verification retain their scheduled work packages.
 
 ## Hardware acceptance — C-012
 
@@ -557,3 +582,30 @@ or instrumented target trace is claimed. See
 C-013 extends the source path with declared complete errors, explicit
 absence contracts, failable calls, handler outcomes and deferred cleanup.
 See [FAILURE.md](FAILURE.md) for the internal ABI and outcome verification.
+
+## Hardware acceptance — C-013
+
+On 30 December 2026, the user confirmed that the normal failure and
+fatal panic witnesses both produced a solid orange pin 13 LED on a
+physical Teensy 4.1 at O0 and O2.
+
+| Witness | Host emulation and native artifact checks | Physical O0 | Physical O2 |
+|---|---|---|---|
+| Normal failure and defer | Passed at both levels | Pass | Pass |
+| Fatal panic and cleanup bypass | Passed at both levels | Pass | Pass |
+
+These are four successful source-authored firmware runs. The normal
+witness checks distinct completion outcomes, dispatch and indirect
+calls, zero-valued present errors, provider capture and resolution,
+deferred argument capture and release, and cleanup interleaving.
+The panic witness checks the fatal packet, exact diagnostic bytes,
+interrupted initialization and skipped defers and deallocation before
+displaying success.
+
+**C-013 physical smoke acceptance is complete.** This evidence is separate
+from the recorded 529 passing automated tests, verified native artifacts,
+reproducible ELF/HEX and Cortex-M7 emulation at both optimisation levels.
+No new automated test run or instrumented target trace is claimed.
+See [FAILURE.md](FAILURE.md#hardware-acceptance--c-013). Aspect hooks
+and signals remain C-014 work; native interoperability and broad
+conformance remain C-015/C-016 work.

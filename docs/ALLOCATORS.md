@@ -100,7 +100,7 @@ absence handlers and defer integration were assigned to C-013. See
 and platform-specific startup placement beyond the supported sections
 remain separate. The original hardware acceptance used LLVM and ARM
 libgcc. See the [C-012R toolchain record](TOOLCHAIN.md#11-c-012r-host-verification)
-for the rebuilt witnesses and pending post-migration physical checks.
+for the rebuilt witnesses and [completed post-migration hardware checks](TOOLCHAIN.md#12-c-012r--m4-physical-verification).
 
 ## Hardware acceptance — C-012
 
@@ -134,7 +134,8 @@ constructor effects, yields an existing compatible replacement reference,
 and verifies two nested abandoned reservations are deallocated exactly
 once each in reverse order. A separate host fixture verifies that a
 panic during an incomplete acquisition performs no cleanup. That panic
-case is not claimed as a board test.
+case is not claimed as part of the C-012 board test; C-013 adds a separate
+physically verified panic witness.
 
 **C-012 physical smoke acceptance is complete.** The previously recorded
 clean Release build, 494 automated passing cases, host execution, ARM
@@ -144,7 +145,15 @@ target trace is claimed. The board result confirms the witness as a
 whole, not exhaustive lifetime, allocator, ABI or failure conformance.
 
 The later [C-013 implementation](FAILURE.md) covers general failure,
-provider resolution and deferred cleanup.
+provider resolution and deferred cleanup. On 30 December 2026 the user
+confirmed solid orange pin 13 LEDs for both the normal failure/defer
+and fatal panic witnesses at O0 and O2. The normal witness checks
+ordering of inner defers, abandoned acquisition deallocation and outer
+defers, as well as deferred release and provider resolution. The panic
+witness checks that both pending defers and the captured allocation's
+deallocation are bypassed. These four successes are C-013 physical smoke
+evidence, not exhaustive allocator or lifetime conformance. See the
+[C-013 hardware acceptance](FAILURE.md#hardware-acceptance--c-013).
 
 See the [roadmap](../ROADMAP.md#c-012-physical-hardware-acceptance)
 and [semantic notes](SEMANTICS.md#hardware-acceptance--c-012).
