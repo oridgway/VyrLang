@@ -69,10 +69,51 @@ operations preserve the destination. The host tests also exercise overlapping
 array copies and check that string indexing and ranges observe the occupied
 length after side-effecting operands. The derived address overflow guard is
 inspected in IR. Direct mappings that can supply invalid addresses remain
-C-009 work. Physical execution is pending for the
-[Teensy collection witness](../examples/teensy41-collections/README.md).
+C-009 work. Physical execution of the
+[Teensy collection witness](../examples/teensy41-collections/README.md)
+at both optimisation levels is now user-confirmed; see the acceptance
+record below.
 
 Explicit address mapping, general storage bindings and volatile collection
 operations remain C-009 work. Object and voidable-reference collections,
 complete errors and general native ABI verification remain assigned to
 later phases.
+
+## Hardware acceptance — C-008
+
+**Date:** 30 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witness:** `examples/teensy41-collections/main.vyr` with the
+`vyr.O0.json` and `vyr.O2.json` manifests.
+
+Following the manual build and flash instructions, the user reported:
+“Ok both tests seem to run fine.”
+
+| Optimisation | Host execution and ARM artifact verification | Physical witness |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The source witness computes a signed multiply-and-sum using a nested
+numeric array and checks preservation of the original values. It also
+exercises writable and observational slices, slice return and local
+rebinding, empty-slice fill evaluation, descriptor capture before an
+index expression changes the static descriptor, value and qualified
+iteration, Unicode scalar strings including embedded NUL, cross-capacity
+copying, self-append, literal-backed character slices and writing previously
+uninitialised static array storage. Startup indicates success after the
+source entry returns zero.
+
+**C-008 physical smoke acceptance is complete.** Both reported firmware
+tests passed. This confirms the collection witness as a whole at both
+optimisation levels; exact LED states and instrumented target traces were
+not separately reported.
+
+The existing 373 passing xUnit cases and clean Release build are unchanged.
+Host panic and overlap tests, IR overflow checks and reproducible HEX
+are separate evidence. This board result does not independently verify
+all bounds, range, capacity, lifetime, representation or native ABI
+edge cases. No additional automated test run is claimed.
+
+See the [roadmap](../ROADMAP.md#c-008-physical-hardware-acceptance)
+and [semantic notes](SEMANTICS.md#hardware-acceptance--c-008).

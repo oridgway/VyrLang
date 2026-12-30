@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-007 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-008 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -22,7 +22,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-005 | Expressions, control flow, static methods and early native execution | Verified |
 | C-006 | Modules, imports, visibility and participating-module resolution | Verified |
 | C-007 | Composite types, layouts and enums | Verified |
-| C-008 | Native arrays, slices and strings | Host and ARM artifacts verified; board witness pending |
+| C-008 | Native arrays, slices and strings | Verified |
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Planned |
 | C-010 | Classes, constructors and embedded composition | Planned |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Planned |
@@ -257,10 +257,35 @@ C-008 implements fixed arrays, qualified slice descriptors, inline strings
 and their checked operations. The clean Release build passed with zero
 warnings and errors, and all 373 tests passed with opt-in toolchain checks.
 The O0 and O2 witnesses passed host execution and ARM artifact checks.
-Both optimisation levels produced reproducible HEX. Physical Teensy 4.1 verification remains pending.
-See [representation and conformance coverage](docs/COLLECTIONS.md) and the
+Both optimisation levels produced reproducible HEX. See
+[representation and conformance coverage](docs/COLLECTIONS.md) and the
 [build and flashing instructions](examples/teensy41-collections/README.md).
 
+### C-008 physical hardware acceptance
+
+On 30 December 2026, the user confirmed that both the O0 and O2 collection
+firmware tests ran successfully on a physical Teensy 4.1. The witness checks
+multidimensional numeric buffers and a signed multiply-and-sum computation,
+array value copies, qualified slices and rebinding, descriptor capture
+before side effects, empty-slice fill evaluation, qualified and value
+iteration, Unicode scalar strings and embedded NUL, cross-capacity copies,
+overlapping self-append, literal-backed slices and explicit initialisation
+of previously uninitialised static collection storage.
+
+Both optimisation levels passed the reported physical smoke test. This
+adds target evidence to the recorded 373 passing automated cases, host
+execution and ARM artifact inspections. Separate host tests cover bounds,
+range and capacity panic paths, overlap and destination preservation; the
+board result does not establish that all such cases were exercised on
+hardware or that full target conformance has been achieved.
+
+**C-008 is complete and hardware-verified for its collection witness.**
+Explicit address mappings, general storage bindings, volatile operations
+and other deferred features retain their later-phase assignments.
+M1 and M2 remain the original C-004 accomplishments, and M3 remains
+scheduled after C-009.
+
+See the [C-008 hardware acceptance record](docs/COLLECTIONS.md#hardware-acceptance--c-008).
 C-009 awaits approval.
 
 ## Phase-level acceptance direction

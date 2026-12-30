@@ -31,8 +31,9 @@ hardware result applies to the separate handwritten IR image.
 
 C-007 extends the compiler with [composite types, layouts and enums](COMPOSITES.md).
 C-008 adds [fixed arrays, qualified slices and inline strings](COLLECTIONS.md).
-The O0 and O2 physical results are recorded in the
-[C-007 hardware acceptance record](#hardware-acceptance--c-007) below.
+The respective O0 and O2 physical results are recorded in the
+[C-007 hardware acceptance record](#hardware-acceptance--c-007) and
+[C-008 hardware acceptance record](#hardware-acceptance--c-008) below.
 
 C-006 applies this procedural subset to the participating module graph.
 See [modules and imports](MODULES.md) for cross-module visibility,
@@ -44,9 +45,12 @@ The participating-module procedural path supports static classes, module
 and class constants, initialized static fields, getter/setter properties,
 and ordinary methods of static classes with direct and indirect calls.
 Locals, parameters, returns and supported callable signatures include
-primitives, nominal enums, ordinary types and exact layouts within the
-implemented subset. Callable references retain their existing restrictions.
-Parameters and readonly locals cannot be assigned. Mutable locals can be explicitly uninitialized.
+primitives, nominal enums, ordinary types, exact layouts, fixed arrays,
+qualified slice descriptors and inline strings within the implemented
+subset. Callable references retain their existing restrictions.
+Ordinary parameters and readonly locals cannot be assigned; qualified
+slice parameters can be explicitly rebound locally. Mutable locals can
+be explicitly uninitialized, subject to their eligibility rules.
 The binder warns for provable unwritten reads without making the source
 invalid. Lexical declarations take effect after their initializer, nested
 scopes prohibit shadowing accessible values, and constant initializer
@@ -68,21 +72,27 @@ and fields support the native panic boundary.
 
 Statements include local declarations, assignment, invocation, discard,
 returns, static assertion, if/else, while, for, break, continue, and
-integer, character and enum switches without fallthrough.
+integer, character and enum switches without fallthrough. Collection
+iteration uses the compiler-recognised forEach statement and its own
+control-transfer boundary. Supported collection operations include
+checked indexing and ranges, fill, string equals and append, with the
+specified capacity, permission and evaluation-order rules.
 Return coverage uses structural reachability and only prunes a condition
 that is fully evaluable under the source constant rules. Binding and
 mandatory diagnostics still run in statically skipped and unreachable
 subexpressions. Expression and statement nesting are bounded for recovery.
 
 Excluded declaration features produce diagnostics. These include object and
-instance members, aggregate categories outside the C-007 subset,
-collections, volatile storage,
-general bindings, explicitly uninitialized static fields, nonempty static
+instance members, aggregate and collection categories outside the C-008
+subset, volatile storage, general storage bindings and explicit mappings,
+explicitly uninitialized static fields outside the supported subset
+(static collections use the platform's .vyr.noinit section), nonempty static
 field definition-parameter lists, callable-valued properties, nested
 callable signatures, voidable/failable operations, general native
 interop, general defer, and assembly and atomic lowering. Configuration
 supports strict floating-point defaults and rejects unsupported keys.
-Text use is limited to char and diagnostic literals.
+Text use includes char, fixed-capacity strings, supported literal-backed
+character slices and diagnostic literals.
 
 ## C-005 procedural semantics
 
@@ -322,6 +332,28 @@ or native ABI behaviour and individual instructions.
 **C-007 physical smoke acceptance is complete.** The detailed record
 and remaining limitations are in
 [COMPOSITES.md](COMPOSITES.md#hardware-acceptance--c-007).
-Collections, general mappings and volatile operations, instance types,
-error contracts and full native ABI checks remain later work.
+At C-007, collections were still deferred; the supported collection subset
+is now implemented in C-008. General mappings and volatile operations,
+instance types, error contracts and full native ABI checks remain later work.
 No additional automated test run is claimed.
+
+## Hardware acceptance — C-008
+
+On 30 December 2026, the user confirmed that the collection firmware
+witness (`examples/teensy41-collections/main.vyr`) passed on the physical
+Teensy 4.1 at both O0 and O2.
+
+The recorded clean Release build and all 373 automated cases passed.
+Both optimisation levels passed host execution and ARM artifact checks,
+with reproducible HEX at each level. The reported physical runs confirm
+the source witness as a whole, including numeric array computations,
+collection copies, slice capture and rebinding, iteration, filling,
+Unicode strings and self-append. They do not independently establish
+target conformance for all runtime panic, overlap, lifetime or ABI
+edge cases.
+
+**C-008 physical smoke acceptance is complete.** See
+[COLLECTIONS.md](COLLECTIONS.md#hardware-acceptance--c-008) for the detailed
+record and remaining limitations. General storage bindings, explicit
+address mappings and volatile operations remain C-009 work. No
+additional automated test run is claimed.
