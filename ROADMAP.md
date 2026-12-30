@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-010 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-011 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -31,7 +31,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-008 | Native arrays, slices and strings | Verified |
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Verified |
 | C-010 | Classes, constructors and embedded composition | Verified |
-| C-011 | Inheritance, class polymorphism, interfaces and metadata | Host and ARM artifacts verified; board witness pending |
+| C-011 | Inheritance, class polymorphism, interfaces and metadata | Verified |
 | C-012 | Allocators, providers, acquisition and release | Planned |
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Planned |
 | C-013 | Voidability, recoverable failure, panic and defer | Planned |
@@ -365,7 +365,8 @@ instrumented instruction traces and target stack measurements were not
 separately reported; no additional automated test run is claimed.
 
 **C-010 is complete and hardware-verified for its class witness.**
-Inheritance, overrides, abstract classes and interfaces remain C-011 work.
+Inheritance, overrides, abstract classes and interfaces were deferred at C-010
+and are now implemented within the C-011 subset.
 Persistent and allocator-backed construction, raw reservations, replacement
 and release remain C-012 work; runtime migration remains C-012R work.
 M4 and the v0.4.0 release gate remain pending.
@@ -378,9 +379,41 @@ C-011 implements base-prefix layout, derived construction and super
 selection, abstract contracts, overrides, and class and interface dispatch.
 The clean Release build passed with zero warnings and errors, and all 456
 tests passed with opt-in toolchain checks. The O0 and O2 multi-module
-witness passed host execution and ARM artifact checks. Physical verification remains pending. See the [dispatch implementation record](docs/DISPATCH.md)
+witness passed host execution and ARM artifact checks, with reproducible
+HEX at each optimisation level. The 456 passing cases include 34 additional
+cases since C-010. See the [dispatch implementation record](docs/DISPATCH.md)
 and [build and flashing instructions](examples/teensy41-dispatch/README.md).
 
+### C-011 physical hardware acceptance
+
+On 30 December 2026, the user confirmed that both O0 and O2 dispatch
+firmware builds worked as expected on the physical Teensy 4.1. The
+multi-module witness checks a three-level hierarchy, complete base-prefix
+layout, constructor sequencing and actual-class dispatch during base
+construction, abstract contracts and explicit overrides, a sealed
+override, virtual getters and setters, direct super calls, inherited
+interface participation, multiple interfaces and concrete implementations,
+identity-preserving thin reference conversions, reference collections,
+embedded derived objects, and receiver capture across a side-effecting
+setter argument.
+
+This is separate user-confirmed physical smoke evidence in addition to
+the recorded 456 passing automated tests, clean Release build,
+host-retargeted execution and ARM metadata, relocation and instruction
+inspections. Exact LED states, instruction traces and measured dispatch
+latencies were not separately reported. No additional automated test run
+is claimed.
+
+**C-011 is complete and hardware-verified for its dispatch witness.**
+C-012 retains persistent and allocator-backed acquisition, raw storage,
+replacement and release. Voidability, recoverable failure, aspects and
+other later-language features retain their respective milestone
+assignments. Full ABI, target conformance and performance verification
+remain later work. M4 and the v0.4.0 release gate remain pending until C-012
+and C-012R are complete and verified.
+
+See the [dispatch hardware acceptance record](docs/DISPATCH.md#hardware-acceptance--c-011)
+and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-011).
 C-012 awaits approval.
 
 ## C-012R — Runtime dependency migration
@@ -488,7 +521,7 @@ decision.
 Release only after the following are complete:
 
 - [x] C-010 — Classes, constructors and embedded composition (host and physical O0/O2 witness verification complete).
-- [ ] C-011 — Inheritance, class polymorphism, interfaces and metadata.
+- [x] C-011 — Inheritance, class polymorphism, interfaces and metadata (host and physical O0/O2 witness verification complete).
 - [ ] C-012 — Allocators, providers, acquisition and release.
 - [ ] C-012R — Runtime dependency migration.
 - [ ] Clean Release build and complete automated regression suite,

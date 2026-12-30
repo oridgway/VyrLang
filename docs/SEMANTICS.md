@@ -1,7 +1,5 @@
 # Source compilation and the procedural subset
 
-C-011 adds [single inheritance, abstract contracts and interface dispatch](DISPATCH.md).
-
 ## Build the source witness
 
 From the repository root with the pinned .NET and external LLVM toolchain:
@@ -35,11 +33,13 @@ C-007 extends the compiler with [composite types, layouts and enums](COMPOSITES.
 C-008 adds [fixed arrays, qualified slices and inline strings](COLLECTIONS.md).
 C-009 adds [ordinary bindings, mapped storage, qualifiers and addresses](STORAGE.md).
 C-010 adds [root classes, constructors and embedded composition](CLASSES.md).
+C-011 adds [single inheritance, abstract contracts and interface dispatch](DISPATCH.md).
 The respective O0 and O2 physical results are recorded in the
 [C-007 hardware acceptance record](#hardware-acceptance--c-007),
 [C-008 hardware acceptance record](#hardware-acceptance--c-008),
-[C-009 hardware acceptance record](#hardware-acceptance--c-009) and
-[C-010 hardware acceptance record](#hardware-acceptance--c-010) below.
+[C-009 hardware acceptance record](#hardware-acceptance--c-009),
+[C-010 hardware acceptance record](#hardware-acceptance--c-010) and
+[C-011 hardware acceptance record](#hardware-acceptance--c-011) below.
 
 C-006 applies this procedural subset to the participating module graph.
 See [modules and imports](MODULES.md) for cross-module visibility,
@@ -55,8 +55,10 @@ primitives, nominal enums, ordinary types, exact layouts, fixed arrays,
 qualified slice descriptors and inline strings within the implemented
 subset. C-010 extends the supported types with thin nominal references to
 ordinary and standalone final root classes, including eligible reference
-fields, parameters, returns, arrays and slices. Callable references retain
-their existing restrictions.
+fields, parameters, returns, arrays and slices. C-011 adds eligible derived
+and abstract class references and nominal interface references, preserving
+thin representation and invariant collection identity. Callable references
+retain their existing restrictions.
 Ordinary parameters and readonly locals cannot be assigned; qualified
 slice parameters can be explicitly rebound locally. Ordinary access binding
 parameters designate existing storage and cannot be rebound; mutable
@@ -94,10 +96,9 @@ that is fully evaluable under the source constant rules. Binding and
 mandatory diagnostics still run in statically skipped and unreachable
 subexpressions. Expression and statement nesting are bounded for recovery.
 
-Excluded declaration features produce diagnostics. These include inheritance,
-abstract classes, overrides, interfaces, persistent and allocator-backed
-construction, raw reservations, replacement and release, aggregate and
-collection categories outside the C-010 subset, unsupported storage
+Excluded declaration features produce diagnostics. These include persistent
+and allocator-backed construction, raw reservations, replacement and release,
+aggregate and collection categories outside the C-011 subset, unsupported storage
 qualifications, binding or mapping forms,
 explicitly uninitialized static fields outside the supported subset
 (eligible static storage without an explicit section uses .vyr.noinit), nonempty static
@@ -121,6 +122,20 @@ without interfaces are headerless. The representation service separates
 reference size/alignment from complete object size/alignment. Constructor-only
 readonly field authority and explicit embedded construction are enforced.
 See [CLASSES.md](CLASSES.md) for implementation details and scope.
+
+## C-011 inheritance and dispatch semantics
+
+C-011 supports single inheritance, abstract class contracts, explicit
+overrides, finality, inherited construction and nominal interfaces within
+the current non-voidable, non-failable subset. Derived layouts preserve the
+complete base prefix including trailing padding. Class upcasts and eligible
+interface conversions preserve the complete object address. Each required
+object header points to a shared immutable dispatch descriptor, with fixed
+class and interface slots; direct super calls select the effective inherited
+implementation without modifying normal dispatch in nested calls.
+The concrete descriptor is installed before construction and is not
+replaced by base constructors. See [DISPATCH.md](DISPATCH.md) for the
+implementation-defined representation and verification evidence.
 
 ## C-005 procedural semantics
 
@@ -454,7 +469,40 @@ automated test run is claimed.
 
 **C-010 physical smoke acceptance is complete.** See
 [CLASSES.md](CLASSES.md#hardware-acceptance--c-010) for the detailed record.
-Inheritance, abstract classes, overrides and interfaces remain C-011 work.
+Inheritance, abstract classes, overrides and interfaces were deferred at
+C-010 and are now implemented within the C-011 subset.
 Allocation providers, persistent acquisition and release remain C-012
 work; compiler-rt migration remains C-012R work. M4 and the v0.4.0
 release gate remain pending. M1, M2 and M3 achievements are unchanged.
+
+## Hardware acceptance — C-011
+
+On 30 December 2026, the user confirmed that both O0 and O2 builds of the
+multi-module dispatch witness (`examples/teensy41-dispatch/main.vyr`)
+worked as expected on the physical Teensy 4.1.
+
+| Optimisation | Host execution and ARM artifact verification | Physical witness |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The source witness checks inherited representation and preserved base
+prefixes, constructor order, concrete-class dispatch during base
+construction, abstract contracts, explicit overrides and sealing, virtual
+properties and direct super calls, inherited and multiple interface
+participation, thin reference conversions, interface and class reference
+collections, embedded derived objects and receiver capture before
+side-effecting setter arguments.
+
+**C-011 physical smoke acceptance is complete.** The previously recorded
+clean Release build and all 456 automated cases passed; host execution,
+ARM artifact inspection and reproducible HEX are separate evidence.
+No additional automated test run is claimed. Exact LED states,
+instruction-by-instruction traces and measured dispatch latencies were
+not separately supplied. The result confirms the witness as a whole, not
+exhaustive native ABI or target performance conformance.
+
+See [DISPATCH.md](DISPATCH.md#hardware-acceptance--c-011) for the detailed
+record. C-012 (allocators and release), C-012R (runtime migration), M4 and
+the v0.4.0 release gate remain pending. Later language facilities and full
+conformance verification retain their scheduled work packages.

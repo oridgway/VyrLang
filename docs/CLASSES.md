@@ -1,6 +1,6 @@
 # Classes, constructors and embedded composition
 
-C-011 extends this root-class model with [inheritance and interface dispatch](DISPATCH.md). The root layout and hardware observations below record C-010.
+C-011 extends this root-class model with [inheritance and interface dispatch](DISPATCH.md). The root layout and hardware observations below record C-010. The C-011 multi-module dispatch witness has also passed on physical Teensy 4.1 hardware at O0 and O2.
 
 C-010 supports ordinary and standalone final root classes alongside
 existing static classes. Imports preserve the declaration's nominal
@@ -135,11 +135,30 @@ ARM artifact inspections and reproducible HEX are unchanged. No further
 automated test run is claimed. Exact LED states, target stack measurements
 and instrumented execution traces were not separately reported.
 
-Inheritance, overrides, abstract classes and interfaces remain C-011 work;
-persistent and allocator-backed construction, replacement and release
-remain C-012 work. C-012R and full M4 acceptance remain pending. Exhaustive
+Inheritance, overrides, abstract classes and interfaces were deferred at
+C-010 and are now implemented within the C-011 subset; persistent and
+allocator-backed construction, replacement and release remain C-012 work. C-012R and full M4 acceptance remain pending. Exhaustive
 object layout, lifetime, native ABI and performance conformance remain
 subject to later verification.
 
 See the [roadmap](../ROADMAP.md#c-010-physical-hardware-acceptance) and
 [semantic acceptance notes](SEMANTICS.md#hardware-acceptance--c-010).
+
+## Hardware acceptance — C-011 class integration
+
+On 30 December 2026, the user confirmed successful physical O0 and O2
+execution of the C-011 multi-module dispatch witness. This extends the
+C-010 root-class result with a three-level hierarchy, base-prefix layout,
+derived construction sequencing, concrete-class dispatch during base
+construction, virtual properties, explicit overrides, a sealed override,
+direct super calls, interface participation, and an embedded derived object.
+
+The separate C-011 automated record contains 456 passing cases. Its ARM
+metadata and call inspection and host-retargeted results are distinct
+from the physical witness. No additional automated run or measured
+target dispatch latency is claimed.
+
+**C-011 physical smoke acceptance is complete.** See
+[DISPATCH.md](DISPATCH.md#hardware-acceptance--c-011) for the full
+record. The C-010 evidence above remains unchanged. Explicit memory
+providers and release are C-012 work; C-012R and M4 remain pending.

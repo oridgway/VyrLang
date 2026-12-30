@@ -83,11 +83,62 @@ sections, function and table relocations, and resolved ELF symbols.
 The witness checks receiver capture by changing the original interface slot
 while evaluating a setter argument. Repeated builds produce byte-identical
 HEX at each optimisation level.
-Physical execution remains pending for the
-[Teensy dispatch witness](../examples/teensy41-dispatch/README.md).
+Physical execution of the
+[Teensy dispatch witness](../examples/teensy41-dispatch/README.md)
+at both optimisation levels is now user-confirmed; see the acceptance
+record below.
 
 Voidable references, recoverable-failure contracts, aspects, section
 placement of individual methods, allocator-backed acquisition, release and
 general native interoperability remain outside this subset. Interface
 contract flags requiring those later features are diagnosed. C-012 and
 the C-012R runtime migration remain separate phases.
+
+## Hardware acceptance — C-011
+
+**Date:** 30 December 2026.  
+**Target:** Physical Teensy 4.1 (i.MX RT1062 / Cortex-M7).  
+**Witness:** `examples/teensy41-dispatch/main.vyr` and its imported
+`contracts.vyr` and `instruments.vyr` modules, using `vyr.O0.json`
+and `vyr.O2.json`.
+
+Following the manual build and flash instructions, the user confirmed:
+“Both builds work as expected.”
+
+| Optimisation | Host execution and ARM artifact verification | Physical witness |
+|---|---|---|
+| O0 | Passed | User-confirmed pass |
+| O2 | Passed | User-confirmed pass |
+
+The witness constructs an embedded Leaf through a three-level hierarchy
+and checks the pre-super, base and derived constructor trace and virtual
+dispatch on the actual concrete class during base construction. It checks
+abstract contracts, preserved base prefix and inherited offsets, a sealed
+override, direct super method/accessor calls, virtual property getter and
+setter dispatch, inherited interface participation and a standalone final
+interface implementer. Class and interface conversions preserve the
+complete object address; interface arrays and slices retain thin references.
+The setter test changes the source interface slot during argument
+evaluation and confirms mutation of the originally captured receiver.
+
+Compile-time checks include four-byte Base and Readout references,
+20-byte Middle and Leaf objects and an eight-byte final Gauge object
+with a required descriptor header. Separate ARM artifact tests verify
+the read-only descriptor/interface-table sections, fixed slot loads,
+direct super calls, indirect branch instructions, function and table
+relocations and resolved symbols. The physical witness establishes
+successful execution as a whole, not independent proof of every
+instruction or exhaustive representation, lifetime or ABI conformance.
+
+**C-011 physical smoke acceptance is complete.** The clean Release build,
+456 passing automated cases, host-retargeted execution, IR/native
+inspection and reproducible HEX are previously recorded results. No
+additional automated test run, exact LED states, instruction trace or
+measured dispatch latency is claimed.
+
+C-012 and C-012R remain pending, as do complete voidability and failure
+contracts, wider native interoperability, and full target and performance
+verification. M4 has not yet been accepted.
+
+See the [roadmap](../ROADMAP.md#c-011-physical-hardware-acceptance)
+and [semantic notes](SEMANTICS.md#hardware-acceptance--c-011).

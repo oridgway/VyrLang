@@ -80,9 +80,10 @@ record below.
 C-009 extends collections with explicit slice mappings and volatile-qualified
 access. The C-009 mapped-slice witness has also passed physical O0 and O2
 verification; see the C-009 acceptance note below and
-[storage access and verification](STORAGE.md). Object and
-voidable-reference collections, complete errors and general native ABI
-verification remain assigned to later phases.
+[storage access and verification](STORAGE.md). Ordinary object and interface
+reference collections were deferred at C-008 and are supported within the
+C-010/C-011 subset. Voidable-reference collections, complete errors and
+general native ABI verification remain assigned to later phases.
 
 ## Hardware acceptance — C-008
 
@@ -148,3 +149,27 @@ remain later verification tasks.
 
 See [C-009 storage hardware acceptance](STORAGE.md#hardware-acceptance--c-009)
 for the full startup correction and acceptance record.
+
+## Hardware acceptance — C-010 and C-011 reference collections
+
+The C-010 class witness passed physical O0 and O2 testing on 30 December
+2026; it uses ordinary reference arrays and slices and an embedded array
+of complete class objects. See [CLASSES.md](CLASSES.md#hardware-acceptance--c-010).
+
+On the same date, the user confirmed that both O0 and O2
+`examples/teensy41-dispatch/main.vyr` firmware builds worked as expected on
+a physical Teensy 4.1. The witness constructs an Array of Readout references
+from two unrelated implementing classes, forms a view slice and dispatches
+through an element. It also uses an explicit array of Base references
+containing a derived object and selects an interface result from distinct
+implementations with the required context.
+
+Class and interface reference elements remain four-byte reference values;
+copying a collection copies its reference elements, not the complete
+objects. Compatible element conversions do not imply array or slice
+covariance. This physical evidence supplements the previous collection
+and class witnesses. The recorded automated counts are 422 for C-010 and
+456 for C-011; no additional automated test run is claimed.
+
+See [DISPATCH.md](DISPATCH.md#hardware-acceptance--c-011) for the C-011
+scope, native checks and remaining verification.
