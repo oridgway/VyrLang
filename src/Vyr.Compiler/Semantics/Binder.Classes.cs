@@ -45,6 +45,7 @@ internal sealed partial class Binder
         bool final = HasFlag(declaration.Parameters, "final");
         bool abstractClass = HasFlag(declaration.Parameters, "abstract");
         bool isInterface = declaration.Keyword.Kind == TokenKind.InterfaceKeyword;
+        bool isAllocator = declaration.Keyword.Kind == TokenKind.AllocatorKeyword;
         if (declaration.Parameters?.Items.Any(flag => Text(flag.Name) is not ("static" or "final" or "abstract")) == true ||
             (statics ? 1 : 0) + (final ? 1 : 0) + (abstractClass ? 1 : 0) > 1)
         {
@@ -54,6 +55,7 @@ internal sealed partial class Binder
         var owner = new ClassSymbol(Text(declaration.Name), declaration.Location)
         {
             LinkPrefix = _current.LinkPrefix, IsFinal = final, IsAbstract = abstractClass, IsInterface = isInterface,
+            IsAllocator = isAllocator,
         };
         if (!DeclareModule(owner, exported))
             return;
@@ -79,10 +81,10 @@ internal sealed partial class Binder
         bool embedded = HasFlag(syntax.Parameters, "embedded");
         bool readOnly = syntax.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword);
         bool volatility = syntax.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword);
-        if (embedded && (syntax.Value is not null || readOnly || volatility ||
-            EmbeddedClass(type) is not { IsAbstract: false, IsInterface: false }))
+        if (embedded && (owner.IsAllocator || syntax.Value is not null || readOnly || volatility ||
+            EmbeddedClass(type) is not { IsAbstract: false, IsInterface: false, IsAllocator: false }))
             Report(syntax.Location, "An embedded field needs a concrete class or one-dimensional class array and no initializer or qualifiers.");
-        if (!embedded && syntax.Value is null)
+        if (!embedded && syntax.Value is null && type.Kind != PrimitiveKind.RawStorage)
             Report(syntax.Location, "An instance field requires an explicit initializer or uninitialized.");
         if (type.Kind is PrimitiveKind.Error or PrimitiveKind.Void or PrimitiveKind.Never)
             return;
@@ -316,15 +318,29 @@ internal sealed partial class Binder
     private BoundExpression BindNewObject(NewSyntax syntax)
     {
         var type = ResolveType(syntax.Type);
-        if (type.Class is not { IsAbstract: false, IsInterface: false, Constructor: { } constructor } owner || syntax.Parameters is not null || _localConstructionForbidden ||
-            syntax.Acquisition is { } acquisition &&
-            (acquisition.Failure is not null ||
-             Unwrap(acquisition.Provider) is not MemberSyntax { Receiver: NameSyntax provider } selected ||
-             Text(provider.Name) != "Memory" || Text(selected.Name) != "local"))
-            return Fail(syntax, "Construction requires a supported concrete class and local storage in an eligible expression.");
+        if (type.Class is not { IsAbstract: false, IsInterface: false, Constructor: { } constructor } owner)
+            return Fail(syntax, "Construction requires a concrete class or instance allocator.");
         if (!constructor.IsPublic && owner != _owner)
             return Fail(syntax, "Constructor is inaccessible here.");
-        return new BoundNewObject(syntax.Location, owner, BindObjectArguments(syntax.Location, syntax.Arguments, constructor));
+        var provider = BindProvider(syntax.Acquisition, syntax.Location);
+        if (provider.Duration == StorageDuration.Local && _localConstructionForbidden)
+            return Fail(syntax, "Local construction requires an eligible expression outside loop conditions and updates.");
+        string? section = null;
+        if (syntax.Parameters is { Items.IsEmpty: false })
+        {
+            if (provider.Duration == StorageDuration.Persistent && syntax.Parameters.Items is
+                [{ Value: LiteralSyntax { Token.DecodedText: { } name } } flag] && Text(flag.Name) == "section" &&
+                IsNoInitSection(name))
+                section = name;
+            else
+                Report(syntax.Location, "Object placement requires an eligible persistent no-initialisation section.");
+        }
+        var handler = BindAcquisitionHandler(syntax.Acquisition, provider, type);
+        return new BoundNewObject(syntax.Location, owner, BindObjectArguments(syntax.Location, syntax.Arguments, constructor))
+        {
+            Persistent = provider.Duration == StorageDuration.Persistent, Section = section,
+            Acquisition = provider.Call is { } call ? new(call, handler) : null,
+        };
     }
 
     private ImmutableArray<BoundExpression> BindObjectArguments(SourceLocation location,
@@ -363,6 +379,8 @@ internal sealed partial class Binder
         if (owner?.EffectiveMembers.GetValueOrDefault(Text(member.Name)) is not MethodSymbol { Receiver: not null } method ||
             !AccessibleInstance(member.Receiver, method.Owner, method.Accessibility))
             return Fail(syntax, "An accessible instance method is required. Private and protected access requires direct this.");
+        if (method.FailureType is not null)
+            return Fail(syntax, "A failable call requires a failed handler.");
         return new BoundObjectCall(syntax.Location, method, receiver, BindObjectArguments(syntax.Location, syntax.Arguments, method));
     }
 
@@ -391,7 +409,7 @@ internal sealed partial class Binder
     {
         BoundObjectField { Embedded: false, Receiver: BoundRead read } field => _method is { IsConstructor: true } &&
             ReferenceEquals(read.Variable, _method.Receiver) && field.DeclaringClass == _owner,
-        BoundCompositeField field => HasConstructorAuthority(field.Receiver),
+        BoundCompositeField field => field.Receiver.Type != _allocationError && HasConstructorAuthority(field.Receiver),
         BoundCollectionIndex index when index.Receiver.Type.Kind == PrimitiveKind.Array => HasConstructorAuthority(index.Receiver),
         _ => false,
     };

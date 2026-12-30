@@ -1,5 +1,7 @@
 # Storage access, addresses and qualifiers
 
+C-012 adds [raw reservations, persistent placement, typed replacement and allocator-backed storage](ALLOCATORS.md).
+
 C-010 adds [local objects and volatile thin-reference slots](CLASSES.md).
 Extracting object identity from a volatile reference slot reads that slot once.
 

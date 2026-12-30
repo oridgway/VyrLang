@@ -10,6 +10,7 @@ public static partial class SemanticLowering
     {
         private MemoryPlace CollectionPlace(BoundExpression expression) => expression switch
         {
+            BoundRead read when _allocatedLocals.TryGetValue(read.Variable, out var reservation) => reservation,
             BoundRead read when _iterationBindings.TryGetValue(read.Variable, out var alias) => alias,
             BoundRead read => Place(read.Variable),
             BoundDereference access => new(null, null, access.Type, 0,
@@ -58,7 +59,7 @@ public static partial class SemanticLowering
                 else
                     Add(new Store(iteration.Location, iteration.Element, embedded
                         ? ObjectAddress(iteration.Location, element, iteration.Element.Type) : ReadAt(iteration.Location, element)));
-                _iterationNext.Push(next);
+                _iterationNext.Push((next, _incomplete.Count));
                 Statement(iteration.Body);
                 _iterationNext.Pop();
                 if (iteration.Binding)

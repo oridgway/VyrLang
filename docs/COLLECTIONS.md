@@ -1,5 +1,7 @@
 # Native collections and text
 
+C-012 adds [allocator-backed array storage and replacement through mapped slices](ALLOCATORS.md).
+
 C-011 adds interface references to eligible arrays and slices. Collection identity remains invariant across reference conversions. See [dispatch and representation](DISPATCH.md).
 
 C-010 adds ordinary reference arrays and slices and [inline embedded object arrays](CLASSES.md).

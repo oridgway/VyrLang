@@ -129,10 +129,35 @@ public sealed record BoundObjectField(SourceLocation Location, BoundExpression R
 public sealed record BoundObjectCall(SourceLocation Location, MethodSymbol Method, BoundExpression Receiver,
     ImmutableArray<BoundExpression> Arguments, bool Direct = false) : BoundExpression(Location, Method.Result);
 public sealed record BoundNewObject(SourceLocation Location, ClassSymbol Class,
-    ImmutableArray<BoundExpression> Arguments) : BoundExpression(Location, Class.ReferenceType!);
+    ImmutableArray<BoundExpression> Arguments) : BoundExpression(Location, Class.ReferenceType!)
+{
+    public bool Persistent { get; init; }
+    public string? Section { get; init; }
+    public BoundAcquisition? Acquisition { get; init; }
+}
 public sealed record BoundConstructObject(SourceLocation Location, BoundObjectField Destination, ClassSymbol Class,
     ImmutableArray<BoundExpression> Arguments) : BoundStatement(Location);
 public sealed record BoundInitialiseField(SourceLocation Location, BoundObjectField Destination, BoundExpression Value)
     : BoundStatement(Location);
 
 public sealed record BoundBaseConstruction(SourceLocation Location, BoundObjectCall Call) : BoundStatement(Location);
+
+public sealed record BoundProvider(MethodSymbol Allocate, MethodSymbol Deallocate, BoundExpression? Receiver);
+public sealed record BoundFailureHandler(VariableSymbol? Error, BoundBlock Body, PrimitiveType? YieldType);
+public sealed record BoundAcquisition(BoundProvider Provider, BoundFailureHandler Handler);
+public sealed record BoundAcquireLocal(SourceLocation Location, VariableSymbol Variable, BoundExpression? Initializer,
+    BoundAcquisition Acquisition) : BoundStatement(Location);
+public sealed record BoundRelease(SourceLocation Location, BoundExpression Target, bool AddressableReservation,
+    BoundProvider Provider) : BoundStatement(Location);
+public sealed record BoundFail(SourceLocation Location, BoundExpression Error) : BoundStatement(Location);
+public sealed record BoundYield(SourceLocation Location, BoundExpression Value) : BoundStatement(Location);
+public sealed record BoundHandledAllocation(SourceLocation Location, BoundProvider Provider,
+    ImmutableArray<BoundExpression> Arguments, BoundFailureHandler Handler)
+    : BoundExpression(Location, Provider.Allocate.Result);
+public sealed record BoundErrorValue(SourceLocation Location, PrimitiveType Type, BoundExpression Id, BoundExpression Data)
+    : BoundExpression(Location, Type);
+public sealed record BoundRawCapacity(SourceLocation Location, PrimitiveType Type, VariableSymbol Reservation)
+    : BoundExpression(Location, Type);
+
+public sealed record BoundErrorComparison(SourceLocation Location, PrimitiveType Type, BoundExpression Left,
+    BoundExpression Right, bool Negated) : BoundExpression(Location, Type);

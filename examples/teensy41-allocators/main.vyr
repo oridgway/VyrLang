@@ -1,0 +1,167 @@
+allocator[static] Pool {
+    private var[alignment: 16, section: ".vyr.noinit.pool"] region: Storage[1024];
+    private var cursor: usize = 0;
+    public var requested: usize = 0;
+    public var aligned: usize = 0;
+    public var releases: u32 = 0;
+    public var lastReleased: address = 0;
+    public var previousReleased: address = 0;
+    public var reject: boolean = false;
+
+    public function[failable: AllocationError] allocate(size: usize, alignment: usize): address {
+        Pool.requested = size;
+        Pool.aligned = alignment;
+        if (alignment > 16) { fail AllocationError.UnsupportedAlignment(alignment); }
+        var start = (Pool.cursor + alignment - 1) & ~(alignment - 1);
+        if (Pool.reject || size > Pool.region.SIZE - start) { fail AllocationError.OutOfMemory(size); }
+        Pool.cursor = start + size;
+        return (addr Pool.region) + start;
+    }
+
+    public function deallocate(location: address): void {
+        Pool.previousReleased = Pool.lastReleased;
+        Pool.lastReleased = location;
+        Pool.releases = Pool.releases + 1;
+    }
+}
+
+allocator Small {
+    private var[alignment: 8] region: Storage[128];
+    private var used: boolean = false;
+    public var releases: u32 = 0;
+
+    public function[failable: AllocationError] allocate(size: usize, alignment: usize): address {
+        if (alignment > this.region.ALIGNMENT) { fail AllocationError.UnsupportedAlignment(alignment); }
+        if (this.used || size > this.region.SIZE) { fail AllocationError.OutOfMemory(size); }
+        this.used = true;
+        return addr this.region;
+    }
+
+    public function deallocate(location: address): void {
+        if (location != addr this.region) { Panic.raise("provider mismatch"); }
+        this.used = false;
+        this.releases = this.releases + 1;
+    }
+}
+
+interface Readable { function read(): u32; }
+
+class Base implements Readable {
+    protected var value: u32 = 0;
+    public constructor(value: u32) {
+        Main.effects = Main.effects + 1;
+        this.value = value;
+    }
+    public function read(): u32 { return this.value; }
+}
+
+class[final] Derived extends Base {
+    public constructor(value: u32) { super(value); }
+    public function[override] read(): u32 { return super.read() + 1; }
+}
+
+class[static] Main {
+    public var effects: u32 = 0;
+    public var captures: u32 = 0;
+
+    private function[noinline] persistent(value: u32): Base {
+        return new Base(value) on Memory.static;
+    }
+
+    private function[noinline] counter(value: u32): u32 {
+        var count: u32 = value on Memory.static;
+        count = count + 1;
+        return count;
+    }
+
+    private function[noinline] provider(value: Small): Small {
+        Main.captures = Main.captures + 1;
+        return value;
+    }
+
+    private function[noinline] abortAfterAllocation(): u32 {
+        var instance = new Base(
+            (new Base(
+                ((Pool.allocate(1, 32) failed (error) {
+                    if (error != AllocationError.UnsupportedAlignment(32)) { return 90; }
+                    return 17;
+                }) as usize) as u32
+            ) on Pool failed { return 91; }).read()
+        ) on Pool failed { return 92; };
+        release instance on Pool;
+        return 92;
+    }
+
+    public function[entry] run(): i32 {
+        if (Main.counter(3) != 4 || Main.counter(8) != 9) { return 1; }
+        var previous = Main.persistent(3);
+        var previousAddress = addr previous;
+        var live = Main.persistent(9);
+        if (addr live != previousAddress || live.read() != 9) { return 2; }
+
+        var[alignment: 8] storage: Storage[12];
+        var typed = writable u32 at (addr storage);
+        typed = 7;
+        var[replace] changed = writable f32 at (addr typed);
+        changed = 2.0;
+        if (changed != 2.0 || storage.SIZE != 12 || storage.ALIGNMENT != 8) { return 3; }
+
+        var[alignment: 4] arrayBytes: Storage[8];
+        var originalArray = writable Array<u32>[2] at (addr arrayBytes);
+        originalArray.fill(10);
+        var[replace] replacement: writable Slice<f32> = writable Slice<f32> at (addr originalArray) length 2;
+        replacement[0] = 3.0;
+        var[replace] empty: writable Slice<u32> = writable Slice<u32> at ((addr arrayBytes) + 1) length 0;
+        if (replacement[0] != 3.0 || empty.LENGTH != 0) { return 23; }
+
+        var[alignment: 16] value: u32 = 21 on Pool failed { return 4; };
+        if (Pool.requested != 4 || Pool.aligned != 16 || value != 21) { return 5; }
+        release value on Pool;
+
+        var items: Array<u16>[3] = [2, 4, 8] on Pool failed { return 6; };
+        if (Pool.requested != 6 || Pool.aligned != 2 || items[2] != 8) { return 7; }
+        release items on Pool;
+
+        var bytes: usize = 13;
+        var raw: Storage[bytes] on Pool failed { return 8; };
+        if (raw.SIZE != 13 || Pool.requested != 13 || Pool.aligned != 1) { return 9; }
+        release raw on Pool;
+        if (raw.SIZE != 13) { return 24; }
+
+        var small = new Small() on Pool failed { return 10; };
+        if (Pool.requested != Small.OBJECT_SIZE || Pool.aligned != Small.OBJECT_ALIGNMENT) { return 11; }
+        var item = new Base(12) on Main.provider(small) failed { return 12; };
+        if (item.read() != 12 || Main.captures != 1) { return 13; }
+        release item on Main.provider(small);
+        if (small.releases != 1 || Main.captures != 2) { return 14; }
+        release small on Pool;
+
+        var derived = new Derived(20) on Pool failed { return 15; };
+        var base: Base = derived;
+        if (Pool.requested != Derived.OBJECT_SIZE || base.read() != 21) { return 16; }
+        var original = addr base;
+        release base on Pool;
+        if (Pool.lastReleased != original) { return 17; }
+
+        var interfaceValue: Readable = new Derived(30) on Pool failed { return 18; };
+        var interfaceAddress = addr interfaceValue;
+        release interfaceValue on Pool;
+        if (Pool.lastReleased != interfaceAddress) { return 19; }
+
+        var checkpoint = Main.effects;
+        Pool.reject = true;
+        var alternative = new Base(100) on Pool failed (error) {
+            if (error.id != AllocationError.OutOfMemory || error.data != Base.OBJECT_SIZE) { return 20; }
+            yield live;
+        };
+        if (addr alternative != addr live || Main.effects != checkpoint) { return 21; }
+
+        Pool.reject = false;
+        var releases = Pool.releases;
+        if (Main.abortAfterAllocation() != 17 || Pool.releases != releases + 2 || Main.effects != checkpoint) { return 22; }
+        if (Pool.previousReleased != Pool.lastReleased + Base.OBJECT_SIZE) { return 25; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

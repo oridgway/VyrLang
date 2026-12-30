@@ -59,6 +59,7 @@ internal sealed partial class Binder
         _executable = executable;
         _types = new(target);
         _constants = new(_types);
+        (_allocationError, _allocationId) = CreateAllocationError();
     }
 
     internal SemanticResult Bind()
@@ -82,6 +83,8 @@ internal sealed partial class Binder
             {
                 if (member.Declaration is not ConstantSyntax constant)
                     continue;
+                if (owner.IsAllocator && constant.Parameters is not null)
+                    Report(constant.Location, "Allocator members cannot declare linker constants.");
                 var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, member.Modifier.Kind == TokenKind.PublicKeyword)
                 {
                     IsProtected = member.Modifier.Kind == TokenKind.ProtectedKeyword,
@@ -126,6 +129,7 @@ internal sealed partial class Binder
                 Report(method.Location, "Volatile field storage cannot be returned by value.");
         }
         ResolveDispatchContracts();
+        ValidateAllocators();
         BindModuleConstants();
         foreach (var field in _defaults.Keys)
             EnsureDefault(field, field.Location);
@@ -138,6 +142,14 @@ internal sealed partial class Binder
             _constantPosition = declaration.Span.Start;
             ApplyPlacement(field, declaration.Parameters);
             ValidatePlacedVolatility(field);
+            if (field.Type.Kind == PrimitiveKind.RawStorage)
+            {
+                if (!field.IsMutable || field.IsVolatile || declaration.Value is not null)
+                    Report(declaration.Location, "A raw reservation cannot have storage qualifiers or an initializer.");
+                ValidatePersistentSection(field);
+                field.Uninitialized = true;
+                continue;
+            }
             if (declaration.Value is MarkerSyntax { Token.Kind: TokenKind.UninitializedKeyword } &&
                 field.Type.Kind is not (PrimitiveKind.Error or PrimitiveKind.Void or PrimitiveKind.Never))
             {
@@ -218,7 +230,7 @@ internal sealed partial class Binder
             var declaration = item is ModifiedDeclarationSyntax modified ? modified.Declaration : item;
             switch (declaration)
             {
-                case AggregateSyntax aggregate when aggregate.Keyword.Kind is TokenKind.ClassKeyword or TokenKind.InterfaceKeyword:
+                case AggregateSyntax aggregate when aggregate.Keyword.Kind is TokenKind.ClassKeyword or TokenKind.InterfaceKeyword or TokenKind.AllocatorKeyword:
                     DeclareClass(aggregate, exported);
                     break;
                 case AggregateSyntax composite when composite.Keyword.Kind is TokenKind.TypeKeyword or TokenKind.LayoutKeyword:
@@ -275,7 +287,7 @@ internal sealed partial class Binder
             }
 
             bool visible = member.Modifier.Kind == TokenKind.PublicKeyword;
-            if (owner.ReferenceType is null && member.Modifier.Kind == TokenKind.ProtectedKeyword)
+            if ((owner.ReferenceType is null || owner.IsAllocator) && member.Modifier.Kind == TokenKind.ProtectedKeyword)
                 Report(member.Location, "A static class cannot declare protected members.");
 
             _constantPosition = member.Span.Start;
@@ -394,10 +406,16 @@ internal sealed partial class Binder
                     Report(flag.Location, "Members of a static class are implicitly static.");
                 else if (name == "final" && !instance)
                     Report(flag.Location, "Only an instance method can be final.");
+                else if (name == "failable" && owner.IsAllocator && Text(function.Name) == "allocate" &&
+                    flag.Value is NamedTypeSyntax error && Text(error.Name) == "AllocationError")
+                    continue;
                 else if (name is not ("static" or "abstract" or "override" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set"))
                     Unsupported(flag, $"Method flag '{name}'");
             }
         }
+        bool allocationContract = owner.IsAllocator && Text(function.Name) == "allocate" &&
+            function.Parameters?.Items.Any(flag => Text(flag.Name) == "failable" &&
+                flag.Value is NamedTypeSyntax error && Text(error.Name) == "AllocationError") == true;
         var result = ResolveType(function.ReturnType, returnType: true);
         var parameters = ImmutableArray.CreateBuilder<VariableSymbol>();
         foreach (var parameter in function.Arguments)
@@ -410,6 +428,8 @@ internal sealed partial class Binder
         var method = new MethodSymbol(Text(function.Name), function.Location, owner, result, parameters.ToImmutable(), visible, entry, panic,
             HasFlag(function.Parameters, "inline"), HasFlag(function.Parameters, "noinline"),
             HasFlag(function.Parameters, "get") ? "get" : HasFlag(function.Parameters, "set") ? "set" : null);
+        if (allocationContract)
+            method.FailureType = _allocationError;
         if (instance)
             method.Receiver = new("this", function.Location, owner.ReferenceType!, false);
         if (entry)
@@ -474,6 +494,7 @@ internal sealed partial class Binder
         {
             PrimitiveTypeSyntax primitive => _types.Find(Text(primitive.Keyword)),
             ReturnMarkerTypeSyntax marker when returnType => _types.Find(Text(marker.Keyword)),
+            NamedTypeSyntax named when Text(named.Name) == "AllocationError" => named.Id is null ? _allocationError : _allocationId,
             NamedTypeSyntax { Id: null } named => _types.Find(Text(named.Name)) ??
                 (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type ??
                 (_module.GetValueOrDefault(Text(named.Name)) as ClassSymbol)?.ReferenceType,
@@ -531,6 +552,7 @@ internal sealed partial class Binder
     {
         var previous = _scope;
         _scope = new(previous);
+        _rawMappings.Clear();
         try
         {
             var statements = ImmutableArray.CreateBuilder<BoundStatement>();
@@ -550,46 +572,41 @@ internal sealed partial class Binder
             return new BoundCompileTimeStatement(syntax.Location);
         }
         try { return BindStatementCore(syntax); }
-        finally { _depth--; }
+        finally
+        {
+            if (syntax is BlockSyntax or IfSyntax or WhileSyntax or ForSyntax or SwitchSyntax or IterationSyntax)
+                _rawMappings.Clear();
+            _depth--;
+        }
     }
 
     private BoundStatement BindStatementCore(SyntaxNode syntax)
     {
+        if (syntax is BlockSyntax or IfSyntax or WhileSyntax or ForSyntax or SwitchSyntax or IterationSyntax or
+            TransferSyntax or ReleaseSyntax)
+            _rawMappings.Clear();
         switch (syntax)
         {
             case BlockSyntax block:
                 return BindBlock(block);
             case VariableSyntax variable:
-                if (variable.Acquisition is not null)
-                    Unsupported(variable, "This variable configuration");
-                bool writable = !variable.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword);
-                var expected = variable.Type is null ? null : ResolveType(variable.Type);
-                bool uninitialized = variable.Initializer is MarkerSyntax { Token.Kind: TokenKind.UninitializedKeyword };
-                if (uninitialized && (expected is null || !writable || expected?.ContainsReadonly == true))
-                    Report(variable.Location, "Uninitialized storage requires a mutable, explicitly typed variable.");
-                var initial = variable.Initializer is null || uninitialized ? null : BindExpression(variable.Initializer, expected,
-                    storagePath: Unwrap(variable.Initializer) is ArrayLiteralSyntax or CompositeLiteralSyntax, preserveAccess: expected is null);
-                if (expected?.Kind == PrimitiveKind.Slice && variable.Initializer is { } sliceInitializer &&
-                    initial is not (BoundCall or BoundIndirectCall) && !uninitialized)
-                    RequireExplicitSliceAccess(sliceInitializer, expected);
-                var local = new VariableSymbol(Text(variable.Name), variable.Location, expected ?? initial?.Type ?? Error, writable);
-                if (expected is null && local.Type.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice)
-                    Report(variable.Location, "A collection declaration requires an explicit type.");
-                ApplyPlacement(local, variable.Parameters);
-                local.IsVolatile = variable.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword);
-                if (!writable && local.Type.Kind is PrimitiveKind.Slice or PrimitiveKind.Binding)
-                    Report(variable.Location, "An access slot cannot be readonly.");
-                if (local.IsVolatile && !IsVolatileStorage(local.Type))
-                    Report(variable.Location, "This variable type cannot be volatile.");
-                ValidatePlacedVolatility(local);
-                if (initial is BoundArrayLiteral or BoundCompositeLiteral)
-                    ValidateFreshInitializer(initial, local.IsVolatile);
-                else if (initial is not null && local.IsVolatile && IsVolatileStorage(local.Type))
-                    ValidateStorageOperation(new BoundRead(variable.Location, local));
-                if (local.Type.Kind is PrimitiveKind.Void or PrimitiveKind.Never)
-                    Report(variable.Location, "A variable requires a storable type.");
-                DeclareLocal(local);
-                return new BoundLocal(variable.Location, local, initial);
+                return BindVariable(variable);
+            case ReleaseSyntax release:
+                return BindRelease(release);
+            case TransferSyntax { Keyword.Kind: TokenKind.FailKeyword } fail:
+                if (_method?.FailureType is not { } failure || fail.Value is null || _iterations != 0)
+                {
+                    Report(fail.Location, "fail requires the enclosing allocation failure contract and an error value.");
+                    return new BoundCompileTimeStatement(fail.Location);
+                }
+                return new BoundFail(fail.Location, BindExpression(fail.Value, failure));
+            case TransferSyntax { Keyword.Kind: TokenKind.YieldKeyword } yield:
+                if (_failureYieldType is null || yield.Value is null)
+                {
+                    Report(yield.Location, "yield requires a value-producing failure handler.");
+                    return new BoundCompileTimeStatement(yield.Location);
+                }
+                return new BoundYield(yield.Location, BindExpression(yield.Value, _failureYieldType));
             case ConstantSyntax constant:
                 var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, false);
                 BindConstant(symbol, constant);
@@ -652,14 +669,17 @@ internal sealed partial class Binder
                     RequireExplicitSliceAccess(returned, _method!.Result);
                 var actual = transfer.Value is MarkerSyntax { Token.Kind: TokenKind.VoidKeyword } or null
                     ? null : BindExpression(transfer.Value, _method!.Result);
-                if (actual is BoundNewObject)
+                if (actual is BoundNewObject { Acquisition: null, Persistent: false })
                     _diagnostics.Add(new("VYR2311", DiagnosticSeverity.Warning, DiagnosticCategory.Semantic,
                         "Returning this locally constructed object does not extend its lifetime.", _tree.Source.Identity, actual.Location));
                 if (actual is null && _method!.Result.Kind is not (PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.Error))
                     Report(transfer.Location, "A value-returning method requires a return value.");
                 return new BoundReturn(transfer.Location, actual);
             case TransferSyntax { Keyword.Kind: TokenKind.DiscardKeyword, Value: { } value } discard:
+                var previousDiscard = _discardedOperand;
+                _discardedOperand = Unwrap(value);
                 var discarded = BindExpression(value);
+                _discardedOperand = previousDiscard;
                 if (discarded.Type.Kind is PrimitiveKind.Void or PrimitiveKind.Never)
                     Report(discard.Location, "Discard requires a value.");
                 return new BoundExpressionStatement(discard.Location, discarded);

@@ -68,7 +68,7 @@ internal sealed partial class Binder
                 case FieldSyntax field:
                     _constantPosition = field.Span.Start;
                     var type = ResolveType(field.Type!);
-                    if (ArrayLeaf(type).Kind is PrimitiveKind.Callable or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice or PrimitiveKind.Binding or PrimitiveKind.ObjectReference)
+                    if (ArrayLeaf(type).Kind is PrimitiveKind.Callable or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice or PrimitiveKind.Binding or PrimitiveKind.ObjectReference or PrimitiveKind.RawStorage)
                     {
                         Report(field.Location, "Field type cannot be stored in a composite.");
                         type = Error;

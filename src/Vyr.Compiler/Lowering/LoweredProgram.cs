@@ -17,6 +17,7 @@ public sealed record LoweredMethod(
     MethodSymbol Symbol, ImmutableArray<VariableSymbol> Slots, ImmutableArray<BasicBlock> Blocks)
 {
     public ImmutableArray<Operand> AggregateTemporaries { get; init; } = [];
+    public ImmutableArray<VariableSymbol> PersistentReservations { get; init; } = [];
 }
 
 public sealed record BasicBlock(int Id, ImmutableArray<Instruction> Instructions, Terminator Exit);
@@ -72,3 +73,7 @@ public sealed record EqualCharacters(SourceLocation Location, Operand Result, Me
 public sealed record InstallDescriptor(SourceLocation Location, MemoryPlace Place, ClassSymbol Class) : Instruction(Location);
 public sealed record DispatchCall(SourceLocation Location, Operand? Result, MethodSymbol Method, Operand Receiver,
     ImmutableArray<Operand> Arguments) : Instruction(Location);
+
+public sealed record InvokeFailable(SourceLocation Location, Operand Success, MethodSymbol Method, Operand Outcome,
+    ImmutableArray<Operand> Arguments) : Instruction(Location);
+public sealed record FailureReturn(SourceLocation Location, Operand Error) : Terminator(Location);

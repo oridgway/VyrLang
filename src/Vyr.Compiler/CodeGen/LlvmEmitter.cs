@@ -19,6 +19,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private readonly Dictionary<VariableSymbol, int> _slots = [];
     private readonly ConstantEvaluator _integers = new(program.Types);
     private int _scratch;
+    private bool _failableMethod;
     private PrimitiveType _returnType = null!;
     private bool _needsCopy;
     private bool _needsClear;
@@ -63,6 +64,8 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
             string placement = field.Section is { } name ? $", section {QuoteName(name)}" : "";
             Line($"@{field.LinkName} = hidden {storage} {type} {value}{placement}, align {Align(field)}");
         }
+        foreach (var reservation in program.Methods.SelectMany(method => method.PersistentReservations))
+            Line($"{Slot(reservation)} = private global {StorageType(reservation.Type)} zeroinitializer, section {QuoteName(reservation.Section ?? ".vyr.noinit")}, align {Align(reservation)}");
         foreach (var method in program.Methods)
             EmitMethod(method);
         EmitBoundaries();
@@ -86,12 +89,13 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     {
         var symbol = method.Symbol;
         _returnType = symbol.Result;
+        _failableMethod = symbol.FailureType is not null;
         var abiParameters = symbol.AbiParameters.ToArray();
         var parameters = abiParameters.Select((parameter, index) => $"{Type(parameter.Type)} %p{index}");
-        var arguments = string.Join(", ", symbol.Result.IsAggregate ? parameters.Prepend("ptr %out") : parameters);
+        var arguments = string.Join(", ", symbol.Result.IsAggregate || _failableMethod ? parameters.Prepend("ptr %out") : parameters);
         string never = symbol.Result.Kind == PrimitiveKind.Never ? " noreturn" : "";
         string inline = symbol.Inline ? " alwaysinline" : symbol.NoInline ? " noinline" : "";
-        Line($"define hidden {ResultType(symbol.Result)} @{symbol.LinkName}({arguments}) nounwind{never}{inline} null_pointer_is_valid {{");
+        Line($"define hidden {(_failableMethod ? "i1" : ResultType(symbol.Result))} @{symbol.LinkName}({arguments}) nounwind{never}{inline} null_pointer_is_valid {{");
         _slots.Clear();
         _scratch = 0;
         for (int index = 0; index < method.Slots.Length; index++)
@@ -194,6 +198,10 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                 Op($"{methodAddress} = load i32, ptr {slot}, align 4");
                 Op($"{methodPointer} = inttoptr i32 {methodAddress} to ptr");
                 EmitCall(dispatch.Method.Result, dispatch.Result, methodPointer, dispatch.Arguments.Prepend(dispatch.Receiver));
+                break;
+            case InvokeFailable call:
+                var allocationArguments = string.Join(", ", call.Arguments.Select(Typed).Prepend($"ptr {Value(call.Outcome)}"));
+                Op($"{Value(call.Success)} = call i1 @{call.Method.LinkName}({allocationArguments})");
                 break;
             case Call call:
                 EmitCall(call.Method.Result, call.Result, $"@{call.Method.LinkName}", call.Arguments);
@@ -378,6 +386,15 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
                     Op($"  {Type(item.Value.Type)} {Literal(item.Value)}, label %b{item.Target}");
                 Op("]");
                 break;
+            case FailureReturn failure:
+                Copy("%out", Value(failure.Error), failure.Error.Type);
+                Op("ret i1 false");
+                break;
+            case Return ret when _failableMethod:
+                if (ret.Value is { } success)
+                    WriteStorage(success.Type, Value(success), "%out", Align(success.Type));
+                Op("ret i1 true");
+                break;
             case Return ret:
                 if (ret.Value is { } aggregate && _returnType.IsAggregate)
                 {
@@ -509,7 +526,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private string StorageType(PrimitiveType type) => type.Kind switch
     {
         PrimitiveKind.Boolean => "i8",
-        PrimitiveKind.Composite or PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice or PrimitiveKind.ObjectStorage => $"[{program.Types.Representation(type).Size} x i8]",
+        PrimitiveKind.Composite or PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice or PrimitiveKind.ObjectStorage or PrimitiveKind.RawStorage => $"[{program.Types.Representation(type).Size} x i8]",
         _ => Type(type),
     };
     private int Align(VariableSymbol slot) => Math.Max(slot.PlacementAlignment, Align(slot.Type));
@@ -518,7 +535,7 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
     private int Align(PrimitiveType type) => program.Types.Representation(type).Alignment;
     private string Value(Operand value) => value.Immediate is { } literal ? Literal(literal) : $"%t{value.Temporary}";
     private string Typed(Operand value) => $"{Type(value.Type)} {Value(value)}";
-    private string Slot(VariableSymbol value) => value is StaticFieldSymbol field ? $"@{field.LinkName}" : $"%s{_slots[value]}";
+    private string Slot(VariableSymbol value) => value is StaticFieldSymbol field ? $"@{field.LinkName}" : value.PersistentName is { } name ? $"@{name}" : $"%s{_slots[value]}";
     private string Scratch() => $"%x{_scratch++}";
     private static string Number(BigInteger value) => value.ToString(CultureInfo.InvariantCulture);
     private void Op(string text) => Line($"  {text}");

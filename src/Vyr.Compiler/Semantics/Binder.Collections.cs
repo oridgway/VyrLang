@@ -44,6 +44,8 @@ internal sealed partial class Binder
 
         var previous = _scope;
         int loops = _loops;
+        var previousYield = _failureYieldType;
+        _failureYieldType = null;
         _scope = new(previous);
         _loops = 0;
         _iterations++;
@@ -67,6 +69,7 @@ internal sealed partial class Binder
         {
             _iterations--;
             _loops = loops;
+            _failureYieldType = previousYield;
             _scope = previous;
         }
     }
@@ -74,6 +77,9 @@ internal sealed partial class Binder
     private PrimitiveType ResolveCollection(CollectionTypeSyntax syntax, QualifiedTypeSyntax? qualifier)
     {
         string name = Text(syntax.Name);
+        if (name == "Storage")
+            return syntax.Extents is [var capacity] && CollectionExtent(capacity) is { } bytes
+                ? _types.Collection(PrimitiveKind.RawStorage, _types["u8"], bytes) : Error;
         if (name == "String")
         {
             if (syntax.Extents is not [var capacity] || CollectionExtent(capacity) is not { } count)
@@ -94,7 +100,7 @@ internal sealed partial class Binder
         if (element == Error)
             return Error;
         if (elementSyntax.Voidable is not null || elementSyntax.Type is QualifiedTypeSyntax ||
-            element.Kind is PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice or PrimitiveKind.Binding)
+            element.Kind is PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or PrimitiveKind.Slice or PrimitiveKind.Binding or PrimitiveKind.RawStorage)
         {
             Report(syntax.Location, "Collection element type is not eligible.");
             return Error;

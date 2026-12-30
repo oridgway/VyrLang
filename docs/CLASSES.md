@@ -1,5 +1,7 @@
 # Classes, constructors and embedded composition
 
+C-012 adds [persistent and allocator-backed construction and explicit release](ALLOCATORS.md).
+
 C-011 extends this root-class model with [inheritance and interface dispatch](DISPATCH.md). The root layout and hardware observations below record C-010. The C-011 multi-module dispatch witness has also passed on physical Teensy 4.1 hardware at O0 and O2.
 
 C-010 supports ordinary and standalone final root classes alongside
@@ -89,8 +91,9 @@ in method entry blocks, and repeated builds produced byte-identical HEX
 at each optimisation level.
 
 Inheritance, overrides, abstract classes, interfaces, and interface tables
-are covered by the [C-011 dispatch record](DISPATCH.md). Persistent and allocator-backed construction, raw
-reservations, replacement and release remain assigned to C-012. Voidable
+are covered by the [C-011 dispatch record](DISPATCH.md). The
+[C-012 allocator record](ALLOCATORS.md) covers persistent and allocator-backed
+construction, raw reservations, replacement and release. Voidable
 reference contracts and later language facilities remain deferred. No runtime
 ownership or lifetime tracking is required for the implemented model.
 

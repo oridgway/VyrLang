@@ -24,6 +24,7 @@ internal sealed partial class Binder
                 LiteralSyntax literal => BindLiteral(literal, expected),
                 NameSyntax name => BindName(name),
                 NewSyntax creation => BindNewObject(creation),
+                HandledSyntax handler => BindHandledAllocation(handler),
                 UnarySyntax unary => BindUnary(unary, expected),
                 BinarySyntax binary => BindBinary(binary, expected),
                 ConditionalSyntax conditional => BindConditional(conditional, expected),
@@ -41,6 +42,8 @@ internal sealed partial class Binder
             if (bound.Type.Kind == PrimitiveKind.Binding && expected?.Kind != PrimitiveKind.Binding &&
                 !preserveAccess && designatesStorage)
                 bound = new BoundDereference(bound.Location, bound.Type.Element!, bound);
+            if (!storagePath && bound.Type.Kind == PrimitiveKind.RawStorage)
+                return Fail(syntax, "A raw reservation is not a value.");
             if (!storagePath && bound is BoundObjectField { Embedded: true, Type.Kind: PrimitiveKind.Array })
                 return Fail(syntax, "An embedded array cannot be copied as a value.");
             if (!storagePath && bound.Type.Kind != PrimitiveKind.Binding)
@@ -57,7 +60,12 @@ internal sealed partial class Binder
             }
             return bound;
         }
-        finally { _depth--; }
+        finally
+        {
+            if (syntax is InvocationSyntax or NewSyntax or HandledSyntax or ConditionalSyntax)
+                _rawMappings.Clear();
+            _depth--;
+        }
     }
 
     private BoundExpression BindLiteral(LiteralSyntax literal, PrimitiveType? expected, bool negativeInteger = false)
@@ -190,6 +198,16 @@ internal sealed partial class Binder
         if (left.Type == Error || right.Type == Error)
             return new BoundError(syntax.Location, Error);
 
+        if (left.Type == _allocationError && right.Type == _allocationError &&
+            op is TokenKind.EqualsEquals or TokenKind.BangEquals)
+        {
+            bool negated = op == TokenKind.BangEquals;
+            return new BoundErrorComparison(syntax.Location, Boolean, left, right, negated)
+            {
+                Constant = left.Constant is { } first && right.Constant is { } second
+                    ? new(Boolean, first.Fields.SequenceEqual(second.Fields) != negated ? 1UL : 0UL) : null,
+            };
+        }
         var type = left.Type;
         if (type.Kind == PrimitiveKind.Address && op is TokenKind.Plus or TokenKind.Minus)
         {
@@ -263,6 +281,9 @@ internal sealed partial class Binder
         var from = BindExpression(syntax.Operand, context);
         if (from.Type == Error || to == Error)
             return new BoundError(syntax.Location, Error);
+        if (from.Type == _allocationId && to != _allocationId && to != _types["u32"] ||
+            to == _allocationId && from.Type != _allocationId && from.Type != _types["u32"])
+            return Fail(syntax, "AllocationError.ID converts only to or from u32.");
         var conversion = ClassifyCast(from.Type, to);
         if (conversion == ConversionKind.EnumFromInteger && !EnsureEnumValues(to.Nominal!, syntax.Location))
             return new BoundError(syntax.Location, Error);
@@ -305,6 +326,8 @@ internal sealed partial class Binder
     {
         if (IsSuper(syntax.Receiver))
             return BindSuperCall(syntax, null);
+        if (IsAllocationIdQualifier(syntax.Receiver))
+            return BindNominalMember(syntax, _allocationId.Nominal!);
         var receiver = Unwrap(syntax.Receiver);
         var member = Text(syntax.Name);
         if (receiver is TypeQualifierSyntax { Type: CallableTypeSyntax callable })
@@ -323,6 +346,14 @@ internal sealed partial class Binder
         if (receiver is NameSyntax name)
         {
             string qualifier = Text(name.Name);
+            if (qualifier == "AllocationError")
+            {
+                if (member is "SIZE" or "ALIGNMENT")
+                    return Literal(syntax.Location, TryPrimitiveMember(_allocationError, member)!.Value);
+                if (_allocationId.Nominal!.Members.GetValueOrDefault(member) is ConstantSymbol { Value: { } code })
+                    return Literal(syntax.Location, code);
+                return Fail(syntax, "Unknown AllocationError member.");
+            }
             if (_module.GetValueOrDefault(qualifier) is NominalTypeSymbol nominal)
                 return BindNominalMember(syntax, nominal);
             var type = _types.Find(qualifier);
@@ -358,6 +389,25 @@ internal sealed partial class Binder
             receiver is MemberSyntax { Receiver: NameSyntax { Name.Kind: TokenKind.ThisKeyword } };
         var boundReceiver = BindExpression(receiver, storagePath: true);
         _embeddedQuery = previousQuery;
+        if (boundReceiver.Type.Kind == PrimitiveKind.RawStorage)
+        {
+            var usize = _types["usize"];
+            if (member == "SIZE" && boundReceiver is BoundRead { Variable.RequestedCapacity: not null } raw)
+                return new BoundRawCapacity(syntax.Location, usize, raw.Variable);
+            if (member == "SIZE")
+                return Literal(syntax.Location, new(usize, boundReceiver.Type.Extent));
+            if (member == "ALIGNMENT")
+            {
+                int alignment = boundReceiver switch
+                {
+                    BoundRead read => read.Variable.PlacementAlignment,
+                    BoundObjectField rawField => rawField.DeclaringClass?.InstanceFields.FirstOrDefault(item => item.Field == rawField.Field)?.PlacementAlignment ?? 1,
+                    _ => 1,
+                };
+                return Literal(syntax.Location, new(usize, (uint)Math.Max(alignment, 1)));
+            }
+            return Fail(syntax, "A raw reservation only has SIZE and ALIGNMENT properties.");
+        }
         if (boundReceiver.Type.Class is not null)
             return BindInstanceMember(syntax, boundReceiver);
         if (boundReceiver is BoundObjectField { Embedded: true, Type.Kind: PrimitiveKind.Array } array &&
@@ -420,6 +470,24 @@ internal sealed partial class Binder
 
     private BoundExpression BindCall(InvocationSyntax syntax)
     {
+        if (Unwrap(syntax.Callee) is MemberSyntax identifier && IsAllocationIdQualifier(identifier.Receiver))
+        {
+            if (Text(identifier.Name) != "canCast" || syntax.Arguments is not [var argument])
+                return Fail(syntax, "AllocationError.ID supports canCast with one u32 argument.");
+            var operand = BindExpression(argument, _types["u32"]);
+            if (operand.Type == Error)
+                return operand;
+            return new BoundCanCast(syntax.Location, Boolean, operand, _allocationId, ConversionKind.EnumFromInteger)
+            {
+                Constant = operand.Constant is { Address: null } value
+                    ? new(Boolean, _allocationId.Nominal!.EnumValues.Any(member => member.Bits == value.Bits) ? 1UL : 0UL) : null,
+            };
+        }
+        if (Unwrap(syntax.Callee) is NameSyntax error && Text(error.Name) == "AllocationError")
+            return BindErrorValue(syntax, null);
+        if (Unwrap(syntax.Callee) is MemberSyntax errorMember && Unwrap(errorMember.Receiver) is NameSyntax qualifierName &&
+            Text(qualifierName.Name) == "AllocationError")
+            return BindErrorValue(syntax, Text(errorMember.Name));
         if (Unwrap(syntax.Callee) is MemberSyntax super && IsSuper(super.Receiver))
             return BindSuperCall(super, syntax);
         if (Unwrap(syntax.Callee) is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax qualifier)
@@ -442,6 +510,8 @@ internal sealed partial class Binder
                 var selected = FindMember(owner, operation, member.Location, report: true);
                 if (selected is MethodSymbol { Receiver: null } method)
                 {
+                    if (method.FailureType is not null)
+                        return Fail(syntax, "A failable call requires a failed handler.");
                     var values = BindArguments(syntax, [.. method.Parameters.Select(parameter => parameter.Type)]);
                     if (method.IsPanic)
                         return Fail(syntax, "The panic handler cannot be called directly.");
@@ -517,6 +587,8 @@ internal sealed partial class Binder
         if (operation == "truncate" && primitive.IsInteger && operand.Type.IsInteger &&
             _types.Bits(primitive) < _types.Bits(operand.Type))
             return Converted(syntax, operand, primitive, ConversionKind.Truncate);
+        if (operation == "canCast" && operand.Type == _allocationId && primitive != _types["u32"])
+            return Fail(syntax, "AllocationError.ID converts only to or from u32.");
         if (operation == "canCast" && ClassifyCast(operand.Type, primitive) is { } kind)
         {
             if (kind == ConversionKind.EnumFromInteger && !EnsureEnumValues(primitive.Nominal!, syntax.Location))
@@ -531,7 +603,7 @@ internal sealed partial class Binder
 
     private PrimitiveType? MethodReferenceType(MethodSymbol method)
     {
-        if (method.Receiver is not null)
+        if (method.Receiver is not null || method.FailureType is not null)
             return null;
         if (method.IsPanic || method.Result.Kind is PrimitiveKind.Error or PrimitiveKind.Callable ||
             method.Parameters.Any(parameter => parameter.Type.Kind is PrimitiveKind.Error or PrimitiveKind.Callable or PrimitiveKind.PanicInfo))
@@ -595,6 +667,7 @@ internal sealed partial class Binder
             SelectionSyntax selection when selection.Index is not RangeSyntax => Probe(selection.Receiver, depth + 1)?.Element,
             ConditionalSyntax conditional => ProbeConditional(conditional, depth),
             MemberSyntax member => ProbeMember(member, depth),
+            HandledSyntax handled => Probe(handled.Operand, depth + 1),
             InvocationSyntax invocation => ProbeInvocation(invocation, depth),
             _ => null,
         };
@@ -617,10 +690,16 @@ internal sealed partial class Binder
 
     private PrimitiveType? ProbeInvocation(InvocationSyntax syntax, int depth)
     {
+        if (Unwrap(syntax.Callee) is NameSyntax allocation && Text(allocation.Name) == "AllocationError")
+            return _allocationError;
+        if (Unwrap(syntax.Callee) is MemberSyntax allocationMember && IsAllocationIdQualifier(allocationMember.Receiver))
+            return Boolean;
         if (Unwrap(syntax.Callee) is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax name)
         {
             string qualifier = Text(name.Name);
             string operation = Text(member.Name);
+            if (qualifier == "AllocationError")
+                return _allocationError;
             if (_types.Find(qualifier) is { } type)
                 return operation == "canCast" ? Boolean : type;
             if (_module.GetValueOrDefault(qualifier) is NominalTypeSymbol)
@@ -651,6 +730,8 @@ internal sealed partial class Binder
 
     private PrimitiveType? ProbeMember(MemberSyntax member, int depth)
     {
+        if (IsAllocationIdQualifier(member.Receiver))
+            return Text(member.Name) is "SIZE" or "ALIGNMENT" ? _types["usize"] : _allocationId;
         if (Unwrap(member.Receiver) is NameSyntax qualifier)
         {
             var name = Text(qualifier.Name);
@@ -679,7 +760,7 @@ internal sealed partial class Binder
             Text(member.Name) is "SIZE" or "ALIGNMENT")
             return _types["usize"];
         var receiver = Probe(member.Receiver, depth + 1);
-        if ((receiver?.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice ||
+        if ((receiver?.Kind is PrimitiveKind.Array or PrimitiveKind.String or PrimitiveKind.Slice or PrimitiveKind.RawStorage ||
             Unwrap(member.Receiver) is TypeQualifierSyntax) && Text(member.Name) is "SIZE" or "ALIGNMENT" or "CAPACITY" or "LENGTH")
             return _types["usize"];
         if (IsSuper(member.Receiver) && _owner?.Base?.EffectiveMembers.GetValueOrDefault(Text(member.Name)) is

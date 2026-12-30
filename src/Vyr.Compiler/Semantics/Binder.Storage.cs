@@ -18,7 +18,7 @@ internal sealed partial class Binder
 
     private static bool IsBindingTarget(PrimitiveType type) => type.Kind is not
         (PrimitiveKind.Error or PrimitiveKind.Void or PrimitiveKind.Never or PrimitiveKind.PanicInfo or
-         PrimitiveKind.Binding or PrimitiveKind.Slice or PrimitiveKind.Callable or PrimitiveKind.ObjectReference);
+         PrimitiveKind.Binding or PrimitiveKind.Slice or PrimitiveKind.Callable or PrimitiveKind.ObjectReference or PrimitiveKind.RawStorage);
 
     private static bool IsVolatileStorage(PrimitiveType type) => ArrayLeaf(type).Kind is
         PrimitiveKind.Signed or PrimitiveKind.Unsigned or PrimitiveKind.Float or PrimitiveKind.Address or
@@ -151,10 +151,13 @@ internal sealed partial class Binder
             return;
         foreach (var parameter in parameters.Items)
         {
-            if (Text(parameter.Name) == "static" && variable is StaticFieldSymbol { Owner.ReferenceType: not null })
+            if (Text(parameter.Name) == "static" && variable is StaticFieldSymbol { Owner.ReferenceType: not null } ||
+                Text(parameter.Name) == "replace" && variable is not StaticFieldSymbol &&
+                variable.Type.Kind is PrimitiveKind.Binding or PrimitiveKind.Slice)
                 continue;
             if (Text(parameter.Name) == "alignment" && parameter.Value is ExpressionSyntax expression &&
-                variable.Type.Kind is not (PrimitiveKind.Error or PrimitiveKind.Binding or PrimitiveKind.Slice))
+                variable.Type.Kind is not (PrimitiveKind.Error or PrimitiveKind.Binding or PrimitiveKind.Slice or
+                    PrimitiveKind.ObjectReference or PrimitiveKind.Callable))
             {
                 var alignment = BindExpression(expression, Probe(expression) ?? _types["usize"]);
                 if (alignment.Constant is { Address: null } value && value.Type.IsInteger &&
@@ -164,9 +167,9 @@ internal sealed partial class Binder
                 else
                     Report(parameter.Location, "Placement alignment requires a supported power of two at least as strong as natural alignment.");
             }
-            else if (Text(parameter.Name) == "section" && variable is StaticFieldSymbol field &&
+            else if (Text(parameter.Name) == "section" &&
                 parameter.Value is LiteralSyntax { Token.DecodedText: { } name } && IsBoundaryName(name))
-                field.Section = name;
+                variable.Section = name;
             else
                 Unsupported(parameter, "This storage placement");
         }
@@ -174,12 +177,54 @@ internal sealed partial class Binder
 
     private static bool IsBoundaryName(string name) => name.Length != 0 && name.All(character => character is >= '!' and <= '~');
 
+    // Remember exact direct mappings only within straight-line binding. Unknown
+    // aliases and control transfers are left to the source lifetime contract.
+    private readonly Dictionary<(VariableSymbol Reservation, long Offset), (PrimitiveType Type, uint Count)> _rawMappings = [];
+
     private void ValidateKnownMapping(MappingSyntax syntax, BoundExpression address, PrimitiveType target,
         bool writable, bool volatility, uint? count)
     {
         if (count is null || KnownAddressOrigin(address) is not { } origin)
+        {
+            _rawMappings.Clear();
             return;
+        }
         var path = GetStoragePath(origin.Storage);
+        if (origin.Storage.Type.Kind == PrimitiveKind.RawStorage)
+        {
+            if (origin.Offset < 0 || origin.Storage is not BoundRead { Variable.RequestedCapacity: not null } &&
+                (ulong)origin.Offset + (ulong)_types.Representation(target).Size * count.Value > origin.Storage.Type.Extent)
+                Report(syntax.Location, "Mapping exceeds the known raw reservation.");
+            if (origin.Storage is BoundRead { Variable: not StaticFieldSymbol } raw &&
+                raw.Variable.Duration != StorageDuration.Persistent)
+            {
+                var key = (raw.Variable, origin.Offset);
+                if (_rawMappings.TryGetValue(key, out var previous))
+                {
+                    long oldStride = _types.Representation(previous.Type).Size;
+                    long newSize = _types.Representation(target).Size * count.Value;
+                    if (ReferenceEquals(_replacement, syntax))
+                    {
+                        if (newSize < oldStride * previous.Count && newSize % oldStride != 0 &&
+                            !CoversReplacement(previous.Type, 0, newSize))
+                            Report(syntax.Location, "Replacement only partially covers the known raw-backed contents.");
+                        _rawMappings.Remove(key);
+                    }
+                    else if (previous.Type != target && !(count == 1 && Match(previous.Type, 0, false, false)))
+                        Report(syntax.Location, "Mapping conflicts with the known raw-backed typed contents. Use an eligible replacement.");
+                }
+                _rawMappings.TryAdd(key, (target, count.Value));
+            }
+            return;
+        }
+        if (ReferenceEquals(_replacement, syntax))
+        {
+            _rawMappings.Clear();
+            if (!writable || path.Readonly ||
+                !CoversReplacement(origin.Storage.Type, origin.Offset, _types.Representation(target).Size * count.Value))
+                Report(syntax.Location, "Replacement must fully cover eligible mutable passive contents.");
+            return;
+        }
         if (!Match(origin.Storage.Type, origin.Offset, path.Readonly, path.Volatile))
             Report(syntax.Location, "Mapping conflicts with the known typed storage or its access qualifications.");
 
@@ -205,6 +250,27 @@ internal sealed partial class Binder
             }
             return false;
         }
+    }
+
+    private bool CoversReplacement(PrimitiveType type, long offset, long size)
+    {
+        if (offset < 0 || size <= 0)
+            return false;
+        long extent = _types.Representation(type).Size;
+        if (offset == 0 && size == extent)
+            return !type.ContainsReadonly && ArrayLeaf(type).Kind is not
+                (PrimitiveKind.ObjectReference or PrimitiveKind.Callable or PrimitiveKind.Binding or PrimitiveKind.Slice);
+        if (type.Kind == PrimitiveKind.Array)
+        {
+            long stride = _types.Representation(type.Element!).Size;
+            if (offset < extent && offset % stride == 0 && size % stride == 0 && size <= extent - offset)
+                return !type.ContainsReadonly && ArrayLeaf(type).Kind is not (PrimitiveKind.ObjectReference or PrimitiveKind.Callable);
+        }
+        if (type.Nominal is { Type.IsComposite: true } nominal)
+            foreach (var field in nominal.Fields)
+                if (!field.IsReadonly && offset >= field.Offset && offset - field.Offset < _types.Representation(field.Type).Size)
+                    return CoversReplacement(field.Type, offset - field.Offset, size);
+        return false;
     }
 
     private (BoundExpression Storage, long Offset)? KnownAddressOrigin(BoundExpression address)
@@ -322,6 +388,11 @@ internal sealed partial class Binder
 
     private BoundStatement BindSlotAssignment(AssignmentSyntax syntax, VariableSymbol slot)
     {
+        if (slot.Type.Kind == PrimitiveKind.RawStorage)
+        {
+            Report(syntax.Target.Location, "A raw reservation cannot be assigned.");
+            return new BoundCompileTimeStatement(syntax.Location);
+        }
         if (slot.Type.Kind == PrimitiveKind.Binding &&
             Unwrap(syntax.Value) is not (MappingSyntax or UnarySyntax { Operator.Kind: TokenKind.ViewKeyword or TokenKind.WritableKeyword }))
             return BindStorageWrite(syntax, ReadVariable(syntax.Target.Location, slot));
@@ -338,7 +409,8 @@ internal sealed partial class Binder
     private BoundStatement BindStorageWrite(AssignmentSyntax syntax, BoundExpression target)
     {
         var path = GetStoragePath(target);
-        if (!path.Addressable || (path.Readonly || target.Type.ContainsReadonly) && !HasConstructorAuthority(target))
+        if (target.Type.Kind == PrimitiveKind.RawStorage || !path.Addressable ||
+            (path.Readonly || target.Type.ContainsReadonly) && !HasConstructorAuthority(target))
             Report(target.Location, "Assignment requires mutable addressable storage without readonly constituents.");
         ValidateStorageOperation(target);
         return new BoundWriteStorage(syntax.Location, target, BindExpression(syntax.Value, target.Type));

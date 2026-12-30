@@ -1,5 +1,7 @@
 # Inheritance and dispatch
 
+C-012 adds [polymorphic release](ALLOCATORS.md). Its lowering passes the complete object address to the chosen allocator without consulting dispatch metadata.
+
 C-011 extends the class model with single inheritance, abstract classes,
 explicit overrides, and nominal interfaces. The binder resolves bases and
 interface names across participating modules before checking contracts. An
@@ -88,11 +90,11 @@ Physical execution of the
 at both optimisation levels is now user-confirmed; see the acceptance
 record below.
 
-Voidable references, recoverable-failure contracts, aspects, section
-placement of individual methods, allocator-backed acquisition, release and
-general native interoperability remain outside this subset. Interface
-contract flags requiring those later features are diagnosed. C-012 and
-the C-012R runtime migration remain separate phases.
+Voidable references, general recoverable-failure contracts, aspects, section
+placement of individual methods and general native interoperability remain
+outside this subset. Interface contract flags requiring those later
+features are diagnosed. The [allocator record](ALLOCATORS.md) covers
+C-012 acquisition and release. C-012R remains the runtime migration phase.
 
 ## Hardware acceptance — C-011
 

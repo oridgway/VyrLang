@@ -30,8 +30,8 @@ public static partial class SemanticLowering
         private BlockBuilder _current = null!;
         private int _temporary;
         private readonly List<Operand> _snapshots = [];
-        private readonly Stack<(int Break, int Continue)> _loopTargets = new();
-        private readonly Stack<int> _iterationNext = new();
+        private readonly Stack<(int Break, int Continue, int Cleanup)> _loopTargets = new();
+        private readonly Stack<(int Target, int Cleanup)> _iterationNext = new();
         private readonly Dictionary<VariableSymbol, MemoryPlace> _iterationBindings = [];
         private readonly ConstantEvaluator _ranges = new(types);
 
@@ -43,7 +43,7 @@ public static partial class SemanticLowering
                 End(new Return(method.Body.Location, null));
             return new(method.Symbol, [.. _slots], [.. _blocks.Select(block =>
                 new BasicBlock(block.Id, [.. block.Instructions], block.Exit ?? new Unreachable(method.Body.Location)))])
-            { AggregateTemporaries = [.. _snapshots] };
+            { AggregateTemporaries = [.. _snapshots], PersistentReservations = [.. _persistentReservations] };
         }
 
         private BlockBuilder NewBlock()
@@ -61,7 +61,11 @@ public static partial class SemanticLowering
             return operand;
         }
 
-        private void Add(Instruction instruction) => _current.Instructions.Add(instruction);
+        private void Add(Instruction instruction)
+        {
+            if (_current.Exit is null)
+                _current.Instructions.Add(instruction);
+        }
         private void End(Terminator terminator) => _current.Exit = terminator;
 
         private void Statement(BoundStatement statement)
@@ -78,7 +82,10 @@ public static partial class SemanticLowering
                 case BoundCompileTimeStatement:
                     break;
                 case BoundLocal local:
-                    _slots.Add(local.Variable);
+                    if (local.Variable.Duration == StorageDuration.Persistent)
+                        ReservePersistent(local.Variable);
+                    else
+                        _slots.Add(local.Variable);
                     if (local.Initializer is BoundCompositeLiteral or BoundArrayLiteral)
                         InitializeValue(local.Initializer, Place(local.Variable));
                     else if (local.Initializer is { } initializer)
@@ -90,8 +97,27 @@ public static partial class SemanticLowering
                             Add(new Store(local.Location, local.Variable, initialValue));
                     }
                     break;
+                case BoundAcquireLocal acquisition:
+                    LowerAcquireLocal(acquisition);
+                    break;
+                case BoundRelease release:
+                    LowerRelease(release);
+                    break;
+                case BoundFail failure:
+                    var error = Value(failure.Error);
+                    if (_current.Exit is null)
+                    {
+                        EmitAcquisitionCleanup(failure.Location, 0);
+                        End(new FailureReturn(failure.Location, error));
+                    }
+                    break;
+                case BoundYield yield:
+                    LowerYield(yield);
+                    break;
                 case BoundAssign assign:
-                    if (_iterationBindings.TryGetValue(assign.Variable, out var binding))
+                    if (_allocatedLocals.TryGetValue(assign.Variable, out var acquired))
+                        Add(new WritePlace(assign.Location, acquired, Value(assign.Value)));
+                    else if (_iterationBindings.TryGetValue(assign.Variable, out var binding))
                         Add(new WritePlace(assign.Location, binding, Value(assign.Value)));
                     else if (assign.Variable.IsVolatile)
                         Add(new WritePlace(assign.Location, Place(assign.Variable), Value(assign.Value)));
@@ -123,7 +149,10 @@ public static partial class SemanticLowering
                 case BoundReturn ret:
                     var value = ret.Value is null ? (Operand?)null : Expression(ret.Value);
                     if (_current.Exit is null)
+                    {
+                        EmitAcquisitionCleanup(ret.Location, 0);
                         End(new Return(ret.Location, value));
+                    }
                     break;
                 case BoundExpressionStatement expression:
                     Expression(expression.Expression);
@@ -141,13 +170,16 @@ public static partial class SemanticLowering
                     break;
                 case BoundLoopTransfer transfer:
                     var targets = _loopTargets.Peek();
+                    EmitAcquisitionCleanup(transfer.Location, targets.Cleanup);
                     End(new Jump(transfer.Location, transfer.Continue ? targets.Continue : targets.Break));
                     break;
                 case BoundIteration iteration:
                     LowerIteration(iteration);
                     break;
                 case BoundNextElement next:
-                    End(new Jump(next.Location, _iterationNext.Peek()));
+                    var advancement = _iterationNext.Peek();
+                    EmitAcquisitionCleanup(next.Location, advancement.Cleanup);
+                    End(new Jump(next.Location, advancement.Target));
                     break;
                 case BoundSwitch selection:
                     LowerSwitch(selection);
@@ -202,7 +234,7 @@ public static partial class SemanticLowering
                 End(new Branch(loop.Location, Value(condition), bodyBlock.Id, done.Id));
 
             _current = bodyBlock;
-            _loopTargets.Push((done.Id, next.Id));
+            _loopTargets.Push((done.Id, next.Id, _incomplete.Count));
             Statement(body);
             _loopTargets.Pop();
             _current.Exit ??= new Jump(loop.Location, next.Id);
@@ -305,9 +337,19 @@ public static partial class SemanticLowering
                     return field.Embedded ? ObjectAddress(field.Location, fieldPlace, field.Type)
                         : ReadAt(field.Location, fieldPlace);
                 case BoundNewObject creation:
-                    var allocation = Place(Temp(creation.Class.ObjectStorage!));
-                    return ConstructObject(creation.Location, creation.Class, allocation,
-                        () => [.. creation.Arguments.Select(Value)]);
+                    return LowerNew(creation);
+                case BoundHandledAllocation handled:
+                    return LowerHandledAllocation(handled);
+                case BoundErrorComparison comparison:
+                    return CompareErrors(comparison);
+                case BoundErrorValue error:
+                    var errorStorage = Temp(error.Type);
+                    var errorPlace = Place(errorStorage);
+                    Add(new WritePlace(error.Location, errorPlace with { Type = error.Id.Type }, Value(error.Id)));
+                    Add(new WritePlace(error.Location, errorPlace with { Type = error.Data.Type, Offset = 4 }, Value(error.Data)));
+                    return errorStorage;
+                case BoundRawCapacity capacity:
+                    return _rawCapacities[capacity.Reservation];
                 case BoundObjectCall call:
                     var objectReceiver = Value(call.Receiver);
                     var objectArguments = call.Arguments.Select(Value).ToImmutableArray();
@@ -331,6 +373,8 @@ public static partial class SemanticLowering
                     Add(new ReadPlace(field.Location, loaded, place));
                     return loaded;
                 case BoundRead read:
+                    if (_allocatedLocals.TryGetValue(read.Variable, out var allocatedPlace))
+                        return ReadAt(read.Location, allocatedPlace);
                     if (_iterationBindings.TryGetValue(read.Variable, out var boundPlace))
                         return ReadAt(read.Location, boundPlace);
                     if (read.Variable.IsVolatile)

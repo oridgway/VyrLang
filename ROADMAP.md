@@ -32,7 +32,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-009 | Storage access, addresses, readonly/volatile and lifetime-related operations | Verified |
 | C-010 | Classes, constructors and embedded composition | Verified |
 | C-011 | Inheritance, class polymorphism, interfaces and metadata | Verified |
-| C-012 | Allocators, providers, acquisition and release | Planned |
+| C-012 | Allocators, providers, acquisition and release | Host and ARM artifacts verified; board witness pending |
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Planned |
 | C-013 | Voidability, recoverable failure, panic and defer | Planned |
 | C-014 | Compile-time aspects and signals | Planned |
@@ -414,7 +414,19 @@ and C-012R are complete and verified.
 
 See the [dispatch hardware acceptance record](docs/DISPATCH.md#hardware-acceptance--c-011)
 and [semantic acceptance](docs/SEMANTICS.md#hardware-acceptance--c-011).
-C-012 awaits approval.
+### C-012 — Allocators, providers, acquisition and release
+
+C-012 implements persistent and allocator-backed reservations and
+construction, fixed and runtime raw storage, typed replacement, recoverable
+AllocationError handling, explicit release and incomplete acquisition cleanup.
+The clean Release build passed with zero warnings and errors. All 494
+tests passed with opt-in toolchain checks. The O0 and O2 allocator witness
+passed host execution and ARM artifact checks and produced reproducible HEX.
+Physical verification is pending. See the [allocator implementation record](docs/ALLOCATORS.md)
+and [build and flashing instructions](examples/teensy41-allocators/README.md).
+
+C-012R awaits approval. Final M4 acceptance and v0.4.0 also remain pending
+licensing and release verification.
 
 ## C-012R — Runtime dependency migration
 

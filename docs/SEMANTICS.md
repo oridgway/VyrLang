@@ -1,5 +1,7 @@
 # Source compilation and the procedural subset
 
+C-012 adds [storage providers, AllocationError handling, acquisition cleanup and release](ALLOCATORS.md).
+
 ## Build the source witness
 
 From the repository root with the pinned .NET and external LLVM toolchain:

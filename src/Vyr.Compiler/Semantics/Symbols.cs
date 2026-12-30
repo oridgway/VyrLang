@@ -5,7 +5,7 @@ using Vyr.Compiler.Targets;
 
 namespace Vyr.Compiler.Semantics;
 
-public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo, Callable, Composite, Enum, Array, Slice, String, Binding, ObjectReference, ObjectStorage }
+public enum PrimitiveKind { Error, Void, Never, Signed, Unsigned, Float, Boolean, Char, Address, PanicReason, PanicInfo, Callable, Composite, Enum, Array, Slice, String, Binding, ObjectReference, ObjectStorage, RawStorage }
 
 public sealed class PrimitiveType
 {
@@ -90,10 +90,13 @@ public sealed class PrimitiveTypes
         {
             PrimitiveKind.Array => $"Array<{element}>[{extent}]",
             PrimitiveKind.String => $"String[{extent}]",
+            PrimitiveKind.RawStorage => $"Storage[{extent}]",
             _ => $"{(writable ? "writable" : "view")} {(volatility ? "volatile " : "")}Slice<{element}>",
         };
         var type = new PrimitiveType(name, kind) { Element = element, Extent = extent, WritableAccess = writable, VolatileAccess = volatility };
         _collections.Add(key, type);
+        if (kind == PrimitiveKind.RawStorage)
+            SetRepresentation(type, new(extent, 1, 0));
         if (kind == PrimitiveKind.String)
             SetRepresentation(type, new(Target.PointerSize + 4L * extent, 4, 0));
         if (kind == PrimitiveKind.Slice)
@@ -150,9 +153,12 @@ public sealed class ClassSymbol(string name, SourceLocation location) : Symbol(n
     public PrimitiveType? ObjectStorage { get; internal set; }
     public bool IsFinal { get; internal set; }
     public bool IsAbstract { get; internal set; }
+    public bool IsAllocator { get; internal set; }
+    public MethodSymbol? Allocate { get; internal set; }
+    public MethodSymbol? Deallocate { get; internal set; }
     public bool IsInterface { get; internal set; }
     public ClassSymbol? Base { get; internal set; }
-    internal bool HasHeader => !IsFinal || Base is not null || DirectInterfaces.Count != 0;
+    internal bool HasHeader => !IsAllocator && (!IsFinal || Base is not null || DirectInterfaces.Count != 0);
     internal List<ClassSymbol> DirectInterfaces { get; } = [];
     internal HashSet<ClassSymbol> Interfaces { get; } = [];
     internal Dictionary<string, Symbol> EffectiveMembers { get; } = new(StringComparer.Ordinal);
@@ -175,6 +181,7 @@ public sealed class MethodSymbol(
     public ImmutableArray<VariableSymbol> Parameters { get; } = parameters;
     public VariableSymbol? Receiver { get; internal set; }
     public bool IsConstructor { get; internal set; }
+    public PrimitiveType? FailureType { get; internal set; }
     internal int DispatchSlot { get; set; } = -1;
     internal int InterfaceSlot { get; set; } = -1;
     internal TokenKind Accessibility { get; set; }
@@ -191,6 +198,8 @@ public sealed class MethodSymbol(
     internal string LinkName => Accessor is null ? $"{Owner.LinkPrefix}.{Owner.Name}.{Name}" : $"{Owner.LinkPrefix}.{Owner.Name}.{Name}.{Accessor}";
 }
 
+public enum StorageDuration { Local, Persistent, Allocator }
+
 public class VariableSymbol(
     string name, SourceLocation location, PrimitiveType type, bool isMutable) : Symbol(name, location)
 {
@@ -198,6 +207,10 @@ public class VariableSymbol(
     public bool IsMutable { get; } = isMutable;
     public bool IsVolatile { get; internal set; }
     public int PlacementAlignment { get; internal set; }
+    public StorageDuration Duration { get; internal set; }
+    public BoundExpression? RequestedCapacity { get; internal set; }
+    public string? Section { get; internal set; }
+    internal string? PersistentName { get; set; }
 }
 
 public sealed class ConstantSymbol(string name, SourceLocation location, bool isPublic) : Symbol(name, location)
@@ -216,7 +229,6 @@ public sealed class StaticFieldSymbol(string name, SourceLocation location, Prim
     public bool IsPublic { get; } = isPublic;
     public ConstantValue? Initializer { get; internal set; }
     public bool Uninitialized { get; internal set; }
-    public string? Section { get; internal set; }
     internal string LinkName => $"{Owner.LinkPrefix}.{Owner.Name}.{Name}";
 }
 

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Vyr.Compiler.Lexing;
 using Vyr.Compiler.Syntax;
 
 namespace Vyr.Compiler.Semantics;
@@ -76,7 +77,7 @@ internal sealed partial class Binder
     }
 
     [Flags]
-    private enum Flow { None = 0, Next = 1, Return = 2, Break = 4, Continue = 8 }
+    private enum Flow { None = 0, Next = 1, Return = 2, Break = 4, Continue = 8, Yield = 16 }
 
     private void CheckReturns(MethodSymbol method, BoundBlock body)
     {
@@ -103,15 +104,39 @@ internal sealed partial class Binder
                     flow = (flow & ~Flow.Next) | AnalyzeFlow(child);
                 }
                 return flow;
-            case BoundReturn { Value.Type.Kind: PrimitiveKind.Never }:
-            case BoundExpressionStatement { Expression.Type.Kind: PrimitiveKind.Never }:
-                return Flow.None;
-            case BoundReturn:
-                return Flow.Return;
+            case BoundLocal local:
+                return ExpressionFlow(local.Initializer);
+            case BoundAcquireLocal acquisition:
+                return Then(Evaluate([acquisition.Variable.RequestedCapacity, acquisition.Acquisition.Provider.Receiver]),
+                    ExpressionFlow(acquisition.Initializer) | HandlerOutcome(acquisition.Acquisition.Handler));
+            case BoundRelease release:
+                return Evaluate([release.Target, release.Provider.Receiver]);
+            case BoundAssign assign:
+                return ExpressionFlow(assign.Value);
+            case BoundAssignField assign:
+                return Evaluate([assign.Target, assign.Value]);
+            case BoundAssignElement assign:
+                return Evaluate([assign.Target, assign.Value]);
+            case BoundWriteStorage write:
+                return Evaluate([write.Target, write.Value]);
+            case BoundInitialiseField initialise:
+                return Evaluate([initialise.Destination, initialise.Value]);
+            case BoundBaseConstruction construction:
+                return ExpressionFlow(construction.Call);
+            case BoundConstructObject construction:
+                return Then(ExpressionFlow(construction.Destination), Evaluate(construction.Arguments));
+            case BoundFail failure:
+                return Then(ExpressionFlow(failure.Error), Flow.None);
+            case BoundYield yield:
+                return Then(ExpressionFlow(yield.Value), Flow.Yield);
+            case BoundReturn ret:
+                return Then(ExpressionFlow(ret.Value), Flow.Return);
+            case BoundExpressionStatement expression:
+                return ExpressionFlow(expression.Expression);
             case BoundNextElement:
                 return Flow.None;
-            case BoundIteration { Receiver.Type.Kind: PrimitiveKind.Never }:
-                return Flow.None;
+            case BoundIteration iteration:
+                return ExpressionFlow(iteration.Receiver);
             case BoundLoopTransfer transfer:
                 return transfer.Continue ? Flow.Continue : Flow.Break;
             case BoundWhile loop:
@@ -124,7 +149,8 @@ internal sealed partial class Binder
                 if (branch.Condition.Constant is { } condition)
                     return condition.Boolean ? AnalyzeFlow(branch.Then) :
                         branch.Else is { } chosen ? AnalyzeFlow(chosen) : Flow.Next;
-                return AnalyzeFlow(branch.Then) | (branch.Else is { } alternate ? AnalyzeFlow(alternate) : Flow.Next);
+                return Then(ExpressionFlow(branch.Condition),
+                    AnalyzeFlow(branch.Then) | (branch.Else is { } alternate ? AnalyzeFlow(alternate) : Flow.Next));
             case BoundSwitch selection:
                 if (selection.KnownArm is { } arm)
                     return arm < 0 ? Flow.Next : AnalyzeFlow(selection.Arms[arm].Body);
@@ -132,7 +158,7 @@ internal sealed partial class Binder
                 foreach (var candidate in selection.Arms)
                     if (!(selection.CoversDomain && candidate.Default))
                         outcome |= AnalyzeFlow(candidate.Body);
-                return outcome;
+                return Then(ExpressionFlow(selection.Value), outcome);
             default:
                 return Flow.Next;
         }
@@ -143,12 +169,85 @@ internal sealed partial class Binder
         if (condition.Constant is { Boolean: false })
             return Flow.Next;
         var flow = AnalyzeFlow(body);
-        var result = flow & Flow.Return;
+        var result = flow & (Flow.Return | Flow.Yield);
         if ((flow & (Flow.Next | Flow.Continue)) != 0)
-            result |= update & Flow.Return;
+            result |= update & ~Flow.Next;
         if (condition.Constant is not { Boolean: true } || (flow & Flow.Break) != 0)
             result |= Flow.Next;
-        return result;
+        return Then(ExpressionFlow(condition), result);
+    }
+
+    private static Flow Then(Flow first, Flow continuation) =>
+        (first & ~Flow.Next) | ((first & Flow.Next) != 0 ? continuation : Flow.None);
+
+    private static Flow Evaluate(IEnumerable<BoundExpression?> expressions)
+    {
+        var flow = Flow.Next;
+        foreach (var expression in expressions)
+        {
+            if ((flow & Flow.Next) == 0)
+                break;
+            flow = Then(flow, ExpressionFlow(expression));
+        }
+        return flow;
+    }
+
+    private static Flow HandlerOutcome(BoundFailureHandler handler)
+    {
+        var flow = AnalyzeFlow(handler.Body);
+        return (flow & ~Flow.Yield) | ((flow & Flow.Yield) != 0 ? Flow.Next : Flow.None);
+    }
+
+    private static Flow ExpressionFlow(BoundExpression? expression)
+    {
+        Flow flow = expression switch
+        {
+            BoundNewObject { Acquisition: { } acquisition } creation => Then(
+                ExpressionFlow(acquisition.Provider.Receiver), Evaluate(creation.Arguments) | HandlerOutcome(acquisition.Handler)),
+            BoundNewObject creation => Evaluate(creation.Arguments),
+            BoundHandledAllocation handled => Then(
+                Then(ExpressionFlow(handled.Provider.Receiver), Evaluate(handled.Arguments)),
+                Flow.Next | HandlerOutcome(handled.Handler)),
+            BoundConditional conditional => Then(ExpressionFlow(conditional.Condition),
+                conditional.Condition.Constant is { } choice
+                    ? ExpressionFlow(choice.Boolean ? conditional.WhenTrue : conditional.WhenFalse)
+                    : ExpressionFlow(conditional.WhenTrue) | ExpressionFlow(conditional.WhenFalse)),
+            BoundBinary { Operator: TokenKind.AmpersandAmpersand or TokenKind.PipePipe } logical => Then(
+                ExpressionFlow(logical.Left), logical.Left.Constant is { } known
+                    ? known.Boolean == (logical.Operator == TokenKind.AmpersandAmpersand)
+                        ? ExpressionFlow(logical.Right) : Flow.Next
+                    : Flow.Next | ExpressionFlow(logical.Right)),
+            BoundBinary binary => Evaluate([binary.Left, binary.Right]),
+            BoundCall call => Evaluate(call.Arguments),
+            BoundObjectCall call => Then(ExpressionFlow(call.Receiver), Evaluate(call.Arguments)),
+            BoundIndirectCall call => Then(ExpressionFlow(call.Callee), Evaluate(call.Arguments)),
+            BoundCompositeLiteral literal => Evaluate(literal.Initializers.Select(item => item.Value)),
+            BoundArrayLiteral literal => Evaluate(literal.Elements),
+            BoundCollectionIndex index => Evaluate([index.Receiver, index.Index]),
+            BoundCompositeField field => ExpressionFlow(field.Receiver),
+            BoundObjectField field => ExpressionFlow(field.Receiver),
+            BoundPanicField field => ExpressionFlow(field.Receiver),
+            BoundReference reference => ExpressionFlow(reference.Target),
+            BoundDereference access => ExpressionFlow(access.Reference),
+            BoundCollectionAddress address => ExpressionFlow(address.Receiver),
+            BoundMappedReference mapping => ExpressionFlow(mapping.Address),
+            BoundMappedSlice mapping => Evaluate([mapping.Address, mapping.Count]),
+            BoundSlice slice => Evaluate([slice.Source, slice.Start, slice.End]),
+            BoundSliceAddress address => ExpressionFlow(address.Receiver),
+            BoundSliceProperty property => ExpressionFlow(property.Receiver),
+            BoundFill fill => Evaluate([fill.Receiver, fill.Value]),
+            BoundStringLength length => ExpressionFlow(length.Receiver),
+            BoundStringCopy copy => ExpressionFlow(copy.Source),
+            BoundStringOperation operation => Evaluate([operation.Receiver, operation.Other]),
+            BoundErrorValue error => Evaluate([error.Id, error.Data]),
+            BoundErrorComparison comparison => Evaluate([comparison.Left, comparison.Right]),
+            BoundUnary unary => ExpressionFlow(unary.Operand),
+            BoundConversion conversion => ExpressionFlow(conversion.Operand),
+            BoundCanCast conversion => ExpressionFlow(conversion.Operand),
+            BoundFma fma => Evaluate(fma.Arguments),
+            _ => Flow.Next,
+        };
+        return expression?.Type.Kind == PrimitiveKind.Never ? Then(flow, Flow.None) : flow;
     }
 
     private void CheckInlineCycles(IEnumerable<BoundMethod> methods)
@@ -199,7 +298,33 @@ internal sealed partial class Binder
                     pending.Push(call.Receiver);
                     foreach (var argument in call.Arguments) pending.Push(argument);
                     break;
+                case BoundAcquireLocal allocation:
+                    yield return allocation.Acquisition.Provider.Allocate;
+                    if (allocation.Acquisition.Provider.Receiver is { } allocationProvider) pending.Push(allocationProvider);
+                    if (allocation.Variable.RequestedCapacity is { } capacity) pending.Push(capacity);
+                    pending.Push(allocation.Acquisition.Handler.Body);
+                    if (allocation.Initializer is { } initial) pending.Push(initial);
+                    break;
+                case BoundHandledAllocation handled:
+                    yield return handled.Provider.Allocate;
+                    if (handled.Provider.Receiver is { } handledProvider) pending.Push(handledProvider);
+                    pending.Push(handled.Handler.Body);
+                    foreach (var argument in handled.Arguments) pending.Push(argument);
+                    break;
+                case BoundRelease release:
+                    yield return release.Provider.Deallocate;
+                    pending.Push(release.Target);
+                    if (release.Provider.Receiver is { } releaseProvider) pending.Push(releaseProvider);
+                    break;
+                case BoundFail failure: pending.Push(failure.Error); break;
+                case BoundYield yielded: pending.Push(yielded.Value); break;
                 case BoundNewObject creation:
+                    if (creation.Acquisition is { } acquired)
+                    {
+                        yield return acquired.Provider.Allocate;
+                        if (acquired.Provider.Receiver is { } constructionProvider) pending.Push(constructionProvider);
+                        pending.Push(acquired.Handler.Body);
+                    }
                     if (creation.Class.Constructor is { } constructor)
                         yield return constructor;
                     foreach (var argument in creation.Arguments) pending.Push(argument);

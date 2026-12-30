@@ -15,8 +15,8 @@ internal sealed partial class Binder
             _current = module;
             if (syntax.BaseType is { } baseType)
             {
-                if (ProbeClassType(baseType)?.Class is not { IsFinal: false, IsInterface: false } parent ||
-                    owner.ReferenceType is null || owner.IsInterface)
+                if (ProbeClassType(baseType)?.Class is not { IsFinal: false, IsInterface: false, IsAllocator: false } parent ||
+                    owner.ReferenceType is null || owner.IsInterface || owner.IsAllocator)
                     Report(baseType.Location, "A base must be an accessible ordinary or abstract class.");
                 else
                     owner.Base = parent;
@@ -24,7 +24,7 @@ internal sealed partial class Binder
             foreach (var item in syntax.Interfaces)
             {
                 if (ProbeClassType(item)?.Class is not { IsInterface: true } contract ||
-                    owner.ReferenceType is null || owner.IsInterface)
+                    owner.ReferenceType is null || owner.IsInterface || owner.IsAllocator)
                     Report(item.Location, "implements requires an accessible interface and an instance class.");
                 else if (owner.DirectInterfaces.Contains(contract))
                     Report(item.Location, "Duplicate interface participation.");
@@ -72,6 +72,9 @@ internal sealed partial class Binder
 
     private void ValidateMethodContract(MethodSymbol method)
     {
+        if (method.Owner.IsAllocator && (method.IsFinal || method.IsAbstract || method.IsOverride ||
+            method.Accessibility == TokenKind.ProtectedKeyword))
+            Report(method.Location, "Allocator methods are statically selected and cannot be protected or polymorphic.");
         if (method.IsFinal && (method.Receiver is null || method.Accessibility == TokenKind.PrivateKeyword ||
             method.Owner.IsFinal || method.IsAbstract))
             Report(method.Location, "Invalid final method or accessor.");
@@ -173,7 +176,7 @@ internal sealed partial class Binder
             else if (hides)
                 Report(method.Location, $"Member '{method.Name}' hides an inherited member or requires override.");
             else if (method.Receiver is not null && method.Accessibility != TokenKind.PrivateKeyword &&
-                !owner.IsFinal && !method.IsFinal)
+                !owner.IsFinal && !owner.IsAllocator && !method.IsFinal)
             {
                 method.DispatchSlot = owner.Dispatch.Count;
                 owner.Dispatch.Add(method);
@@ -192,7 +195,7 @@ internal sealed partial class Binder
 
     private static bool SameContract(MethodSymbol left, MethodSymbol right) =>
         left.Receiver is not null && right.Receiver is not null && left.Accessor == right.Accessor &&
-        left.Result == right.Result &&
+        left.Result == right.Result && left.FailureType == right.FailureType &&
         left.Parameters.Select(parameter => parameter.Type).SequenceEqual(right.Parameters.Select(parameter => parameter.Type));
 
     private static bool IsOrDerivesFrom(ClassSymbol? type, ClassSymbol ancestor)
