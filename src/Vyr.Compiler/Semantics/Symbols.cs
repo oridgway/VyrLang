@@ -220,6 +220,7 @@ public sealed class MethodSymbol(
     public ImmutableArray<VariableSymbol> Parameters { get; } = parameters;
     public VariableSymbol? Receiver { get; internal set; }
     public bool IsConstructor { get; internal set; }
+    internal ImmutableArray<BoundAspect> Aspects { get; set; } = [];
     public PrimitiveType? FailureType { get; internal set; }
     internal int DispatchSlot { get; set; } = -1;
     internal int InterfaceSlot { get; set; } = -1;
@@ -268,6 +269,7 @@ public sealed class StaticFieldSymbol(string name, SourceLocation location, Prim
     public bool IsPublic { get; } = isPublic;
     public ConstantValue? Initializer { get; internal set; }
     public bool Uninitialized { get; internal set; }
+    internal bool IsSignalStorage { get; set; }
     internal string LinkName => $"{Owner.LinkPrefix}.{Owner.Name}.{Name}";
 }
 
@@ -314,6 +316,17 @@ public sealed class CompositeField(string name, SourceLocation location, Primiti
     public ConstantValue? Default { get; internal set; }
 }
 
+public sealed class SignalSymbol(string name, SourceLocation location, ClassSymbol owner, TokenKind accessibility,
+    ImmutableArray<PrimitiveType> parameters, uint capacity) : Symbol(name, location)
+{
+    internal ClassSymbol Owner { get; } = owner;
+    internal TokenKind Accessibility { get; } = accessibility;
+    internal ImmutableArray<PrimitiveType> Parameters { get; } = parameters;
+    internal uint Capacity { get; } = capacity;
+    internal StaticFieldSymbol? StaticStorage { get; set; }
+    internal CompositeField? Field { get; set; }
+}
+
 internal sealed class InstanceFieldSymbol(ClassSymbol owner, CompositeField field, TokenKind access, bool embedded)
     : Symbol(field.Name, field.Location)
 {
@@ -322,5 +335,6 @@ internal sealed class InstanceFieldSymbol(ClassSymbol owner, CompositeField fiel
     internal TokenKind Access { get; } = access;
     internal bool IsPublic => Access == TokenKind.PublicKeyword;
     internal bool Embedded { get; } = embedded;
+    internal SignalSymbol? Signal { get; set; }
     internal int PlacementAlignment { get; set; }
 }

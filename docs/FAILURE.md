@@ -61,7 +61,7 @@ cleanup. Defers and pending deallocations use the same ordered list.
 Abandoning an acquisition emits inner defers, deallocation of the captured
 base through the captured provider, then the applicable outer defers.
 Panic bypasses all of these. The ordinary return and failure exits provide
-a point for later aspect exit hooks.
+the integration point for C-014 aspect exit hooks.
 
 The retained native `__vyr_panic(u32, address)` normalizes unknown reason
 codes and supplies zero message fields. The explicit raise path retains
@@ -91,7 +91,7 @@ The subsequent physical boot and LED results are recorded below.
 
 Separate-compilation interoperability and the full native caller matrix,
 including deferred native, external and assembly call forms, remain in C-015.
-Signal operations and aspect hooks remain in C-014. The regressions exercise
+Signal operations and aspect hooks are documented in C-014. The regressions exercise
 representative paths and outcome classes. They do not exhaust the conformance
 vectors or establish the behaviour of undefined source operations.
 
@@ -127,3 +127,10 @@ Cortex-M7 emulation. The user reported the LED result, not instrumented
 traces, measured timing, exhaustive failure cases or stack usage.
 No additional automated test run is claimed. C-014/C-015 boundaries
 and C-016 conformance obligations are unchanged.
+
+## Aspect hooks and signal errors
+
+C-014 runs after hooks following method-local cleanup and before
+delivering the captured completion. Panic bypasses both. Signal add
+and remove use the existing explicit error-handler machinery. See
+[ASPECTS.md](ASPECTS.md) and [SIGNALS.md](SIGNALS.md).

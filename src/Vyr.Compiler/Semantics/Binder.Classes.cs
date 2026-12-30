@@ -119,7 +119,12 @@ internal sealed partial class Binder
             InDeclaration(module, owner, syntax.Span.Start, () =>
             {
                 foreach (var member in syntax.Members.OfType<ModifiedDeclarationSyntax>())
-                    if (member.Declaration is FieldSyntax field && !HasFlag(field.Parameters, "static"))
+                    if (member.Declaration is SignalSyntax signal && !HasFlag(signal.Parameters, "static"))
+                    {
+                        _constantPosition = signal.Span.Start;
+                        CollectSignal(owner, signal, member.Modifier.Kind, isStatic: false);
+                    }
+                    else if (member.Declaration is FieldSyntax field && !HasFlag(field.Parameters, "static"))
                     {
                         _constantPosition = field.Span.Start;
                         CollectInstanceField(owner, field, member.Modifier.Kind);
@@ -130,8 +135,8 @@ internal sealed partial class Binder
                 foreach (var member in owner.InstanceFields)
                 {
                     var field = member.Field;
-                    var fieldSyntax = _instanceDeclarations[member];
-                    _constantPosition = fieldSyntax.Span.Start;
+                    var fieldSyntax = _instanceDeclarations.GetValueOrDefault(member);
+                    _constantPosition = fieldSyntax?.Span.Start ?? field.Location.Span.Start;
                     if (!EnsureStoredRepresentation(field.Type, field.Location))
                         return;
                     var representation = _types.Representation(field.Type);
@@ -152,7 +157,7 @@ internal sealed partial class Binder
                         }
                     }
                     int placedAlignment = representation.Alignment;
-                    foreach (var parameter in fieldSyntax.Parameters?.Items ?? [])
+                    foreach (var parameter in fieldSyntax?.Parameters?.Items ?? [])
                     {
                         if (Text(parameter.Name) == "embedded" || Text(parameter.Name) == "voidable" && field.Type.PresentType is not null)
                             continue;
@@ -274,6 +279,11 @@ internal sealed partial class Binder
                 foreach (var member in constructor.Owner.InstanceFields)
                 {
                     var field = member.Field;
+                    if (member.Signal is not null)
+                    {
+                        body.Add(new BoundInitializeSignal(field.Location, new(field.Location, receiver, field, false)));
+                        continue;
+                    }
                     var declaration = _instanceDeclarations[member];
                     if (member.Embedded || declaration.Value is not { } initializer || initializer is MarkerSyntax { Token.Kind: TokenKind.UninitializedKeyword })
                         continue;

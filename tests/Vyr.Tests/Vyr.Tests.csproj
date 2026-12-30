@@ -13,6 +13,16 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
+        <None Include="../../examples/teensy41-aspects/main.vyr" Link="fixtures/semantic/aspects.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-signals/main.vyr" Link="fixtures/semantic/signals.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-aspect-panic/main.vyr" Link="fixtures/semantic/aspect-panic.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-signal-panic/main.vyr" Link="fixtures/semantic/signal-panic.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../examples/teensy41-signal-depth/main.vyr" Link="fixtures/semantic/signal-depth.vyr"
+              CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../examples/teensy41-failure/main.vyr" Link="fixtures/semantic/failure.vyr"
               CopyToOutputDirectory="PreserveNewest" />
         <None Include="../../examples/teensy41-panic/main.vyr" Link="fixtures/semantic/panic.vyr"

@@ -55,6 +55,11 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
         }
         foreach (var field in program.Fields)
         {
+            if (field.IsSignalStorage)
+            {
+                Line($"@{field.LinkName} = private global {StorageType(field.Type)} zeroinitializer, align {Align(field)}");
+                continue;
+            }
             if (field.Uninitialized)
             {
                 string section = QuoteName(field.Section ?? ".vyr.noinit");
@@ -198,6 +203,18 @@ internal sealed partial class LlvmEmitter(LoweredProgram program)
             case InstallDescriptor install:
                 var header = Address(install.Place);
                 Op($"store i32 ptrtoint (ptr getelementptr (i32, ptr @{install.Class.DescriptorName}, i32 {install.Class.Dispatch.Count}) to i32), ptr {header}, align 4");
+                break;
+            case CaptureImplementation capture:
+                string implementation = capture.DispatchReceiver is { } dispatchReceiver
+                    ? DispatchPointer(capture.Method, dispatchReceiver) : $"@{capture.Method.LinkName}";
+                Op($"{Value(capture.Result)} = ptrtoint ptr {implementation} to {Type(capture.Result.Type)}");
+                break;
+            case DeliverSignal delivery:
+                string callback = Scratch();
+                Op($"{callback} = inttoptr {Typed(delivery.Implementation)} to ptr");
+                var deliveryArguments = delivery.Receiver is { } subscriber
+                    ? delivery.Arguments.Prepend(subscriber) : delivery.Arguments;
+                Op($"call void {callback}({string.Join(", ", deliveryArguments.Select(Typed))})");
                 break;
             case DispatchCall dispatch:
                 EmitCall(dispatch.Method.Result, dispatch.Result, DispatchPointer(dispatch.Method, dispatch.Receiver),

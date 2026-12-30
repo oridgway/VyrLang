@@ -1,0 +1,144 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §§8.8, 11.5, 12.1; CONFORMANCE CV-43 and CV-44.
+error Fault { Stop }
+
+aspect Trace(size: usize, digit: u32) {
+    before(): Array<u32>[size] {
+        defer Main.note(2);
+        Main.note(digit);
+        var saved: Array<u32>[size] = uninitialized;
+        var digitFromHandler = Main.inspect(0) void { yield exitDigit; } failed { yield 0; };
+        saved.fill(digitFromHandler);
+        yield saved;
+    }
+    after(saved: Array<u32>[size]): void {
+        defer Main.note(8);
+        Main.note(saved[0]);
+    }
+    const exitDigit: u32 = digit + 4;
+}
+
+aspect Inner {
+    before(): void { Main.note(3); }
+    after(): void { Main.note(6); }
+}
+
+aspect Retain {
+    before(): u32 { yield Main.depth; }
+    after(saved: u32): void { Main.note(saved); }
+}
+
+aspect Edge(entryDigit: u32, exitDigit: u32) {
+    before(): void { Main.note(entryDigit); }
+    after(): void { Main.note(exitDigit); }
+}
+
+interface Operation { function act(): void; }
+
+class Base implements Operation {
+    public function[aspect: Edge(1, 3)] act(): void { Main.note(2); }
+}
+
+class Derived extends Base {
+    public constructor() { super(); }
+    public function[override] act(): void { Main.note(4); super.act(); }
+}
+
+allocator[static] Pool {
+    private var[alignment: 4] region: Storage[16];
+    public function[failable: AllocationError, aspect: Edge(1, 3)] allocate(size: usize, alignment: usize): address {
+        Main.note(2);
+        if (size > Pool.region.SIZE) { fail AllocationError.OutOfMemory(size); }
+        return addr Pool.region;
+    }
+    public function[aspect: Edge(4, 6)] deallocate(base: address): void { Main.note(5); }
+}
+
+aspect Enter { before(): void { Main.started = true; } }
+
+class[static] Main {
+    private var trace: u32 = 0;
+    public var depth: u32 = 0;
+    public var started: boolean = false;
+    private var stored: i32 = 0;
+
+    private function[get, aspect: Edge(1, 3)] slot(): i32 {
+        Main.note(2);
+        return Main.stored;
+    }
+
+    private function[set, aspect: Edge(4, 6)] slot(value: i32): void {
+        Main.note(5);
+        Main.stored = value;
+    }
+
+    public function note(digit: u32): void { Main.trace = Main.trace * 10 + digit; }
+
+    public function[voidable, failable: Fault] inspect(mode: i32): u32 {
+        if (mode == 0) { return void; }
+        if (mode == 1) { fail Fault.Stop(); }
+        return 0;
+    }
+
+    private function[voidable, failable: Fault, aspect: [Trace(2, 1), Inner]] work(mode: i32): i32 {
+        defer Main.note(5);
+        Main.note(4);
+        if (mode == 0) { return void; }
+        if (mode == 1) { fail Fault.Stop(27); }
+        return 31;
+    }
+
+    private function[aspect: Retain] descend(): void {
+        Main.depth = Main.depth - 1;
+        if (Main.depth != 0) { Main.descend(); }
+    }
+
+    private function[aspect: Edge(7, 9)] indirectTarget(): void { Main.note(8); }
+    private function indirect(call: function(): void): void { call(); }
+
+    public function[entry, aspect: Enter] run(): i32 {
+        if (!Main.started) { return 14; }
+        var value = Main.work(2) void { return 1; } failed { return 2; };
+        if (value != 31 || Main.trace != 12345658) { return 3; }
+
+        Main.trace = 0;
+        discard Main.work(0) void { Main.note(9); } failed { return 4; };
+        if (Main.trace != 123456589) { return 5; }
+
+        Main.trace = 0;
+        discard Main.work(1) void { return 6; } failed (err) {
+            if (err != Fault.Stop(27)) { return 7; }
+            Main.note(9);
+        };
+        if (Main.trace != 123456589) { return 8; }
+
+        Main.trace = 0;
+        Main.depth = 3;
+        Main.descend();
+        if (Main.trace != 123) { return 9; }
+        Main.trace = 0;
+        var implementation = new Derived();
+        var virtualReference: Base = implementation;
+        var interfaceReference: Operation = implementation;
+        virtualReference.act();
+        interfaceReference.act();
+        if (Main.trace != 41234123) { return 10; }
+        Main.trace = 0;
+        Main.indirect(Main.indirectTarget);
+        if (Main.trace != 789) { return 11; }
+        Main.trace = 0;
+        {
+            var raw: Storage[8] on Pool failed { return 12; };
+            defer release raw on Pool;
+        }
+        if (Main.trace != 123456) { return 13; }
+        Main.trace = 0;
+        Main.slot = 17;
+        if (Main.slot != 17 || Main.trace != 456123) { return 15; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

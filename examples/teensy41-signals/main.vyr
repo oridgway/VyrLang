@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §12.2; CONFORMANCE CV-48 SIG-01, SIG-07–12 and SIG-19.
+type Payload { digit: u32; }
+
+interface Receiver { function receive(value: Payload): void; }
+
+aspect Mark { before(): void { Main.note(7); } }
+
+class Subscriber implements Receiver {
+    public function[aspect: Mark] receive(value: Payload): void {
+        Main.note(value.digit);
+        if (value.digit == 1) {
+            Main.publish(2);
+            Main.note(3);
+        }
+    }
+}
+
+class Publisher {
+    public signal[capacity: 3] change(value: Payload);
+    public function send(digit: u32): void {
+        var payload: Payload = { digit: digit };
+        this.change.emit(payload);
+    }
+}
+
+class[static] Main {
+    private signal[capacity: 4] event(value: Payload);
+    private var trace: u32 = 0;
+    private var evaluations: u32 = 0;
+    private var shared: Payload = { digit: 6 };
+
+    public function note(digit: u32): void { Main.trace = Main.trace * 10 + digit; }
+
+    private function argument(digit: u32): Payload {
+        Main.evaluations = Main.evaluations + 1;
+        return { digit: digit };
+    }
+    public function publish(digit: u32): void { Main.event.emit(Main.argument(digit)); }
+    private function other(value: Payload): void { Main.note(4); }
+    private function overwrite(value: Payload): void { Main.shared.digit = 9; }
+    private function read(value: Payload): void { Main.note(value.digit); }
+
+    public function[entry] run(): i32 {
+        Main.publish(0);
+        if (Main.evaluations != 1 || Main.event.count != 0 || Main.event.capacity != 4) { return 1; }
+        var concrete = new Subscriber();
+        var abstractReceiver: Receiver = concrete;
+        Main.event.add(concrete.receive) failed { return 2; };
+        Main.event.add(Main.other) failed { return 3; };
+        Main.event.add(abstractReceiver.receive) failed { return 4; };
+        Main.event.add(Main.other) failed { return 5; };
+        var capacityFailed: boolean = false;
+        Main.event.add(Main.other) failed (err) {
+            if (err != SignalError.CapacityExceeded(4)) { return 6; }
+            capacityFailed = true;
+        };
+        if (!capacityFailed) { return 20; }
+        if (!Main.event.contains(abstractReceiver.receive)) { return 7; }
+        Main.event.remove(concrete.receive) failed { return 8; };
+        if (Main.event.count != 3) { return 9; }
+        Main.publish(4);
+        if (Main.trace != 7444) { return 21; }
+        Main.trace = 0;
+        if (Main.event.removeAll(Main.other) != 2) { return 10; }
+        Main.event.add(Main.other) failed { return 11; };
+        Main.publish(1);
+        if (Main.trace != 7172434 || Main.evaluations != 4) { return 12; }
+        Main.event.clear();
+        var missingFailed: boolean = false;
+        Main.event.remove(Main.other) failed (err) {
+            if (err != SignalError.SubscriptionNotFound()) { return 13; }
+            missingFailed = true;
+        };
+        if (!missingFailed) { return 22; }
+        var one = new Publisher();
+        var two = new Publisher();
+        one.change.add(Main.other) failed { return 14; };
+        if (one.change.count != 1 || two.change.count != 0) { return 15; }
+        one.send(0);
+        if (Main.trace != 71724344) { return 16; }
+        Main.event.add(Main.overwrite) failed { return 17; };
+        Main.event.add(Main.read) failed { return 18; };
+        Main.trace = 0;
+        Main.event.emit(Main.shared);
+        if (Main.shared.digit != 9 || Main.trace != 6) { return 19; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

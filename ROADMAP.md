@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-013 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-014 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -34,7 +34,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-012 | Allocators, providers, acquisition and release | Verified |
 | C-012R | Runtime dependency migration (LLVM compiler-rt builtins) | Verified |
 | C-013 | Voidability, recoverable failure, panic and defer | Verified |
-| C-014 | Compile-time aspects and signals | Planned |
+| C-014 | Compile-time aspects and signals | Host-tested, physical pending |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Planned |
 | C-016 | Complete language conformance, ABI and hardware/performance verification | Planned |
 | C-017 | Compiler V1.0 release preparation | Planned |
@@ -607,9 +607,24 @@ signalling success.
 four physical runs supplement the recorded 529 automated cases,
 Cortex-M7 emulation and reproducible native artifacts. No fresh automated
 test run or instrumented target trace is claimed by this hardware report.
-Aspect hooks and signals remain C-014 work; native interoperability,
+C-014 extends the source compiler with aspect hooks and signals. Native interoperability,
 the full native caller matrix and broader target conformance remain
 C-015/C-016 work. See [FAILURE.md](docs/FAILURE.md#hardware-acceptance--c-013).
+
+## C-014 — Compile-time aspects and signals
+
+C-014 adds implementation-level aspect composition and fixed-capacity
+signals. See [ASPECTS.md](docs/ASPECTS.md) for configuration and completion
+ordering and [SIGNALS.md](docs/SIGNALS.md) for inline storage, binding
+identity and dispatch rules. Native boundaries remain C-015.
+
+The Release build finished without warnings. The managed suite passed
+509 cases and skipped 51 opt-in cases. All 560 passed with the LLVM suite
+enabled. The five normal and fatal witnesses built at O0 and O2 and
+passed Cortex-M7 emulation. Repeated builds reproduced ELF and HEX bytes.
+Physical Teensy verification remains pending for all C-014 witnesses.
+The aspect record describes the remaining diagnostic coverage boundary
+for mixed configuration-dependent unapplied hooks.
 
 ## Phase-level acceptance direction
 

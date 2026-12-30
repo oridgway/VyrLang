@@ -170,3 +170,10 @@ C-013 matches voidability and exact nominal failure contracts in override
 and interface signatures. Virtual, interface and indirect calls use the
 same internal result storage and status conventions as direct calls.
 See [FAILURE.md](FAILURE.md).
+
+## Selected implementation composition
+
+Dispatch selects the composed implementation. A signal registration
+retains its object identity and selected implementation address, so
+matching can cross compatible base and interface aliases. See
+[ASPECTS.md](ASPECTS.md) and [SIGNALS.md](SIGNALS.md).

@@ -349,6 +349,18 @@ internal sealed partial class Binder
 
     private BoundExpression BindMember(MemberSyntax syntax)
     {
+        if (FindSignal(syntax.Receiver) is { } access)
+        {
+            var operation = Text(syntax.Name) switch
+            {
+                "count" => SignalOperation.Count,
+                "capacity" => SignalOperation.Capacity,
+                _ => (SignalOperation?)null,
+            };
+            return operation is { } query
+                ? (BoundExpression?)BindSignalAccess(syntax, access, query, []) ?? new BoundError(syntax.Location, Error)
+                : Fail(syntax, "Only signal count and capacity are readable properties.");
+        }
         if (IsSuper(syntax.Receiver))
             return BindSuperCall(syntax, null);
         if (ErrorIdQualifier(syntax.Receiver) is { } identifier)
@@ -489,6 +501,8 @@ internal sealed partial class Binder
 
     private BoundExpression BindCall(InvocationSyntax syntax, bool allowFailure = false)
     {
+        if (Unwrap(syntax.Callee) is MemberSyntax signalMember && FindSignal(signalMember.Receiver) is { } signal)
+            return BindSignalCall(syntax, signalMember, signal, allowFailure);
         if (Unwrap(syntax.Callee) is MemberSyntax identifier && ErrorIdQualifier(identifier.Receiver) is { } id)
             return Text(identifier.Name) == "canCast" ? BindIntrinsic(syntax, "canCast", id.Type) :
                 Fail(syntax, "An error identifier type supports only canCast as an invocation.");

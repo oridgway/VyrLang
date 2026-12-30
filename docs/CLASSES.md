@@ -194,3 +194,10 @@ C-013 adds explicit voidable reference fields, parameters, getters and
 absence-aware setters. Optional references use the existing thin pointer
 representation and zero for absence. Presence tests do not refine the
 reference type. See [FAILURE.md](FAILURE.md).
+
+## Signal layout and construction
+
+Instance signals contribute fixed aligned storage to object size and
+establish empty headers in member order at the declaring construction
+level. Inherited signals retain their original offsets. See
+[SIGNALS.md](SIGNALS.md).

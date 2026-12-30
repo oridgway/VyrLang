@@ -609,3 +609,10 @@ No new automated test run or instrumented target trace is claimed.
 See [FAILURE.md](FAILURE.md#hardware-acceptance--c-013). Aspect hooks
 and signals remain C-014 work; native interoperability and broad
 conformance remain C-015/C-016 work.
+
+## Compile-time aspects and signals
+
+C-014 binds aspect configuration in the application module and hooks in
+the declaring module. The signal binder distinguishes declarations and
+restricted subscriber designations from ordinary values and calls. See
+[ASPECTS.md](ASPECTS.md) and [SIGNALS.md](SIGNALS.md).

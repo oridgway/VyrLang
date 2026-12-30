@@ -41,9 +41,10 @@ public static partial class SemanticLowering
         internal LoweredMethod Lower()
         {
             _current = NewBlock();
+            BeginAspects();
             Statement(method.Body);
             if (_current.Exit is null)
-                End(new Return(method.Body.Location, null));
+                Complete(new Return(method.Body.Location, null));
             return new(method.Symbol, [.. _slots], [.. _blocks.Select(block =>
                 new BasicBlock(block.Id, [.. block.Instructions], block.Exit ?? new Unreachable(method.Body.Location)))])
             { AggregateTemporaries = [.. _snapshots], PersistentReservations = [.. _persistentReservations] };
@@ -118,7 +119,7 @@ public static partial class SemanticLowering
                     if (_current.Exit is null)
                     {
                         EmitCleanup(failure.Location, 0);
-                        End(new FailureReturn(failure.Location, error));
+                        Complete(new FailureReturn(failure.Location, error));
                     }
                     break;
                 case BoundYield yield:
@@ -133,6 +134,9 @@ public static partial class SemanticLowering
                         Add(new WritePlace(assign.Location, Place(assign.Variable), Value(assign.Value)));
                     else
                         Add(new Store(assign.Location, assign.Variable, Value(assign.Value)));
+                    break;
+                case BoundInitializeSignal initialization:
+                    InitializeSignal(initialization);
                     break;
                 case BoundInitialiseField fieldInitialiser:
                     InitializeValue(fieldInitialiser.Value, Place(fieldInitialiser.Destination));
@@ -161,7 +165,7 @@ public static partial class SemanticLowering
                     if (_current.Exit is null)
                     {
                         EmitCleanup(ret.Location, 0);
-                        End(new Return(ret.Location, value));
+                        Complete(new Return(ret.Location, value));
                     }
                     break;
                 case BoundExpressionStatement expression:
@@ -348,6 +352,8 @@ public static partial class SemanticLowering
                         : ReadAt(field.Location, fieldPlace);
                 case BoundNewObject creation:
                     return LowerNew(creation);
+                case BoundSignal signal:
+                    return LowerSignal(signal);
                 case BoundHandledCall handled:
                     return LowerHandledCall(handled);
                 case BoundHandledPresence handled:

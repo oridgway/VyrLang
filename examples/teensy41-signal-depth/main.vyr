@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §12.2.3; CONFORMANCE CV-48 SIG-15.
+class[static] Main {
+    private signal[capacity: 1] event();
+    private volatile var deliveries: u32 = 0;
+    private volatile var ticks: u32 = 0;
+
+    private function nested(): void {
+        Main.deliveries = Main.deliveries + 1;
+        Main.event.emit();
+    }
+
+    public function[entry] run(): i32 {
+        Main.event.add(Main.nested) failed { return 1; };
+        Main.event.emit();
+        return 2;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never {
+        if (info.reason == PanicReason.SignalDepthOverflow && Main.deliveries == 255 &&
+            info.messageLength == 0 && Main.event.count == 1) {
+            var set: writable volatile u32 = writable volatile u32 at ((0x42004084 as usize) as address);
+            set = 8;
+            while (true) {}
+        }
+
+        var toggle: writable volatile u32 = writable volatile u32 at ((0x42004088 as usize) as address);
+        while (true) {
+            toggle = 8;
+            Main.ticks = 0;
+            while (Main.ticks < 1000000) { Main.ticks = Main.ticks + 1; }
+        }
+    }
+}

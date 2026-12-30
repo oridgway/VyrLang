@@ -39,7 +39,9 @@ The manifest builds at O2.
   entry and Intel HEX start record identify the IVT, following Teensy practice.
   The boot record describes the image through the unsigned CSF placeholder.
 - Startup leaves instructions in external flash and allocates all 16 FlexRAM
-  banks to DTCM. The 4 KiB stack ends at `0x20080000`. Startup copies `.data`
+  banks to DTCM. The stack ends at `0x20080000` and defaults to 4 KiB.
+  The signal-depth witness overrides `__vyr_stack_size` for its deliberately
+  deep dispatch. Startup copies `.data`
   from its flash load address and clears only `.bss`. The harness reserves
   `.vyr.noinit` as NOBITS outside ELF load segments, and the smoke entry stores
   to it only after the arithmetic and startup checks succeed.

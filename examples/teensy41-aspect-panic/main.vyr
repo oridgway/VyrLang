@@ -1,0 +1,46 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// LANGUAGE §§11.6, 12.1.3; CONFORMANCE CV-43 and CV-46.
+aspect Outer {
+    before(): void { Main.note(1); }
+    after(): void { Main.note(7); }
+}
+
+aspect Inner {
+    before(): void { Main.note(2); }
+    after(): void { Main.note(6); }
+}
+
+class[static] Main {
+    private volatile var trace: u32 = 0;
+    private volatile var ticks: u32 = 0;
+
+    public function note(digit: u32): void { Main.trace = Main.trace * 10 + digit; }
+
+    private function[aspect: [Outer, Inner]] fatalBody(): void {
+        defer Main.note(5);
+        Main.note(3);
+        Panic.raise("body");
+    }
+
+    public function[entry] run(): i32 {
+        Main.fatalBody();
+        return 1;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never {
+        if (info.reason == PanicReason.Explicit && info.messageLength == 4 && Main.trace == 123) {
+            var set: writable volatile u32 = writable volatile u32 at ((0x42004084 as usize) as address);
+            set = 8;
+            while (true) {}
+        }
+
+        var toggle: writable volatile u32 = writable volatile u32 at ((0x42004088 as usize) as address);
+        while (true) {
+            toggle = 8;
+            Main.ticks = 0;
+            while (Main.ticks < 1000000) { Main.ticks = Main.ticks + 1; }
+        }
+    }
+}

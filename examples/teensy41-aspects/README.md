@@ -1,0 +1,26 @@
+# C-014 Teensy 4.1 aspects witness
+
+From the repository root, install the [pinned toolchain](../../docs/TOOLCHAIN.md)
+and build both firmware variants.
+
+```sh
+./scripts/setup-compiler-rt.sh
+dotnet build Vyr.slnx --configuration Release
+
+O0_DIR=$(dotnet run --project src/Vyr.Cli --configuration Release --no-build -- build \
+  --config examples/teensy41-aspects/vyr.O0.json)
+O2_DIR=$(dotnet run --project src/Vyr.Cli --configuration Release --no-build -- build \
+  --config examples/teensy41-aspects/vyr.O2.json)
+
+teensy_loader_cli --mcu=TEENSY41 -w -v "$O0_DIR/firmware.hex"
+teensy_loader_cli --mcu=TEENSY41 -w -v "$O2_DIR/firmware.hex"
+```
+
+Press the Program button when prompted and observe the LED after each reboot.
+A solid orange pin 13 LED signals success. Rapid flashing signals a failed
+check. Physical verification remains pending at both optimisation levels.
+
+The witness observes ordered hooks, independent recursive state, nested
+handler yields, method and hook defers, all failable completion paths, and
+composition through entry, accessors, allocation, virtual, super, interface
+and indirect calls.

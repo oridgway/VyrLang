@@ -15,21 +15,20 @@ internal sealed partial class Binder
     private ExpressionSyntax? _discardedOperand;
     private MappingSyntax? _replacement;
 
-    private PrimitiveType CreateAllocationError()
+    private PrimitiveType CreateBuiltinError(string name, string[] names)
     {
         var source = SourceText.Decode([]).Source!;
         var location = new SourceLocation(source, default);
-        var id = new NominalTypeSymbol("AllocationError.ID", location, true, PrimitiveKind.Enum, false)
+        var id = new NominalTypeSymbol(name + ".ID", location, true, PrimitiveKind.Enum, false)
         {
             Underlying = _types["u32"],
         };
-        string[] names = ["OutOfMemory", "UnsupportedAlignment", "RequestTooLarge", "RegionUnavailable", "Other"];
         id.EnumValues = [.. names.Select((_, index) => new ConstantValue(id.Type, (uint)index))];
-        foreach (var (name, index) in names.Select((name, index) => (name, index)))
-            id.Members.Add(name, new ConstantSymbol(name, location, true) { Value = id.EnumValues[index], ResolvedType = id.Type });
+        foreach (var (member, index) in names.Select((member, index) => (member, index)))
+            id.Members.Add(member, new ConstantSymbol(member, location, true) { Value = id.EnumValues[index], ResolvedType = id.Type });
         _types.SetRepresentation(id.Type, new(4, 4, 32));
         _enumsComplete.Add(id);
-        return CreateErrorType("AllocationError", location, true, id).Type;
+        return CreateErrorType(name, location, true, id).Type;
     }
 
     private NominalTypeSymbol CreateErrorType(string name, SourceLocation location, bool exported, NominalTypeSymbol id)
@@ -74,6 +73,8 @@ internal sealed partial class Binder
         if (Unwrap(syntax.Provider) is MemberSyntax { Receiver: NameSyntax name } intrinsic && Text(name.Name) == "Memory")
         {
             string choice = Text(intrinsic.Name);
+            if (_inAspectHook && choice == "static")
+                Report(location, "An aspect hook cannot reserve Memory.static storage.");
             if (choice is not ("local" or "static"))
                 Report(location, "Memory provides only local and static storage.");
             if (syntax.Failure is not null)
@@ -121,6 +122,7 @@ internal sealed partial class Binder
         var previousYield = _failureYieldType;
         _scope = new(previous);
         _failureYieldType = success;
+        _handlerDepth++;
         try
         {
             var error = syntax.Binding is { } name ? new VariableSymbol(Text(name), syntax.Location, failureType ?? _allocationError, false) : null;
@@ -138,6 +140,7 @@ internal sealed partial class Binder
         {
             _scope = previous;
             _failureYieldType = previousYield;
+            _handlerDepth--;
         }
     }
 
@@ -265,13 +268,14 @@ internal sealed partial class Binder
         if (source.Type == Error)
             return source;
         if (absence is not null && (source.Type.Kind != PrimitiveKind.Void && source.Type.PresentType is null ||
-            source is not (BoundCall or BoundIndirectCall or BoundObjectCall or BoundRead or BoundObjectField or BoundCollectionIndex)))
+            source is not (BoundCall or BoundIndirectCall or BoundObjectCall or BoundRead or BoundObjectField or BoundCollectionIndex or BoundSignal)))
             return Fail(syntax, "A void handler requires an eligible invocation, getter, slot, parameter, or indexed element.");
         var contract = source switch
         {
             BoundCall direct => direct.Method.FailureType,
             BoundObjectCall instance => instance.Method.FailureType,
             BoundIndirectCall indirect => indirect.Callee.Type.Signature!.FailureType,
+            BoundSignal { Operation: SignalOperation.Add or SignalOperation.Remove } => _signalError,
             _ => null,
         };
         if (failure is not null && contract is null)
@@ -287,8 +291,12 @@ internal sealed partial class Binder
         return new BoundHandledCall(syntax.Location, source, contract!, failureHandler, absenceHandler, result);
     }
 
-    private NominalTypeSymbol? ErrorType(string name) => name == "AllocationError" ? _allocationError.Nominal :
-        _module.GetValueOrDefault(name) is NominalTypeSymbol { ErrorIdentifier: not null } error ? error : null;
+    private NominalTypeSymbol? ErrorType(string name) => name switch
+    {
+        "AllocationError" => _allocationError.Nominal,
+        "SignalError" => _signalError.Nominal,
+        _ => _module.GetValueOrDefault(name) is NominalTypeSymbol { ErrorIdentifier: not null } error ? error : null,
+    };
 
     private NominalTypeSymbol? ErrorIdQualifier(ExpressionSyntax expression) =>
         Unwrap(expression) is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax name &&

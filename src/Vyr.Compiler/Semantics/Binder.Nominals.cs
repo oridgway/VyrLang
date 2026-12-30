@@ -373,6 +373,9 @@ internal sealed partial class Binder
                 CheckSignature(constructor);
             foreach (var member in owner.Members.Values)
             {
+                if (member is SignalSymbol { Accessibility: not TokenKind.PrivateKeyword } signal)
+                    foreach (var parameter in signal.Parameters)
+                        Exposed(parameter, signal.Location);
                 if (member is MethodSymbol method)
                     CheckSignature(method);
                 else if (member is PropertySymbol property)

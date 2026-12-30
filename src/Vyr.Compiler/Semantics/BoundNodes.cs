@@ -26,6 +26,8 @@ public sealed record BoundProgram(
     public int InterfaceSlotCount { get; init; }
 }
 
+internal sealed record BoundAspect(MethodSymbol? Before, MethodSymbol? After);
+
 public sealed record BoundMethod(MethodSymbol Symbol, BoundBlock Body);
 
 public abstract record BoundExpression(SourceLocation Location, PrimitiveType Type)
@@ -170,3 +172,10 @@ public sealed record BoundRawCapacity(SourceLocation Location, PrimitiveType Typ
 
 public sealed record BoundErrorComparison(SourceLocation Location, PrimitiveType Type, BoundExpression Left,
     BoundExpression Right, bool Negated) : BoundExpression(Location, Type);
+
+public enum SignalOperation { Capacity, Count, Add, Remove, RemoveAll, Contains, Clear, Emit }
+public sealed record BoundSubscriber(MethodSymbol Method, BoundExpression? Receiver, bool Direct);
+public sealed record BoundSignal(SourceLocation Location, PrimitiveType Type, SignalSymbol Signal,
+    BoundExpression? Receiver, SignalOperation Operation, ImmutableArray<BoundExpression> Arguments,
+    BoundSubscriber? Subscriber) : BoundExpression(Location, Type);
+public sealed record BoundInitializeSignal(SourceLocation Location, BoundObjectField Storage) : BoundStatement(Location);

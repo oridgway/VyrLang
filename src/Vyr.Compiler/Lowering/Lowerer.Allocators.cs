@@ -130,6 +130,8 @@ public static partial class SemanticLowering
 
         private Operand? LowerHandledCall(BoundHandledCall handled)
         {
+            if (handled.Call is BoundSignal signal)
+                return LowerSignal(signal, handled);
             var location = handled.Location;
             var outcome = Temp(handled.FailureType);
             var success = Temp(types["boolean"]);

@@ -62,7 +62,8 @@ internal sealed partial class Binder
         _executable = executable;
         _types = new(target);
         _constants = new(_types);
-        _allocationError = CreateAllocationError();
+        _allocationError = CreateBuiltinError("AllocationError", ["OutOfMemory", "UnsupportedAlignment", "RequestTooLarge", "RegionUnavailable", "Other"]);
+        _signalError = CreateBuiltinError("SignalError", ["CapacityExceeded", "SubscriptionNotFound"]);
     }
 
     internal SemanticResult Bind()
@@ -190,6 +191,7 @@ internal sealed partial class Binder
             BindAssertion(assertion);
         }
 
+        PrepareAspects();
         var bodies = ImmutableArray.CreateBuilder<BoundMethod>();
         foreach (var (method, syntax, module) in _methods)
         {
@@ -199,6 +201,7 @@ internal sealed partial class Binder
             _scope = new(null);
             foreach (var parameter in method.Parameters)
                 DeclareLocal(parameter);
+            BindAspectApplications(method, syntax, bodies);
             var body = BindBlock(syntax.Body!);
             CheckReturns(method, body);
             WarnOnUninitializedReads(body, []);
@@ -218,7 +221,7 @@ internal sealed partial class Binder
 
         return new(primary, new(_types, bodies.ToImmutable(),
             [.. _constantDeclarations.Select(item => item.Symbol), .. _localConstants], _entry, _panic)
-            { Fields = [.. _fields.Select(item => item.Symbol)], Classes = [.. _classes.Select(item => item.Owner).Where(owner => owner.ReferenceType is not null)],
+            { Fields = [.. _fields.Select(item => item.Symbol), .. _staticSignalStorage], Classes = [.. _classes.Select(item => item.Owner).Where(owner => owner.ReferenceType is not null)],
               InterfaceSlotCount = _interfaceSlotCount },
             [.. syntaxDiagnostics, .. _diagnostics.OrderBy(error => error.Identity.Path, StringComparer.Ordinal)
                 .ThenBy(error => error.Location?.Span.Start)])
@@ -245,6 +248,9 @@ internal sealed partial class Binder
                     break;
                 case EnumSyntax error:
                     DeclareError(error, exported);
+                    break;
+                case AspectSyntax aspect:
+                    DeclareAspect(aspect, exported);
                     break;
                 case ConstantSyntax constant:
                     var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, exported);
@@ -316,6 +322,12 @@ internal sealed partial class Binder
                     break;
                 case ConstructorSyntax constructor when owner.ReferenceType is not null:
                     CollectConstructor(owner, constructor, visible, member.Modifier.Kind);
+                    break;
+                case SignalSyntax signal:
+                    if (owner.ReferenceType is null && HasFlag(signal.Parameters, "static"))
+                        Report(signal.Location, "Signals of a static class are implicitly static.");
+                    if (owner.ReferenceType is null || HasFlag(signal.Parameters, "static"))
+                        CollectSignal(owner, signal, member.Modifier.Kind, isStatic: true);
                     break;
                 case FieldSyntax field when owner.ReferenceType is not null && !HasFlag(field.Parameters, "static"):
                     break;
@@ -412,7 +424,7 @@ internal sealed partial class Binder
                     Report(flag.Location, "Members of a static class are implicitly static.");
                 else if (name == "final" && !instance)
                     Report(flag.Location, "Only an instance method can be final.");
-                else if (name is not ("static" or "abstract" or "override" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set" or "failable" or "voidable"))
+                else if (name is not ("static" or "abstract" or "override" or "final" or "entry" or "panic" or "inline" or "noinline" or "get" or "set" or "failable" or "voidable" or "aspect"))
                     Unsupported(flag, $"Method flag '{name}'");
             }
         }
@@ -629,6 +641,9 @@ internal sealed partial class Binder
                 }
                 return new BoundFail(fail.Location, BindExpression(fail.Value, failure));
             case TransferSyntax { Keyword.Kind: TokenKind.YieldKeyword } yield:
+                if (_inAspectHook && _handlerDepth == 0 && _iterations == 0 && _method is { Result.Kind: not PrimitiveKind.Void } hook &&
+                    yield.Value is { } state)
+                    return new BoundReturn(yield.Location, BindExpression(state, hook.Result));
                 if (_failureYieldType is null || yield.Value is null)
                 {
                     Report(yield.Location, "yield requires a value-producing failure handler.");
@@ -694,6 +709,11 @@ internal sealed partial class Binder
                     Report(transfer.Location, "Only return void may advance a forEach iteration.");
                 return new BoundNextElement(transfer.Location);
             case TransferSyntax { Keyword.Kind: TokenKind.ReturnKeyword } transfer:
+                if (_inAspectHook)
+                {
+                    Report(transfer.Location, "An aspect hook cannot return directly.");
+                    return new BoundCompileTimeStatement(transfer.Location);
+                }
                 if (transfer.Value is { } returned and not MarkerSyntax)
                     RequireExplicitSliceAccess(returned, Present(_method!.Result));
                 var actual = transfer.Value is null ||
@@ -935,6 +955,12 @@ internal sealed partial class Binder
 
     private void DeclareLocal(Symbol symbol)
     {
+        if (_aspectLexicalNames?.Contains(symbol.Name) == true)
+        {
+            Report(symbol.Location, $"'{symbol.Name}' cannot shadow an aspect parameter or constant.");
+            return;
+        }
+
         if (IsProtected(symbol.Name) || _module.GetValueOrDefault(symbol.Name) is ClassSymbol or NominalTypeSymbol)
             Report(symbol.Location, $"'{symbol.Name}' is a protected or accessible type qualifier.");
         else if (_scope.Find(symbol.Name) is not null || _module.GetValueOrDefault(symbol.Name) is ConstantSymbol)

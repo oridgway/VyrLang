@@ -157,3 +157,10 @@ evidence, not exhaustive allocator or lifetime conformance. See the
 
 See the [roadmap](../ROADMAP.md#c-012-physical-hardware-acceptance)
 and [semantic notes](SEMANTICS.md#hardware-acceptance--c-012).
+
+## Composition on allocator methods
+
+Aspects on `allocate` and `deallocate` execute when the allocator is
+actually called, including deferred or incomplete-acquisition
+deallocation. The exact request and completion ABI remain the same.
+See [ASPECTS.md](ASPECTS.md).

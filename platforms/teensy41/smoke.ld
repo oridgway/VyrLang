@@ -1,4 +1,5 @@
 ENTRY(image_vector_table)
+PROVIDE(__vyr_stack_size = 4K);
 
 MEMORY
 {
@@ -53,10 +54,10 @@ SECTIONS
         KEEP(*(.vyr.noinit .vyr.noinit.*))
     } > DTCM :NONE
 
-    .stack (ORIGIN(DTCM) + LENGTH(DTCM) - 4K) (NOLOAD) :
+    .stack (ORIGIN(DTCM) + LENGTH(DTCM) - __vyr_stack_size) (NOLOAD) :
     {
         __stack_bottom = .;
-        . += 4K;
+        . += __vyr_stack_size;
         __stack_top = .;
     } > DTCM :NONE
 

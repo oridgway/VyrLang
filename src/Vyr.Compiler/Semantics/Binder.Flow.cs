@@ -213,6 +213,8 @@ internal sealed partial class Binder
             BoundNewObject { Acquisition: { } acquisition } creation => Then(
                 ExpressionFlow(acquisition.Provider.Receiver), Evaluate(creation.Arguments) | HandlerOutcome(acquisition.Handler)),
             BoundNewObject creation => Evaluate(creation.Arguments),
+            BoundSignal signal => Then(ExpressionFlow(signal.Receiver),
+                Then(ExpressionFlow(signal.Subscriber?.Receiver), Evaluate(signal.Arguments))),
             BoundHandledCall handled => Then(ExpressionFlow(handled.Call), HandlerOutcome(handled.Handler) |
                 (handled.Absence is { } absence ? HandlerOutcome(absence) : Flow.None) |
                 (handled.Absence is not null && handled.Call.Type.Kind == PrimitiveKind.Void ? Flow.None : Flow.Next)),
@@ -264,7 +266,9 @@ internal sealed partial class Binder
 
     private void CheckInlineCycles(IEnumerable<BoundMethod> methods)
     {
-        var graph = methods.ToDictionary(method => method.Symbol, method => DirectCalls(method.Body).ToArray());
+        var graph = methods.ToDictionary(method => method.Symbol, method => DirectCalls(method.Body)
+            .Concat(method.Symbol.Aspects.SelectMany(aspect => new[] { aspect.Before, aspect.After }).OfType<MethodSymbol>())
+            .ToArray());
         foreach (var (method, calls) in graph)
         {
             if (!method.Inline)
@@ -316,6 +320,11 @@ internal sealed partial class Binder
                     if (allocation.Variable.RequestedCapacity is { } capacity) pending.Push(capacity);
                     pending.Push(allocation.Acquisition.Handler.Body);
                     if (allocation.Initializer is { } initial) pending.Push(initial);
+                    break;
+                case BoundSignal signal:
+                    if (signal.Receiver is { } publisher) pending.Push(publisher);
+                    if (signal.Subscriber?.Receiver is { } subscriber) pending.Push(subscriber);
+                    foreach (var argument in signal.Arguments) pending.Push(argument);
                     break;
                 case BoundHandledCall handled:
                     pending.Push(handled.Call);
