@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
 using System.Text.RegularExpressions;
 using Vyr.Compiler.CodeGen;
 using Vyr.Compiler.Lowering;

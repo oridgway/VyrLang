@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
 using Vyr.Compiler.Source;
 
 namespace Vyr.Compiler.Diagnostics;

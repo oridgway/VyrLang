@@ -63,6 +63,7 @@ stage=$(mktemp -d "$destination/.install.XXXXXXXX")
 trap 'rm -rf -- "$work" "$stage"' EXIT
 cp -- "$built" "$stage/$archive"
 cp -- "$work/compiler-rt/LICENSE.TXT" "$stage/LICENSE.compiler-rt.txt"
+cp -- "$work/compiler-rt/CREDITS.TXT" "$stage/CREDITS.TXT"
 cat > "$stage/$archive.json" <<JSON
 {
   "version": "$version",
@@ -71,7 +72,7 @@ cat > "$stage/$archive.json" <<JSON
   "sha256": "${digest%% *}"
 }
 JSON
-for file in "$archive" "$archive.json" LICENSE.compiler-rt.txt; do
+for file in "$archive" "$archive.json" LICENSE.compiler-rt.txt CREDITS.TXT; do
     mv -- "$stage/$file" "$destination/$file"
 done
 printf 'Installed %s\n' "$destination/$archive"

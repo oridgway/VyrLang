@@ -10,8 +10,9 @@ Status: **Planned**, **In progress**, **Implemented** (verification incomplete),
 
 The compiler's v0.3.0 development snapshot was published following M3.
 The next planned tagged release is v0.4.0, following C-010–C-012,
-C-012R, physical M4 verification and Apache 2.0 licensing. M4 is now met;
-licensing and final release preparation remain open. Compiler
+C-012R, physical M4 verification and Apache 2.0 licensing. M4 is met and
+project licensing is in place. Platform provenance review and final release
+preparation remain open. Compiler
 release versions are independent of the normative Vyr V1.0 language
 specification.
 
@@ -450,7 +451,7 @@ or instrumented execution traces were separately reported.
 C-013 retains general user errors, voidability, general failable
 callables, provider absence handlers and defer integration. C-012R
 runtime migration and post-migration M4 verification are now complete.
-Apache 2.0 licensing and the remaining v0.4.0 release gates remain open.
+Platform provenance review and the remaining v0.4.0 release gates remain open.
 Full V1, ABI and lifetime conformance remain later work.
 
 See the [allocator hardware acceptance record](docs/ALLOCATORS.md#hardware-acceptance--c-012)
@@ -527,23 +528,23 @@ assigned to C-013 onwards.
 
 ### Apache 2.0 licensing
 
-Adopt Apache License 2.0 (`Apache-2.0`) for the Vyr-owned compiler,
-specification, documentation, reference platform and examples for
-v0.4.0 onwards, subject to third-party rights and licensing obligations.
-The published v0.3.0 snapshot has no explicit project-wide licence and
-its tag is not to be rewritten. Licensing earlier releases is a separate
-decision.
+The repository adopts Apache License 2.0 (`Apache-2.0`) for Vyr-owned
+compiler, CLI, tests, specifications, documentation, examples and platform
+material ahead of v0.4.0. The historical v0.3.0 snapshot retains its
+original licensing status.
 
-- Add the unmodified Apache 2.0 licence text as root `LICENSE`.
-- Include a `NOTICE` file with accurate copyright and attribution details,
-  and add SPDX identifiers to owned source files where appropriate.
-- Audit dependencies and any redistributed runtime or native code.
-  Preserve applicable third-party licences, exceptions and notices;
-  the project licence does not relicense third-party code.
-- Update the root README and distribution metadata to identify the project
-  licence. Do not propagate Vyr's project licence onto user-authored
-  applications or independently licensed projects.
-- Record the licensing change and the scope of the release.
+The official [licence](LICENSE), [NOTICE](NOTICE), [dependency and platform
+audit](THIRD-PARTY-NOTICES.md) and copied upstream notices are present.
+Local package and CLI publish checks confirmed licence metadata and notice
+files. A clean Release build passed with zero warnings. The managed suite
+passed 464 cases with 35 opt-in cases skipped, and all 499 passed with the
+toolchain suite enabled. The O0 and O2 runtime witness ELF and HEX matched
+the pre-licensing artifacts byte for byte.
+
+The remaining licensing review is the exact provenance of any expression
+adapted from the references used for the Teensy harness. The [platform
+audit](THIRD-PARTY-NOTICES.md#teensy-reference-platform) records the scope
+and retains PJRC's terms. Resolve that review before publishing the release.
 
 ### Tagged v0.4.0 checkpoint
 
@@ -556,7 +557,8 @@ Release only after the following are complete:
 - [x] Clean Release build and complete automated regression suite at C-012R,
       including all 499 cases with opt-in LLVM/toolchain checks.
 - [x] M4 physical hardware verification at O0 and O2 (eight successful runs).
-- [ ] Apache 2.0 licensing and applicable third-party notices.
+- [x] Apache 2.0 project licensing, dependency audit and distribution notices.
+- [ ] Confirm the remaining Teensy platform provenance before release.
 - [ ] Update the compiler version to 0.4.0, the README, roadmap,
       implementation/toolchain notes and release notes.
 - [ ] Create and publish annotated Git tag `v0.4.0` on the verified

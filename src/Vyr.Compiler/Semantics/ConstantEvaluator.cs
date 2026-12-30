@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
 using System.Globalization;
 using System.Numerics;
 using Vyr.Compiler.Lexing;

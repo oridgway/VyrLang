@@ -172,3 +172,15 @@ will expand the implementation toward full V1 conformance.
 
 Vyr is an early-stage language implementation. Expect compiler changes and
 incomplete feature coverage until the V1 compiler release.
+
+
+## Licence
+
+Vyr-owned compiler, CLI, tests, specifications, documentation, examples and
+reference platform material are licensed under the Apache License, Version 2.0
+(`Apache-2.0`). Copyright 2026 Oliver Ridgway for material he owns. See the
+[licence](LICENSE), [NOTICE](NOTICE) and [third-party notices](THIRD-PARTY-NOTICES.md).
+
+Independently authored applications retain their own licensing. When distributing
+firmware, check the terms of the platform code, runtime and any other material
+included in the image. See the [firmware redistribution guide](docs/TOOLCHAIN.md#runtime-and-firmware-redistribution).

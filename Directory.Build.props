@@ -5,5 +5,17 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Deterministic>true</Deterministic>
         <Version>0.3.0</Version>
+        <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+        <Copyright>Copyright 2026 Oliver Ridgway</Copyright>
+        <RepositoryUrl>https://github.com/oridgway/VyrLang</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
     </PropertyGroup>
+    <ItemGroup Condition="'$(MSBuildProjectName)' == 'Vyr.Compiler' Or '$(MSBuildProjectName)' == 'Vyr.Cli'">
+        <None Include="$(MSBuildThisFileDirectory)LICENSE;$(MSBuildThisFileDirectory)NOTICE;$(MSBuildThisFileDirectory)THIRD-PARTY-NOTICES.md"
+              Link="%(Filename)%(Extension)" Pack="true" PackagePath=""
+              CopyToPublishDirectory="PreserveNewest" />
+        <None Include="$(MSBuildThisFileDirectory)licenses/*.txt"
+              Link="licenses/%(Filename)%(Extension)" Pack="true" PackagePath="licenses/"
+              CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
 </Project>

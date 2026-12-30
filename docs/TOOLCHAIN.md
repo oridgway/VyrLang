@@ -35,14 +35,30 @@ tools. [Upstream Arm builtins build guide](https://releases.llvm.org/21.1.2/docs
 and [LLVM 21.1.8 release assets](https://github.com/llvm/llvm-project/releases/tag/llvmorg-21.1.8).
 
 Setup installs `libclang_rt.builtins-armv7em.a`, its JSON build record
-and the upstream `LICENSE.compiler-rt.txt` in
+and the upstream `LICENSE.compiler-rt.txt` and `CREDITS.TXT` in
 `${XDG_DATA_HOME:-$HOME/.local/share}/vyr/toolchains/llvm-21.1.8/teensy41`.
-Keep generated sources and binaries outside version control. The LLVM
-sources use Apache-2.0 with LLVM exceptions. Retain the complete upstream
-license and notices when redistributing the archive or firmware containing
-compiler-rt, including the legacy terms for applicable files. Vyr's own
-license adoption remains a separate release gate.
-[Compiler-rt 21.1.8 license and notices](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/compiler-rt/LICENSE.TXT).
+Keep generated sources and binaries outside version control.
+
+### Runtime and firmware redistribution
+
+- **Standalone compiler-rt archive or source.** Supply the full applicable
+  upstream licence, copyright notices and exceptions with the redistribution.
+  Setup copies the pinned upstream licence as `LICENSE.compiler-rt.txt`.
+  Carry the accompanying `CREDITS.TXT` with it. The repository copies
+  retain the legacy UIUC/NCSA and MIT terms and contributor list.
+  [Compiler-rt 21.1.8 licence and notices](../licenses/LLVM-compiler-rt-21.1.8.txt) ·
+  [Upstream credits](../licenses/LLVM-compiler-rt-21.1.8-CREDITS.txt).
+- **Firmware with embedded helpers.** The LLVM exception allows redistribution
+  of portions embedded as a result of compiling your source in object form
+  without meeting Apache 2.0 sections 4(a), 4(b) and 4(d) for those portions.
+  Review the actual linked inputs and the applicable terms for any material
+  outside that exception, including separately shipped runtime archives and
+  reference platform code.
+- **Application code.** Independently authored Vyr applications retain their
+  own licence. Vyr-owned example or startup code carried into a downstream
+  distribution remains subject to its applicable licence. Review the PJRC
+  boot configuration attribution and terms when shipping the reference image.
+  [Third-party notices](../THIRD-PARTY-NOTICES.md#teensy-reference-platform).
 
 ## 2. Target profile
 

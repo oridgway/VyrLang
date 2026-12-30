@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
 // tests/Vyr.Tests/CompilerInfoTests.cs
 using Vyr.Compiler;
 using Xunit;

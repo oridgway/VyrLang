@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
 namespace Vyr.Compiler.Diagnostics;
 
 public enum DiagnosticSeverity { Error, Warning, Info }

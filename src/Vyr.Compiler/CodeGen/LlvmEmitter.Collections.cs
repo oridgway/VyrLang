@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
 namespace Vyr.Compiler.CodeGen;
 
 internal sealed partial class LlvmEmitter
