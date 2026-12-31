@@ -1,0 +1,32 @@
+// Line comment with keywords: class function return
+
+/* Outer block comment
+   /* Nested block comment still commented: var x: i32 = 1; */
+   Still inside outer block comment! */
+const AfterNested: i32 = 42;
+
+/** Outer documentation comment
+    /* Nested comment inside doc comment */
+    Still documentation. */
+const AfterDoc: i32 = 7;
+
+const EmptyBlock: i32 = /**/ 1;
+
+const ValidEscapes: String = "hello\n\r\t\0\\\"\u{0041}\u{1F600}";
+const InvalidEscape: String = "bad\qescape";
+const BadSingle = 'x';
+
+// Identifier boundary checks: must NOT match keywords as prefixes/suffixes.
+const classification: i32 = 1;
+const returnValue: i32 = 2;
+const my_function_name: i32 = 3;
+const length: i32 = 4;
+
+// Numeric literal edge cases
+const Dec: i32 = 123_456;
+const Hex: u32 = 0xDEAD_BEEF;
+const Bin: u8 = 0b0101_1010;
+const Oct: u16 = 0o77_00;
+const Flt: f64 = 3.14_15e+2;
+const ExpOnly: f64 = 1e6;
+const NotFloat = 1._5;

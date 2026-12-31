@@ -1,0 +1,21 @@
+class[static] LowLevel {
+    private function[asm, section: ".text.vyr.raw"] bump(value: u32): u32 {
+        // Standalone raw asm: ${not_a_substitution} stays raw
+        @ Arm at-comment
+        # Line-leading hash comment
+        adds r0, r0, #1
+        bx lr
+    }
+
+    public function mix(left: u32, right: u32): u32 {
+        var out: u32 = uninitialized;
+        asm input(a = left, b = right) output(c = out) clobber("flags", "memory") {
+            add ${c}, ${a}, ${b}
+            @ Comment containing ${ignored}
+            mov r4, #0
+            // Malformed substitution test:
+            nop ${123}
+        }
+        return out;
+    }
+}

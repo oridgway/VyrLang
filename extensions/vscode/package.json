@@ -1,0 +1,51 @@
+{
+  "name": "vyr-vscode",
+  "displayName": "Vyr",
+  "description": "Language support and TextMate syntax highlighting for the Vyr systems programming language.",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "vyr",
+        "aliases": [
+          "Vyr",
+          "vyr"
+        ],
+        "extensions": [
+          ".vyr"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "vyr",
+        "scopeName": "source.vyr",
+        "path": "./syntaxes/vyr.tmLanguage.json"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "check:grammar": "node -e \"JSON.parse(require('fs').readFileSync('syntaxes/vyr.tmLanguage.json','utf8')); JSON.parse(require('fs').readFileSync('language-configuration.json','utf8'));\"",
+    "test:grammar": "node --test test/grammar.test.mjs",
+    "test": "npm run compile && npm run check:grammar && npm run test:grammar"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.8.0",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.2.0"
+  }
+}

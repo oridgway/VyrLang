@@ -1,0 +1,731 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Vyr",
+  "scopeName": "source.vyr",
+  "fileTypes": [
+    "vyr"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#standalone-asm-function"
+    },
+    {
+      "include": "#inline-asm"
+    },
+    {
+      "include": "#imports"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#definition-list"
+    },
+    {
+      "include": "#generic-builtin-type"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#literals"
+    },
+    {
+      "include": "#function-call"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#punctuation"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.vyr",
+          "begin": "//",
+          "end": "$"
+        },
+        {
+          "include": "#doc-block-comment"
+        },
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "doc-block-comment": {
+      "name": "comment.block.documentation.vyr",
+      "begin": "/\\*\\*(?!/)",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#nested-block-comment"
+        }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.vyr",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#nested-block-comment"
+        }
+      ]
+    },
+    "nested-block-comment": {
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#nested-block-comment"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.vyr",
+          "begin": "\"",
+          "end": "\"|$",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.vyr"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.vyr"
+            }
+          },
+          "patterns": [
+            {
+              "name": "constant.character.escape.vyr",
+              "match": "\\\\([nrt0\\\\\"]|u\\{[0-9A-Fa-f]{1,6}\\})"
+            },
+            {
+              "name": "invalid.illegal.escape.vyr",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "invalid.illegal.single-quote.vyr",
+          "begin": "'",
+          "end": "'|$",
+          "patterns": [
+            {
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "imports": {
+      "patterns": [
+        {
+          "match": "\\b(from)\\b(?=\\s*\")",
+          "captures": {
+            "1": {
+              "name": "keyword.control.import.vyr"
+            }
+          }
+        }
+      ]
+    },
+    "standalone-asm-function": {
+      "name": "meta.function.assembly.vyr",
+      "begin": "\\b(function)\\s*(?=\\[[^\\]]*\\basm\\b)",
+      "end": "(?<=\\})",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.vyr"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#definition-list"
+        },
+        {
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.vyr"
+            }
+          }
+        },
+        {
+          "name": "meta.embedded.assembly.standalone.vyr",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.block.begin.vyr"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.block.end.vyr"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#asm-standalone-body"
+            }
+          ]
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#generic-builtin-type"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#literals"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#punctuation"
+        }
+      ]
+    },
+    "inline-asm": {
+      "name": "meta.assembly.inline.vyr",
+      "begin": "\\b(asm)\\b",
+      "end": "(?<=\\})",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.asm.vyr"
+        }
+      },
+      "patterns": [
+        {
+          "match": "\\b(input|output|inout|clobber)\\b",
+          "name": "keyword.other.asm.clause.vyr"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "name": "meta.embedded.assembly.inline.vyr",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.block.begin.vyr"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.block.end.vyr"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#asm-inline-body"
+            }
+          ]
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#literals"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#punctuation"
+        }
+      ]
+    },
+    "asm-common-body": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.asm.vyr",
+          "begin": "//",
+          "end": "$"
+        },
+        {
+          "name": "comment.line.at-sign.asm.vyr",
+          "begin": "@",
+          "end": "$"
+        },
+        {
+          "name": "comment.line.number-sign.asm.vyr",
+          "begin": "^\\s*#",
+          "end": "$"
+        },
+        {
+          "include": "#block-comment"
+        },
+        {
+          "name": "string.quoted.double.asm.vyr",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.asm.vyr",
+          "begin": "'",
+          "end": "'|$",
+          "patterns": [
+            {
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "storage.type.directive.asm.vyr",
+          "match": "(?<=^|\\s)\\.[A-Za-z_][A-Za-z0-9_.]*"
+        },
+        {
+          "name": "entity.name.label.asm.vyr",
+          "match": "(?<=^|\\s)[A-Za-z_][A-Za-z0-9_.]*:"
+        },
+        {
+          "name": "constant.numeric.immediate.asm.vyr",
+          "match": "#-?(?:0x[0-9A-Fa-f]+|[0-9]+)"
+        },
+        {
+          "name": "variable.language.register.asm.vyr",
+          "match": "\\b(?:r(?:1[0-5]|[0-9])|sp|lr|pc|apsr|cpsr|fpscr|s(?:3[01]|[12][0-9]|[0-9])|d(?:1[0-5]|[0-9]))\\b"
+        },
+        {
+          "name": "keyword.mnemonic.asm.vyr",
+          "match": "(?i)^\\s*([a-z][a-z0-9.]*)\\b"
+        }
+      ]
+    },
+    "asm-inline-body": {
+      "patterns": [
+        {
+          "name": "meta.embedded.assembly.inline.nested.vyr",
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#asm-inline-body"
+            }
+          ]
+        },
+        {
+          "name": "variable.other.placeholder.vyr",
+          "match": "\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}"
+        },
+        {
+          "name": "invalid.illegal.substitution.vyr",
+          "match": "\\$\\{[^}]*\\}?"
+        },
+        {
+          "include": "#asm-common-body"
+        }
+      ]
+    },
+    "asm-standalone-body": {
+      "patterns": [
+        {
+          "name": "meta.embedded.assembly.standalone.nested.vyr",
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#asm-standalone-body"
+            }
+          ]
+        },
+        {
+          "include": "#asm-common-body"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(class|interface|allocator|type|layout|enum|aspect)\\b(?:\\s*(\\[[^\\]]*\\]))?\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.type.declaration.vyr"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#definition-list"
+                }
+              ]
+            },
+            "3": {
+              "name": "entity.name.type.vyr"
+            }
+          }
+        },
+        {
+          "match": "\\b(function)\\b(?:\\s*(\\[[^\\]]*\\]))?\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.vyr"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#definition-list"
+                }
+              ]
+            },
+            "3": {
+              "name": "entity.name.function.vyr"
+            }
+          }
+        },
+        {
+          "match": "\\b(constructor)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.constructor.vyr"
+            }
+          }
+        },
+        {
+          "match": "\\b(signal)\\b(?:\\s*(\\[[^\\]]*\\]))?\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.type.signal.vyr"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#definition-list"
+                }
+              ]
+            },
+            "3": {
+              "name": "entity.name.function.signal.vyr"
+            }
+          }
+        },
+        {
+          "match": "\\b(const)\\b(?:\\s*(\\[[^\\]]*\\]))?\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.type.variable.vyr"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#definition-list"
+                }
+              ]
+            },
+            "3": {
+              "name": "variable.other.constant.vyr"
+            }
+          }
+        },
+        {
+          "match": "\\b(var)\\b(?:\\s*(\\[[^\\]]*\\]))?\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.type.variable.vyr"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#definition-list"
+                }
+              ]
+            },
+            "3": {
+              "name": "variable.other.readwrite.vyr"
+            }
+          }
+        },
+        {
+          "match": "\\b(before|after|replace)\\b(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.other.aspect-hook.vyr"
+            }
+          }
+        }
+      ]
+    },
+    "definition-list": {
+      "name": "meta.definition-list.vyr",
+      "begin": "\\[",
+      "end": "\\]",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.parameters.begin.vyr"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.parameters.end.vyr"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#definition-list-body"
+        }
+      ]
+    },
+    "definition-list-body": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "match": "\\b(static|abstract|final|inline|noinline|native|extern|entry|panic|voidable|get|set|override|error|failable|alignment|section|replace|embedded|capacity|length|asm)\\b",
+          "name": "storage.modifier.definition.vyr"
+        },
+        {
+          "include": "#generic-builtin-type"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#literals"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#punctuation"
+        }
+      ]
+    },
+    "generic-builtin-type": {
+      "begin": "\\b(Array|Slice|String|Atomic|Storage)\\s*(<)",
+      "end": "(>)",
+      "beginCaptures": {
+        "1": {
+          "name": "support.type.builtin.vyr"
+        },
+        "2": {
+          "name": "punctuation.definition.typeparameters.begin.vyr"
+        }
+      },
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.typeparameters.end.vyr"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#generic-builtin-type"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#literals"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#punctuation"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.import.vyr",
+          "match": "\\b(import|export)\\b"
+        },
+        {
+          "name": "keyword.control.flow.vyr",
+          "match": "\\b(if|else|switch|case|default|while|for|break|continue|return|fail|failed|yield|discard|defer|assert)\\b"
+        },
+        {
+          "name": "keyword.control.asm.vyr",
+          "match": "\\b(asm)\\b"
+        },
+        {
+          "name": "storage.modifier.vyr",
+          "match": "\\b(public|private|protected|readonly|volatile|padding|view|writable)\\b"
+        },
+        {
+          "name": "storage.type.declaration.vyr",
+          "match": "\\b(class|interface|allocator|aspect|signal|type|layout|enum|function|constructor|var|const)\\b"
+        },
+        {
+          "name": "keyword.other.vyr",
+          "match": "\\b(extends|implements|new|construct|on|release|addr|at|as|uninitialized)\\b"
+        },
+        {
+          "name": "variable.language.vyr",
+          "match": "\\b(this|super)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.vyr",
+          "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|isize|usize|f32|f64|boolean|char|address|void|never)\\b"
+        },
+        {
+          "name": "support.type.builtin.vyr",
+          "match": "\\b(Array|Slice|String|Storage|Panic|PanicReason|PanicInfo|Memory|Atomic|MemoryOrder|AllocationError|SignalError)\\b"
+        }
+      ]
+    },
+    "literals": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.vyr",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "constant.numeric.hex.vyr",
+          "match": "\\b0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*\\b"
+        },
+        {
+          "name": "constant.numeric.binary.vyr",
+          "match": "\\b0b[01](?:_?[01])*\\b"
+        },
+        {
+          "name": "constant.numeric.octal.vyr",
+          "match": "\\b0o[0-7](?:_?[0-7])*\\b"
+        },
+        {
+          "name": "constant.numeric.float.vyr",
+          "match": "\\b[0-9](?:_?[0-9])*(?:\\.[0-9](?:_?[0-9])*(?:[eE][+-]?[0-9](?:_?[0-9])*)?|[eE][+-]?[0-9](?:_?[0-9])*)\\b"
+        },
+        {
+          "name": "constant.numeric.integer.decimal.vyr",
+          "match": "\\b[0-9](?:_?[0-9])*\\b"
+        }
+      ]
+    },
+    "function-call": {
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.call.vyr"
+        }
+      }
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "invalid.illegal.operator.vyr",
+          "match": "<<=|>>=|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|\\+\\+|--"
+        },
+        {
+          "name": "keyword.operator.range.vyr",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.comparison.vyr",
+          "match": "<=|>=|==|!="
+        },
+        {
+          "name": "keyword.operator.logical.vyr",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.shift.vyr",
+          "match": "<<|>>"
+        },
+        {
+          "name": "keyword.operator.arithmetic.vyr",
+          "match": "[+\\-*/%]"
+        },
+        {
+          "name": "keyword.operator.bitwise.vyr",
+          "match": "[&|^~]"
+        },
+        {
+          "name": "keyword.operator.assignment.vyr",
+          "match": "="
+        },
+        {
+          "name": "keyword.operator.relational.vyr",
+          "match": "[<>]"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.delimiter.vyr",
+          "match": "[,;:.?]"
+        },
+        {
+          "name": "punctuation.section.braces.begin.vyr",
+          "match": "\\{"
+        },
+        {
+          "name": "punctuation.section.braces.end.vyr",
+          "match": "\\}"
+        },
+        {
+          "name": "punctuation.section.brackets.begin.vyr",
+          "match": "\\["
+        },
+        {
+          "name": "punctuation.section.brackets.end.vyr",
+          "match": "\\]"
+        },
+        {
+          "name": "punctuation.section.parens.begin.vyr",
+          "match": "\\("
+        },
+        {
+          "name": "punctuation.section.parens.end.vyr",
+          "match": "\\)"
+        }
+      ]
+    }
+  }
+}

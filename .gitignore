@@ -30,6 +30,10 @@ TestResults/
 .vs/
 .idea/
 .vscode/
+!extensions/vscode/.vscode/
+extensions/vscode/.vscode/*
+!extensions/vscode/.vscode/launch.json
+!extensions/vscode/.vscode/tasks.json
 *.user
 *.suo
 *.rsuser

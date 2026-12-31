@@ -1,0 +1,92 @@
+# Vyr VS Code Extension (`extensions/vscode`)
+
+Language registration, editing configuration and TextMate syntax highlighting for
+the **Vyr** systems programming language (`.vyr`).
+
+This phase (**C-017C**) provides baseline editor support only. It does **not**
+require a compiler build, language server, .NET runtime or LLVM installation.
+LSP integration, diagnostics, semantic highlighting, IntelliSense, navigation
+and build commands are deferred to **C-017D–H**.
+
+## Organisation
+
+```
+extensions/vscode/
+├── package.json                 # Extension manifest (language id `vyr`, scope `source.vyr`)
+├── package-lock.json            # Committed lockfile for reproducible installs
+├── tsconfig.json                # Strict TypeScript config
+├── language-configuration.json  # Comments, brackets, auto-close, indentation, folding
+├── syntaxes/
+│   └── vyr.tmLanguage.json      # TextMate grammar (`source.vyr`)
+├── src/
+│   └── extension.ts             # Minimal activation entry point (LSP deferred to C-017D)
+├── test/
+│   ├── fixtures/                # Representative Vyr V1 syntax fixtures
+│   └── grammar.test.mjs         # Automated grammar tests via vscode-textmate/oniguruma
+└── .vscode/
+    ├── launch.json              # F5 Extension Development Host launch configuration
+    └── tasks.json               # Default `npm: compile` build task
+```
+
+## Development setup
+
+Prerequisites: Node.js 22+ and npm.
+
+```bash
+cd extensions/vscode
+npm ci
+npm test
+```
+
+Scripts:
+- `npm run compile` — compile `src/extension.ts` to `out/extension.js`
+- `npm run watch` — incremental TypeScript watch build
+- `npm run check:grammar` — validate grammar and language configuration JSON
+- `npm run test:grammar` — run automated TextMate tokenisation tests
+- `npm test` — compile, validate JSON and execute grammar tests
+
+## Manual testing in VS Code (F5)
+
+1. Open `extensions/vscode` as a folder in VS Code.
+2. Run `npm ci` once if `node_modules/` is not installed.
+3. Press **F5** to launch the **Run Vyr Extension** configuration in a new
+   Extension Development Host window.
+4. Open any `.vyr` file (for example, `test/fixtures/complete.vyr`,
+   `test/fixtures/comments-strings.vyr`, `test/fixtures/assembly.vyr`, or
+   `test/fixtures/incomplete.vyr`).
+5. Confirm:
+   - Status bar shows language mode **Vyr**.
+   - Line comments (`//`), nested block comments (`/* /* ... */ */`), and
+     doc comments (`/** ... */`) highlight and toggle properly.
+   - Standard VS Code colour themes render keywords, types, literals,
+     escapes, definition parameters and assembly blocks clearly.
+   - Bracket matching, auto-closing quotes/brackets and indentation behave
+     as expected.
+
+## Grammar conventions and known limitations
+
+- Uses standard TextMate scopes (`comment.*`, `string.*`, `constant.*`,
+  `storage.*`, `keyword.*`, `support.type.*`, `entity.name.*`,
+  `variable.*`, `invalid.illegal.*`) so built-in and third-party VS Code
+  themes work without a custom Vyr theme.
+- **Contextual keywords**: TextMate cannot perform full grammar or symbol
+  resolution. Vyr's contextual keywords (`static`, `entry`, `panic`,
+  `failable`, `voidable`, `section`, `alignment`, etc.) are highlighted
+  inside definition lists `[...]`, `from` before quoted paths, aspect
+  `before`/`after`/`replace` hooks and `asm` clauses, and left as ordinary
+  identifiers elsewhere.
+- **Mixed-mode assembly**: Raw assembly regions highlight Arm-style comments
+  (`@`, `//`, nested `/* ... */`, line-leading `#`), literals, common
+  registers, labels, directives and inline `${name}` substitutions.
+  Standalone `function[asm]` bodies preserve `${...}` verbatim. Full
+  instruction/operand validation remains the target assembler's job.
+- **Semantic classification**: Distinguishing user-defined types, methods,
+  properties, constants, parameters and locals outside declaration headers
+  requires the compiler semantic model and is deferred to **C-017F** LSP
+  semantic highlighting.
+- **Single-line definition lists**: Regex-based declaration captures handle
+  single-line `[...]` lists; multiline definition lists on declaration
+  headers still receive full highlighting via `#definition-list` and
+  `#keywords`.
+- No publisher identity is configured and the extension is not published to
+  the VS Code Marketplace.

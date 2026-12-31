@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+import { Value as RenamedValue } from "App/values.vyr";
+
+/** Documentation comment for exported constant. */
+export const Limit: u32 = 1_024;
+export const Mask: u32 = 0xFF_00;
+export const Bits: u8 = 0b1010_0101;
+export const Mode: u16 = 0o755;
+export const Ratio: f64 = 1.25e-3;
+
+enum[error] IoError {
+    Timeout,
+    Overflow,
+}
+
+layout Header {
+    tag: u16;
+    padding: 2;
+    size: u32;
+}
+
+type Sample {
+    value: f32;
+}
+
+interface Runnable {
+    public function run(): void;
+}
+
+allocator Arena {
+    public function allocate(size: usize, alignment: usize): address { return 0 as address; }
+    public function deallocate(ptr: address): void { }
+}
+
+aspect Trace {
+    before(): void { }
+    after(): void { }
+}
+
+class Worker implements Runnable {
+    private volatile var count: Atomic<u32> = uninitialized;
+    public signal[capacity: 4] updated(value: u32);
+    public var buffer: Array<u8, 16> = uninitialized;
+
+    public constructor(initial: u32) {
+        this.count.store(initial, MemoryOrder.relaxed);
+    }
+
+    public function[failable: IoError, voidable] fetch(data: view Slice<u8>): u8 {
+        if (data.LENGTH == 0) {
+            fail IoError.Timeout;
+        }
+        return data[0];
+    }
+
+    public function run(): void {
+        defer this.finish();
+        for (var i: usize = 0; i < 4; i = i + 1) {
+            if (i == 2) { continue; }
+            break;
+        }
+    }
+
+    private function finish(): void {
+        switch (RenamedValue) {
+            case 0: discard;
+            default: return;
+        }
+    }
+}
+
+class[static] Main {
+    public var[section: ".data.custom", alignment: 8] flag: boolean = true;
+
+    public function[entry] start(): i32 {
+        var x: u32 = 10;
+        var y: u32 = 20;
+        var ok: boolean = (x <= y) && !(x == 0);
+        return ok ? 0 : 1;
+    }
+
+    private function[panic] onPanic(info: PanicInfo): never {
+        while (true) { }
+    }
+}

@@ -1,0 +1,11 @@
+// Incomplete and malformed source must still highlight gracefully.
+class[static] Broken {
+    public function open(: i32 {
+        const msg = "unterminated string literal
+        const ok: u32 = 123;
+        return ok.;
+    }
+}
+
+/* Unterminated block comment at EOF
+   class StillCommented {}
