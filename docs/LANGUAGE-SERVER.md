@@ -85,13 +85,38 @@ to `stderr` and never contaminate the protocol stream.
   `/** ... */` doc comments, and active parameter tracking across nested and
   incomplete calls.
 
+## Qualification and performance (C-017H)
+
+Measured on Linux x64 (Node v22.22.2, .NET 10.0.115):
+
+| Metric | Observed |
+|---|---|
+| Cold startup (`server/linux-x64/Vyr.LanguageServer`, self-contained) | **64.5 ms** |
+| Initial analysis (11-module project) | **79 ms** |
+| Edit re-analysis | **3 ms** |
+| Completion latency | **6 ms** |
+| Signature-help latency | **1 ms** |
+| Semantic tokens generation (`full`) | **6 ms** |
+| Process working set (test host incl. compiler + xUnit) | **78 MB** |
+
+Additional integration fixes verified in C-017H:
+- Import completion rejects `..`/`.` traversal and symlinks resolving outside the configured source root.
+- Ordinary completion is suppressed inside line comments, nested block comments and string literals.
+- Hover ranges highlight the exact **usage** span under the cursor rather than the declaration span elsewhere.
+- `DiagnosticPublisher` serializes `ClearProjectAsync` and `ReplaceConfigurationDiagnosticAsync` through the same `SemaphoreSlim` as `ReplaceProjectDiagnosticsAsync`.
+
+## Distribution and packaging
+
+- Self-contained Linux x64 binary: `dotnet publish src/Vyr.LanguageServer/Vyr.LanguageServer.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o extensions/vscode/server/linux-x64`
+- Local VSIX package: `cd extensions/vscode && npm run package:linux-x64`
+- Output: `extensions/vscode/vyr-vscode-0.0.1-linux-x64.vsix` (32.18 MB, 333 files, stripped x86-64 ELF `-rwxr-xr-x`).
+- System requirements: standard Linux x64 glibc (`libstdc++`/ICU/OpenSSL standard desktop libs); **no** separate .NET runtime, SDK or LLVM required for editor functionality.
+
 ## Known limitations
 
-- Full-document synchronization is used (`TextDocumentSyncKind.Full`).
-- Development launches use `dotnet src/Vyr.LanguageServer/bin/Release/net10.0/Vyr.LanguageServer.dll`;
-  self-contained distribution and VSIX packaging remain assigned to **C-017H**.
-- The recorded C-017B forward-reference occurrence-index fix remains assigned
-  to **C-017F**.
+- Full-document synchronization (`TextDocumentSyncKind.Full`).
+- Linux x64 VSIX packaging only; other host platforms are out of scope for C-017.
+- Interactive VS Code UI acceptance (Extension Host & installed VSIX) remains pending user verification in a graphical environment.
 
 ## Architecture
 

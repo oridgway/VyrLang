@@ -64,6 +64,9 @@ async function provideDefaultTasks(context: vscode.ExtensionContext): Promise<vs
 }
 
 function resolveVyrTask(context: vscode.ExtensionContext, task: vscode.Task): vscode.Task | undefined {
+    if (!vscode.workspace.isTrusted) {
+        return undefined;
+    }
     const def = task.definition as VyrTaskDefinition;
     if (def.type !== "vyr" || !def.command) {
         return undefined;
@@ -133,7 +136,11 @@ async function ensureSavedFiles(): Promise<boolean> {
         "Build Saved Files",
     );
     if (choice === "Save All & Build") {
-        await Promise.all(dirty.map((doc) => doc.save()));
+        const results = await Promise.all(dirty.map((doc) => doc.save()));
+        if (results.some((ok) => !ok)) {
+            void vscode.window.showErrorMessage("One or more Vyr files failed to save. Build aborted.");
+            return false;
+        }
         return true;
     }
     return choice === "Build Saved Files";

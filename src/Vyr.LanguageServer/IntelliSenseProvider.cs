@@ -69,6 +69,10 @@ public static class IntelliSenseProvider
             return new(false, [.. items.Values.OrderBy(i => i.SortText ?? i.Label, StringComparer.Ordinal).ThenBy(i => i.Label, StringComparer.Ordinal)]);
         }
 
+        // Suppress ordinary completions inside comments or string literals.
+        if (IsInsideCommentOrString(text, offset))
+            return new(false, []);
+
         // 2. Import exported symbol list: import { <cursor> } from "Root/file.vyr"
         if (TryGetImportTargetModule(snapshot, text, offset, out var targetModule))
         {
@@ -248,19 +252,29 @@ public static class IntelliSenseProvider
             return;
 
         string subDir = rest.Contains('/') ? rest[..(rest.LastIndexOf('/'))] : "";
-        string searchDir = string.IsNullOrEmpty(subDir) ? rootDir : Path.GetFullPath(Path.Combine(rootDir, subDir));
-        if (!Directory.Exists(searchDir) || !IsUnderRoot(searchDir, rootDir))
+        if (subDir.Split('/').Any(seg => seg is ".." or "."))
+            return;
+
+        string canonicalRoot = ResolveCanonicalDirectory(rootDir);
+        string searchDir = string.IsNullOrEmpty(subDir) ? canonicalRoot : Path.GetFullPath(Path.Combine(canonicalRoot, subDir));
+        if (!Directory.Exists(searchDir) || !IsUnderRoot(ResolveCanonicalDirectory(searchDir), canonicalRoot))
             return;
 
         try
         {
             foreach (string file in Directory.EnumerateFiles(searchDir, "*.vyr"))
             {
+                string resolvedFile = ResolveCanonicalFile(file);
+                if (!IsUnderRoot(resolvedFile, canonicalRoot))
+                    continue;
                 string name = Path.GetFileName(file);
                 add(new CompletionItem(name, LspConstants.CompletionKindFile, "Vyr module", SortText: $"0_{name}"));
             }
             foreach (string dir in Directory.EnumerateDirectories(searchDir))
             {
+                string resolvedDir = ResolveCanonicalDirectory(dir);
+                if (!IsUnderRoot(resolvedDir, canonicalRoot))
+                    continue;
                 string name = Path.GetFileName(dir);
                 if (!name.StartsWith('.'))
                     add(new CompletionItem($"{name}/", LspConstants.CompletionKindModule, "directory", SortText: $"1_{name}"));
@@ -270,6 +284,68 @@ public static class IntelliSenseProvider
         {
             // Ignore unreadable directories.
         }
+    }
+
+    private static string ResolveCanonicalDirectory(string path)
+    {
+        try
+        {
+            var info = new DirectoryInfo(path);
+            var target = info.ResolveLinkTarget(returnFinalTarget: true);
+            return Path.GetFullPath(target?.FullName ?? path);
+        }
+        catch (IOException)
+        {
+            return Path.GetFullPath(path);
+        }
+    }
+
+    private static string ResolveCanonicalFile(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            var target = info.ResolveLinkTarget(returnFinalTarget: true);
+            return Path.GetFullPath(target?.FullName ?? path);
+        }
+        catch (IOException)
+        {
+            return Path.GetFullPath(path);
+        }
+    }
+
+    private static bool IsInsideCommentOrString(string text, int offset)
+    {
+        bool inLineComment = false;
+        int blockDepth = 0;
+        bool inString = false;
+        for (int i = 0; i < offset; i++)
+        {
+            char c = text[i];
+            char next = i + 1 < offset ? text[i + 1] : '\0';
+            if (inLineComment)
+            {
+                if (c is '\n' or '\r')
+                    inLineComment = false;
+            }
+            else if (blockDepth > 0)
+            {
+                if (c == '/' && next == '*') { blockDepth++; i++; }
+                else if (c == '*' && next == '/') { blockDepth--; i++; }
+            }
+            else if (inString)
+            {
+                if (c == '\\') { i++; }
+                else if (c is '"' or '\n' or '\r') { inString = false; }
+            }
+            else
+            {
+                if (c == '/' && next == '/') { inLineComment = true; i++; }
+                else if (c == '/' && next == '*') { blockDepth = 1; i++; }
+                else if (c == '"') { inString = true; }
+            }
+        }
+        return inLineComment || blockDepth > 0 || inString;
     }
 
     private static bool IsUnderRoot(string path, string root)

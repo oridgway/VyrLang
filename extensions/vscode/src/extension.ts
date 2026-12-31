@@ -15,18 +15,33 @@ import { registerBuildIntegration } from "./buildTasks";
 
 let client: LanguageClient | undefined;
 
-function resolveServerDll(context: vscode.ExtensionContext): string | undefined {
+function resolveServerLaunch(context: vscode.ExtensionContext): { command: string; args: string[] } | undefined {
     const config = vscode.workspace.getConfiguration("vyr");
+    const dotnetPath = config.get<string>("languageServer.dotnetPath", "dotnet").trim() || "dotnet";
     const explicit = config.get<string>("languageServer.path", "").trim();
     if (explicit.length > 0) {
-        return fs.existsSync(explicit) ? explicit : undefined;
+        if (!fs.existsSync(explicit)) {
+            return undefined;
+        }
+        return explicit.endsWith(".dll")
+            ? { command: dotnetPath, args: [explicit] }
+            : { command: explicit, args: [] };
     }
 
-    const candidates = [
+    // Prefer bundled self-contained language server (no separate .NET runtime required).
+    const bundledName = process.platform === "win32" ? "Vyr.LanguageServer.exe" : "Vyr.LanguageServer";
+    const bundled = path.resolve(context.extensionPath, "server", `${process.platform}-${process.arch}`, bundledName);
+    if (fs.existsSync(bundled)) {
+        return { command: bundled, args: [] };
+    }
+
+    // Fall back to repository development build during F5 development.
+    const devCandidates = [
         path.resolve(context.extensionPath, "../../src/Vyr.LanguageServer/bin/Release/net10.0/Vyr.LanguageServer.dll"),
         path.resolve(context.extensionPath, "../../src/Vyr.LanguageServer/bin/Debug/net10.0/Vyr.LanguageServer.dll"),
     ];
-    return candidates.find((candidate) => fs.existsSync(candidate));
+    const devDll = devCandidates.find((candidate) => fs.existsSync(candidate));
+    return devDll ? { command: dotnetPath, args: [devDll] } : undefined;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -38,20 +53,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         return;
     }
 
-    const serverDll = resolveServerDll(context);
-    if (!serverDll) {
+    const launch = resolveServerLaunch(context);
+    if (!launch) {
         void vscode.window.showWarningMessage(
             "Vyr language server was not found. Build src/Vyr.LanguageServer or configure 'vyr.languageServer.path'. Syntax highlighting remains active.",
         );
         return;
     }
 
-    const config = vscode.workspace.getConfiguration("vyr");
-    const dotnetPath = config.get<string>("languageServer.dotnetPath", "dotnet").trim() || "dotnet";
-
     const serverOptions: ServerOptions = {
-        command: dotnetPath,
-        args: [serverDll],
+        command: launch.command,
+        args: launch.args,
         transport: TransportKind.stdio,
     };
 

@@ -1,13 +1,54 @@
 # Vyr VS Code Extension (`extensions/vscode`)
 
-Language registration, editing configuration and TextMate syntax highlighting for
-the **Vyr** systems programming language (`.vyr`).
+Language support, TextMate grammar, bundled self-contained language server,
+IntelliSense, navigation, semantic highlighting and build integration for the
+**Vyr** systems programming language (`.vyr`).
 
-This phase (**C-017D**) adds live language server integration (`vscode-languageclient`)
-for document synchronisation and compiler-generated diagnostics, in addition to
-the **C-017C** TextMate grammar. It does **not** require an LLVM installation.
-IntelliSense, navigation, semantic highlighting, build commands and VSIX
-packaging are deferred to **C-017E–H**.
+Editor functionality requires **no** separate .NET SDK, .NET runtime or LLVM
+installation when using the packaged Linux x64 VSIX. Native builds require a
+separately available `vyrc` compiler and compatible LLVM toolchain.
+
+## Installation (local VSIX)
+
+```bash
+code --install-extension extensions/vscode/vyr-vscode-0.0.1-linux-x64.vsix
+```
+
+To install in an isolated profile for testing:
+
+```bash
+code --user-data-dir /tmp/vyr-vscode-data --extensions-dir /tmp/vyr-vscode-ext \
+  --install-extension extensions/vscode/vyr-vscode-0.0.1-linux-x64.vsix
+```
+
+## Packaging from a clean checkout
+
+```bash
+cd extensions/vscode
+npm ci
+npm test
+npm run package:linux-x64
+```
+
+Produces `extensions/vscode/vyr-vscode-0.0.1-linux-x64.vsix` (uses local
+publisher identifier `oridgway`; not published to the Marketplace).
+
+## Manual acceptance checklist (interactive VS Code)
+
+1. Install the VSIX into an isolated VS Code profile (outside the repo checkout).
+2. Open a standalone `.vyr` file and a configured `vyr.config.json` multi-module project.
+3. Verify:
+   - Status bar shows **Vyr** and TextMate highlighting works on standard themes.
+   - Bundled language server starts cleanly (check **Vyr Language Server** output channel).
+   - Live diagnostics appear on errors and clear without saving once fixed.
+   - Completion works for scope, aliases, static/instance members, modifiers, types and imports (and stays quiet inside comments/strings).
+   - Signature help highlights the active parameter in nested calls.
+   - Hover shows signature/doc comments and highlights the usage span.
+   - **F12** (Go to Definition) and **Shift+F12** (Find References) work across aliases.
+   - **Outline** view displays hierarchical declarations.
+   - Semantic highlighting supplements TextMate colours.
+   - `Ctrl+Shift+B` and Command Palette build commands work with a configured `vyrc`, and prompt/abort cleanly on unsaved/failed saves.
+   - Untrusted workspaces disable both the language server and build tasks while keeping TextMate highlighting.
 
 ## Organisation
 

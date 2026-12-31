@@ -77,21 +77,30 @@ public static class NavigationProvider
 
     public static Hover? GetHover(AnalysisSnapshot snapshot, string canonicalPath, int offset)
     {
-        var symbol = snapshot.Semantics.Model?.GetSymbolAt(canonicalPath, offset);
-        if (symbol is null)
+        var model = snapshot.Semantics.Model;
+        if (model is null)
             return null;
 
+        // Pick the narrowest occurrence under the cursor so hover range highlights the usage span.
+        SymbolOccurrence? best = null;
+        foreach (var occ in model.GetOccurrencesInFile(canonicalPath))
+        {
+            if (offset < occ.Location.Span.Start || offset > occ.Location.Span.End)
+                continue;
+            if (best is null || occ.Location.Span.Length <= best.Location.Span.Length)
+                best = occ;
+        }
+        if (best is null)
+            return null;
+
+        var symbol = best.Symbol;
         string header = FormatHoverHeader(symbol);
         var sb = new System.Text.StringBuilder();
         sb.Append("```vyr\n").Append(header).Append("\n```");
         if (symbol.Documentation is { Length: > 0 } doc)
             sb.Append("\n\n").Append(doc);
 
-        var range = symbol.SelectionLocation is { } sel && string.Equals(sel.Source.Path, canonicalPath, StringComparison.Ordinal)
-            ? DocumentPositionConverter.ToRange(sel)
-            : null;
-
-        return new Hover(new MarkupContent("markdown", sb.ToString()), range);
+        return new Hover(new MarkupContent("markdown", sb.ToString()), DocumentPositionConverter.ToRange(best.Location));
     }
 
     public static IReadOnlyList<DocumentSymbol> GetDocumentSymbols(AnalysisSnapshot snapshot, string canonicalPath)

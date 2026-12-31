@@ -77,34 +77,50 @@ public sealed class DiagnosticPublisher(Func<string, IReadOnlyList<LspDiagnostic
     {
         string key = Path.GetFullPath(configPath);
         string projectKey = $"config:{key}";
-        List<(string Uri, IReadOnlyList<LspDiagnostic> Diagnostics)> toPublish;
-        lock (_gate)
+        await _publishLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var grouped = new Dictionary<string, List<LspDiagnostic>>(StringComparer.Ordinal);
-            if (diagnostic is not null)
-                grouped[key] = [DocumentPositionConverter.ToLspDiagnostic(diagnostic)];
-            _byProject[projectKey] = grouped;
-            toPublish = [(DocumentPositionConverter.PathToUri(key), MergeForPath(key))];
-        }
+            List<(string Uri, IReadOnlyList<LspDiagnostic> Diagnostics)> toPublish;
+            lock (_gate)
+            {
+                var grouped = new Dictionary<string, List<LspDiagnostic>>(StringComparer.Ordinal);
+                if (diagnostic is not null)
+                    grouped[key] = [DocumentPositionConverter.ToLspDiagnostic(diagnostic)];
+                _byProject[projectKey] = grouped;
+                toPublish = [(DocumentPositionConverter.PathToUri(key), MergeForPath(key))];
+            }
 
-        foreach (var (uri, list) in toPublish)
-            await publishAsync(uri, list).ConfigureAwait(false);
+            foreach (var (uri, list) in toPublish)
+                await publishAsync(uri, list).ConfigureAwait(false);
+        }
+        finally
+        {
+            _publishLock.Release();
+        }
     }
 
     public async Task ClearProjectAsync(string projectId)
     {
-        List<(string Uri, IReadOnlyList<LspDiagnostic> Diagnostics)> toPublish;
-        lock (_gate)
+        await _publishLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            if (!_byProject.Remove(projectId, out var previous))
-                return;
-            toPublish = previous.Keys
-                .Select(path => (DocumentPositionConverter.PathToUri(path), MergeForPath(path)))
-                .ToList();
-        }
+            List<(string Uri, IReadOnlyList<LspDiagnostic> Diagnostics)> toPublish;
+            lock (_gate)
+            {
+                if (!_byProject.Remove(projectId, out var previous))
+                    return;
+                toPublish = previous.Keys
+                    .Select(path => (DocumentPositionConverter.PathToUri(path), MergeForPath(path)))
+                    .ToList();
+            }
 
-        foreach (var (uri, list) in toPublish)
-            await publishAsync(uri, list).ConfigureAwait(false);
+            foreach (var (uri, list) in toPublish)
+                await publishAsync(uri, list).ConfigureAwait(false);
+        }
+        finally
+        {
+            _publishLock.Release();
+        }
     }
 
     private IReadOnlyList<LspDiagnostic> MergeForPath(string canonicalPath)

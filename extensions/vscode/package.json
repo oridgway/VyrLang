@@ -1,9 +1,14 @@
 {
   "name": "vyr-vscode",
   "displayName": "Vyr",
+  "publisher": "oridgway",
   "description": "Language support and TextMate syntax highlighting for the Vyr systems programming language.",
   "version": "0.0.1",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/oridgway/VyrLang"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -130,11 +135,14 @@
     "check:grammar": "node -e \"JSON.parse(require('fs').readFileSync('syntaxes/vyr.tmLanguage.json','utf8')); JSON.parse(require('fs').readFileSync('language-configuration.json','utf8'));\"",
     "test:grammar": "node --test test/grammar.test.mjs",
     "test:build": "node --test test/build.test.mjs",
-    "test": "npm run compile && npm run check:grammar && npm run test:grammar && npm run test:build"
+    "test": "npm run compile && npm run check:grammar && npm run test:grammar && npm run test:build",
+    "publish:server:linux-x64": "dotnet publish ../../src/Vyr.LanguageServer/Vyr.LanguageServer.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o server/linux-x64",
+    "package:linux-x64": "npm run compile && npm run publish:server:linux-x64 && vsce package --target linux-x64 --no-rewrite-relative-links -o vyr-vscode-0.0.1-linux-x64.vsix"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
     "typescript": "^5.8.0",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.2.0"

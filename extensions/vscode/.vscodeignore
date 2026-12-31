@@ -3,4 +3,6 @@ src/**
 test/**
 tsconfig.json
 **/*.map
+**/*.pdb
 .gitignore
+*.vsix

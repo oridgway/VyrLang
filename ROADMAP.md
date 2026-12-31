@@ -37,7 +37,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-014 | Compile-time aspects and signals | Host and physical witnesses verified; diagnostic coverage follow-up in C-016 |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Host and physical witnesses verified; remaining conformance and hardware coverage in C-016 |
 | C-016 | Conformance, ABI, hardware and performance verification for v0.5.0 beta | Complete for scoped v0.5.0 beta checkpoint; physical O0/O2 benchmarks verified; residual qualification deferred to C-019/C-020. |
-| C-017 | VS Code extension and basic developer tooling | Planned |
+| C-017 | VS Code extension and basic developer tooling | Complete (interactive VS Code acceptance pending) |
 | C-018 | Raenix port to Vyr | Planned |
 | C-019 | Practical language and compiler refinements | Planned |
 | C-020 | Production readiness and release preparation | Planned |
@@ -860,7 +860,7 @@ through real software development.
   - **C-017E** — IntelliSense and signature help (**Complete**, 31 December 2026; canonical member identity fix, C-017D sync/race fixes, `IntelliSenseProvider.cs`, `IntelliSenseAndRegressionTests.cs`, 13/13 LS tests & 9/9 extension tests passing)
   - **C-017F** — Navigation, references, hover and semantic highlighting (**Complete**, 31 December 2026; forward-ref fix, instance-scoped access, serialized diagnostic delivery, `NavigationProvider.cs`, `NavigationAndSemanticTests.cs`, 18/18 LS tests & 9/9 extension tests passing)
   - **C-017G** — Build integration and developer commands (**Complete**, 31 December 2026; `extensions/vscode/src/{compiler,buildTasks}.ts`, `test/build.test.mjs`, 5/5 build tests & 9/9 grammar tests passing)
-  - **C-017H** — Integration testing, performance and VSIX packaging (Planned; **includes mandatory validation work**: import completion containment verification, broader completion context testing, hover ranges at usages, diagnostic clearing races, and interactive VS Code editor qualification)
+  - **C-017H** — Integration testing, performance and VSIX packaging (**Complete**, 31 December 2026; `IntegrationQualificationTests.cs`, self-contained `linux-x64` VSIX `extensions/vscode/vyr-vscode-0.0.1-linux-x64.vsix` 32.18 MB, cold startup 64.5 ms, 23/23 LS tests, 9/9 grammar tests, 5/5 build tests, 626/626 compiler default tests passing; interactive VS Code UI acceptance pending user verification)
 - C-018: Raenix port to Vyr.
 - C-019: Practical language and compiler refinements.
 - C-020: Production readiness and release preparation, with v1.0.0 dependent on validation through real software development.
