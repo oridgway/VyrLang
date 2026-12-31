@@ -38,7 +38,7 @@ class[static] Main {
     public function[native: "vyr_systick_handler"] systickHandler(): void {
         Atomic<u32>.add(Main.total, 1, MemoryOrder.relaxed);
         Atomic<u32>.add(Main.systickCount, 1, MemoryOrder.relaxed);
-        if (Main.inPendSv) {
+        if (Atomic<boolean>.load(Main.inPendSv, MemoryOrder.relaxed)) {
             Atomic<u32>.add(Main.nestedCount, 1, MemoryOrder.relaxed);
         }
         // Check strict FP environment (RN=0, DN=0, FZ=0 in FPSCR bits 25:22).
