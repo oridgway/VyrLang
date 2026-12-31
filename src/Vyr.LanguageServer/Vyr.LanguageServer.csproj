@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Vyr.LanguageServer</RootNamespace>
+    <AssemblyName>Vyr.LanguageServer</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vyr.Compiler\Vyr.Compiler.csproj" />
+  </ItemGroup>
+</Project>

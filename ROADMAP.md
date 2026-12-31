@@ -856,7 +856,7 @@ through real software development.
   - **C-017A** — Compiler workspace and source snapshot infrastructure (**Complete**, 31 December 2026; `docs/WORKSPACE.md`, `WorkspaceInfrastructureTests.cs`)
   - **C-017B** — Partial semantic recovery and symbol query APIs (**Complete**, 31 December 2026; `SemanticModel.cs`, `SemanticRecoveryAndQueryTests.cs`, `docs/WORKSPACE.md`)
   - **C-017C** — VS Code extension foundation and TextMate grammar (**Complete**, 31 December 2026; `extensions/vscode/`, 9/9 `vscode-textmate` grammar tests passing)
-  - **C-017D** — Language server, document synchronisation and diagnostics (Planned)
+  - **C-017D** — Language server, document synchronisation and diagnostics (**Complete**, 31 December 2026; `src/Vyr.LanguageServer/`, `tests/Vyr.LanguageServer.Tests/`, `docs/LANGUAGE-SERVER.md`, 8/8 protocol integration tests & 9/9 extension tests passing)
   - **C-017E** — IntelliSense and signature help (Planned; **includes mandatory C-017B follow-up**: replace name-based member lookup in `SemanticModel.GetMembers` with canonical nominal type identity, with regression tests for distinct same-named types across modules)
   - **C-017F** — Navigation, references, hover and semantic highlighting (Planned; **includes mandatory C-017B follow-up**: ensure forward references recorded before declaration registration are included in position-based symbol queries)
   - **C-017G** — Build integration and developer commands (Planned)

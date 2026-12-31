@@ -1,0 +1,138 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Text.Json.Serialization;
+
+namespace Vyr.LanguageServer;
+
+public sealed record LspPosition(
+    [property: JsonPropertyName("line")] int Line,
+    [property: JsonPropertyName("character")] int Character);
+
+public sealed record LspRange(
+    [property: JsonPropertyName("start")] LspPosition Start,
+    [property: JsonPropertyName("end")] LspPosition End);
+
+public sealed record LspLocation(
+    [property: JsonPropertyName("uri")] string Uri,
+    [property: JsonPropertyName("range")] LspRange Range);
+
+public sealed record LspDiagnosticRelatedInformation(
+    [property: JsonPropertyName("location")] LspLocation Location,
+    [property: JsonPropertyName("message")] string Message);
+
+public sealed record LspDiagnostic(
+    [property: JsonPropertyName("range")] LspRange Range,
+    [property: JsonPropertyName("severity")] int Severity,
+    [property: JsonPropertyName("code")] string Code,
+    [property: JsonPropertyName("source")] string Source,
+    [property: JsonPropertyName("message")] string Message,
+    [property: JsonPropertyName("relatedInformation"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LspDiagnosticRelatedInformation>? RelatedInformation = null);
+
+public sealed record PublishDiagnosticsParams(
+    [property: JsonPropertyName("uri")] string Uri,
+    [property: JsonPropertyName("diagnostics")] IReadOnlyList<LspDiagnostic> Diagnostics);
+
+public sealed record LogMessageParams(
+    [property: JsonPropertyName("type")] int Type,
+    [property: JsonPropertyName("message")] string Message);
+
+public sealed record LspWorkspaceFolder(
+    [property: JsonPropertyName("uri")] string Uri,
+    [property: JsonPropertyName("name")] string? Name = null);
+
+public sealed record InitializeParams(
+    [property: JsonPropertyName("rootUri")] string? RootUri = null,
+    [property: JsonPropertyName("rootPath")] string? RootPath = null,
+    [property: JsonPropertyName("workspaceFolders")] IReadOnlyList<LspWorkspaceFolder>? WorkspaceFolders = null);
+
+public sealed record TextDocumentSyncOptions(
+    [property: JsonPropertyName("openClose")] bool OpenClose,
+    [property: JsonPropertyName("change")] int Change,
+    [property: JsonPropertyName("save")] SaveOptions Save);
+
+public sealed record SaveOptions(
+    [property: JsonPropertyName("includeText")] bool IncludeText);
+
+public sealed record WorkspaceFoldersServerCapabilities(
+    [property: JsonPropertyName("supported")] bool Supported,
+    [property: JsonPropertyName("changeNotifications")] bool ChangeNotifications);
+
+public sealed record WorkspaceServerCapabilities(
+    [property: JsonPropertyName("workspaceFolders")] WorkspaceFoldersServerCapabilities WorkspaceFolders);
+
+public sealed record ServerCapabilities(
+    [property: JsonPropertyName("textDocumentSync")] TextDocumentSyncOptions TextDocumentSync,
+    [property: JsonPropertyName("positionEncoding")] string PositionEncoding,
+    [property: JsonPropertyName("workspace")] WorkspaceServerCapabilities Workspace);
+
+public sealed record ServerInfo(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("version")] string Version);
+
+public sealed record InitializeResult(
+    [property: JsonPropertyName("capabilities")] ServerCapabilities Capabilities,
+    [property: JsonPropertyName("serverInfo")] ServerInfo ServerInfo);
+
+public sealed record TextDocumentItem(
+    [property: JsonPropertyName("uri")] string Uri,
+    [property: JsonPropertyName("languageId")] string LanguageId,
+    [property: JsonPropertyName("version")] int Version,
+    [property: JsonPropertyName("text")] string Text);
+
+public sealed record VersionedTextDocumentIdentifier(
+    [property: JsonPropertyName("uri")] string Uri,
+    [property: JsonPropertyName("version")] int Version);
+
+public sealed record TextDocumentIdentifier(
+    [property: JsonPropertyName("uri")] string Uri);
+
+public sealed record TextDocumentContentChangeEvent(
+    [property: JsonPropertyName("text")] string Text);
+
+public sealed record DidOpenTextDocumentParams(
+    [property: JsonPropertyName("textDocument")] TextDocumentItem TextDocument);
+
+public sealed record DidChangeTextDocumentParams(
+    [property: JsonPropertyName("textDocument")] VersionedTextDocumentIdentifier TextDocument,
+    [property: JsonPropertyName("contentChanges")] IReadOnlyList<TextDocumentContentChangeEvent> ContentChanges);
+
+public sealed record DidSaveTextDocumentParams(
+    [property: JsonPropertyName("textDocument")] TextDocumentIdentifier TextDocument,
+    [property: JsonPropertyName("text")] string? Text = null);
+
+public sealed record DidCloseTextDocumentParams(
+    [property: JsonPropertyName("textDocument")] TextDocumentIdentifier TextDocument);
+
+public sealed record FileEvent(
+    [property: JsonPropertyName("uri")] string Uri,
+    [property: JsonPropertyName("type")] int Type);
+
+public sealed record DidChangeWatchedFilesParams(
+    [property: JsonPropertyName("changes")] IReadOnlyList<FileEvent> Changes);
+
+public sealed record WorkspaceFoldersChangeEvent(
+    [property: JsonPropertyName("added")] IReadOnlyList<LspWorkspaceFolder> Added,
+    [property: JsonPropertyName("removed")] IReadOnlyList<LspWorkspaceFolder> Removed);
+
+public sealed record DidChangeWorkspaceFoldersParams(
+    [property: JsonPropertyName("event")] WorkspaceFoldersChangeEvent Event);
+
+public static class LspConstants
+{
+    public const int TextDocumentSyncFull = 1;
+    public const int DiagnosticSeverityError = 1;
+    public const int DiagnosticSeverityWarning = 2;
+    public const int DiagnosticSeverityInformation = 3;
+    public const int MessageTypeError = 1;
+    public const int MessageTypeWarning = 2;
+    public const int MessageTypeInfo = 3;
+    public const int FileChangeCreated = 1;
+    public const int FileChangeChanged = 2;
+    public const int FileChangeDeleted = 3;
+    public const int ErrorServerNotInitialized = -32002;
+    public const int ErrorInvalidParams = -32602;
+    public const int ErrorInternalError = -32603;
+    public const int ErrorRequestCancelled = -32800;
+}
