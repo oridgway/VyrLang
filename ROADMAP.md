@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-015 handoffs below record host regression results separately from user-confirmed physical smoke tests.
+C-000 is complete as a design phase. Use LANGUAGE.md for normative semantics and COMPILER.md for architecture. The C-001 and C-004 through C-016 handoffs below record host regression results separately from user-confirmed physical smoke tests.
 
 Status: **Planned**, **In progress**, **Implemented** (verification incomplete), **Verified**, **Blocked**. Design decisions may be accepted without executable verification. Record actual host and target verification separately.
 
@@ -36,7 +36,7 @@ The phases below are work packages, not strict chapter dependencies. Introduce n
 | C-013 | Voidability, recoverable failure, panic and defer | Verified |
 | C-014 | Compile-time aspects and signals | Host and physical witnesses verified; diagnostic coverage follow-up in C-016 |
 | C-015 | Hardware operations, atomics, assembly and native interoperation | Host and physical witnesses verified; remaining conformance and hardware coverage in C-016 |
-| C-016 | Conformance, ABI, hardware and performance verification for v0.5.0 beta | Audit recorded. Remediation B–F planned. |
+| C-016 | Conformance, ABI, hardware and performance verification for v0.5.0 beta | Complete for scoped v0.5.0 beta checkpoint; physical O0/O2 benchmarks verified; residual qualification deferred to C-019/C-020. |
 | C-017 | VS Code extension and basic developer tooling | Planned |
 | C-018 | Raenix port to Vyr | Planned |
 | C-019 | Practical language and compiler refinements | Planned |
@@ -737,7 +737,7 @@ conformance.
 | C-016C | Representation, native ABI, section placement and linker contracts | Complete (A-02 and A-13 closed; A-09 closed for pure native-boundary libraries; A-06 ABI expanded; 671/671 toolchain suite pass) |
 | C-016D | Runtime interactions, cleanup, floating point and optimization | Complete (A-11 closed; A-03/A-04/A-06 runtime & FP expanded; A-09 multi-graph residual preserved; 686/686 toolchain suite pass) |
 | C-016E | Physical memory, interrupt, ABI and platform qualification | Verified on physical Teensy 4.1 (all 8 O0/O2 images solid orange; `irq-fpu` re-verified after `Atomic<boolean>.load` fix; `A-09` multi-graph deferred to C-019) |
-| C-016F | Integrated closure, practical workload performance and beta readiness | Benchmark firmware ready (`examples/teensy41-benchmarks`, `docs/BENCHMARKS.md`, 697/697 suite pass; awaiting owner LED frame measurements) |
+| C-016F | Integrated closure, practical workload performance and beta readiness | Complete for beta checkpoint: reported 697/697 host suite pass; all 7 workload correctness checks pass at O0 and O2 on physical Teensy 4.1; 32 complete GPIO frames checksum-verified. See [BENCHMARKS.md](docs/BENCHMARKS.md). |
 
 The first bounded continuation reviewed CV-01–CV-10 against normative
 clauses, implementation paths and actual test inputs/assertions. Its 383
@@ -810,11 +810,32 @@ applicable. No new numbered finding or specification contradiction was
 established. Fourteen focused scratch probes ran against Release
 `vyrc emit-ir`. The CV-41–CV-50 probe count wording was reconciled to
 10 negative probes plus 2 positive semantic-binding probes. **C-016A is
-complete as an audit baseline; V1.0 language conformance verification
-remains open until C-016B–C-016F close all findings and verification gaps.**
-Stop before C-016B.
+complete as an audit baseline. C-016B–F establish the scoped beta
+checkpoint, not exhaustive V1.0 language conformance.** Residual case-level
+evidence and the deferred full Vyr source-graph linkage work remain for
+C-019/C-020.
 
-C-016 completion establishes v0.5.0 beta readiness. C-017 adds a VS Code
+### C-016F — Physical benchmark acceptance (31 December 2026)
+
+The owner flashed the O0 and O2 benchmark firmware on a physical Teensy
+4.1. GPIO logic-analyser captures yielded 32 complete frames, all with
+valid XOR checksums and reported integer ratios. All seven workload
+return-value correctness checks passed at both optimisation levels.
+The two complete O2 reports were identical (repeated reports of stored
+medians, not independent trials). Raw captures are not required in the
+repository; [BENCHMARKS.md](docs/BENCHMARKS.md) records the decoded
+measurements and checksums.
+
+O2 measured Vyr/C cycle ratios range from 86.1% to 174.2%. The anomalous
+increase in interface/function-pointer dispatch timings at O2 in both
+languages is deferred to C-019 for investigation. Stack high-water
+measurement, post-hardening artifact sizing and broader qualification
+remain open. These results establish representative workload acceptance,
+not general performance parity or production-level conformance.
+
+C-016 completion establishes v0.5.0 beta readiness as a development
+checkpoint; this record does not bump the version or create a tag.
+C-017 adds a VS Code
 extension and basic developer tooling. C-018 ports Raenix to Vyr. C-019
 addresses practical language and compiler refinements informed by that
 work. C-020 covers production readiness and release preparation.
@@ -845,7 +866,8 @@ through real software development.
 | M3 | Met in C-009 on 30 December 2026. Core structured data, collections, methods, modules and memory operations are operational for the supported subset; the user confirmed solid orange success LEDs on O0 and O2 storage firmware after the startup ordering fix. |
 | M4 | Met on 30 December 2026 after C-010–C-012R. Object model, dispatch, explicit allocation and runtime helper witnesses passed on physical Teensy 4.1 at O0 and O2 with compiler-rt 21.1.8 (eight solid orange LED results). v0.4.0 is the subsequent developer-preview checkpoint. |
 | M5 | Met on 30 December 2026 after C-013–C-015: the V1 feature implementation checkpoint for the supported Teensy 4.1 target, with ten successful C-015 O0/O2 physical runs after the interrupt witness timing adjustment. Remaining required conformance, ABI and hardware/performance verification are explicitly assigned to C-016. |
-| M6 | V1 release: required conformance and ABI verified, actual target execution and performance validated |
+| v0.5.0 beta checkpoint | Scoped C-016 audit/remediation and physical O0/O2 benchmark acceptance complete on 31 December 2026; remaining limits documented. |
+| M6 | Not yet met: production V1 release requires conformance and ABI evidence, actual target execution and performance validated through real software development. |
 
 ## Coverage and phase handoff
 

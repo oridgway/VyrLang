@@ -56,7 +56,7 @@ Severity medium. Classification Implemented but insufficiently tested. Assignmen
 
 ### A-08 — Beta readiness requires evidence closure and practical measurements
 
-Severity medium. Classification Implemented but insufficiently tested. Assignment C-016F. LANGUAGE §14.10 and COMPILER.md §8 require target and ABI evidence. Passing tests do not establish representative performance, stack use or binary-size suitability. Assemble results from B–E, measure equivalent defined Clang workloads, and publish remaining limits. C-016 completion establishes v0.5.0 beta readiness. Production readiness depends on subsequent real software development.
+Severity medium. Classification Scoped beta evidence complete in C-016F; production qualification remains open. LANGUAGE §14.10 and COMPILER.md §8 require target and ABI evidence. C-016B–E remediation and physical witnesses are recorded in ROADMAP.md. On 31 December 2026, all seven workload return-value correctness checks passed at both O0 and O2 on physical Teensy 4.1; all 32 complete logic-analyser frames passed checksum verification. Cycle counts and limitations are recorded in [BENCHMARKS.md](BENCHMARKS.md). Exact stack high-water and post-hardening artifact sizing remain unmeasured; anomalous O2 dispatch timing is deferred to C-019. The scoped beta checkpoint does not establish exhaustive V1 conformance or production readiness.
 
 ### A-09 — Separate Vyr library linkage conflicts with the uniform panic-boundary vector (**Closed for pure native-boundary libraries in C-016C**)
 

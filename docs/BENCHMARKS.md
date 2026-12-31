@@ -1,11 +1,12 @@
 # C-016F — Teensy 4.1 Vyr vs Clang C Benchmarks
 
 This document records the methodology, LED decoding protocol, host-side static
-ELF analysis, and awaiting-input physical measurement table for
+ELF analysis, and physical measurement results for
 [examples/teensy41-benchmarks](../examples/teensy41-benchmarks/README.md).
 
-**No physical cycle counts are claimed until the project owner flashes the
-firmware and reports observed LED frames.**
+**Physical verification completed on 31 December 2026:** the owner flashed
+O0 and O2 firmware on Teensy 4.1. All seven workload correctness checks
+passed at both levels. Cycle counts below are decoded from GPIO captures.
 
 ## Methodology
 
@@ -28,8 +29,9 @@ firmware and reports observed LED frames.**
   `readCycles()` wraps each `DWT->CYCCNT` read with symmetric `isb sy`
   barriers. `HardwareVerificationWitnessTests` asserts `>= 3` actual `bl`
   calls for all 14 benchmark symbols in final O2 and O0 ARM disassembly.
-  Each benchmark checks exact Vyr == C equality (bitwise for `f32`) before
-  timing. Both implementations are warmed up once, then measured across **9
+  Each benchmark checks exact Vyr == C return-value equality (bitwise for
+  `f32`) before timing. This is not exhaustive input-domain testing or
+  element-by-element validation of DSP output buffers. Both implementations are warmed up once, then measured across **9
   alternating iterations** (Vyr→C on even, C→Vyr on odd). The reported value
   is the **median** of the 9 cycle deltas.
 - **Overhead calibration**: `ID=0` measures 9 back-to-back `DWT->CYCCNT` reads
@@ -93,7 +95,7 @@ Suppose a frame displays these 26 nibbles:
 
 ## Host-side static artifact analysis (`O2`)
 
-Measured from `build/teensy41-benchmarks-O2/vyr-e37809cf383947fca9d213499febdfc1/firmware.elf`:
+Historical measurement from `build/teensy41-benchmarks-O2/vyr-e37809cf383947fca9d213499febdfc1/firmware.elf`, before timing-harness hardening. The code/section sizes have not been remeasured for the physical benchmark firmware:
 
 | Workload | Vyr symbol size (B) | Clang C symbol size (B) | Notes |
 |---|---:|---:|---|
@@ -111,15 +113,71 @@ Measured from `build/teensy41-benchmarks-O2/vyr-e37809cf383947fca9d213499febdfc1
 `.bss` = 8 B, `.vyr.noinit` = 3,572 B, `.stack` = 4,096 B (static reservation;
 high-water stack usage is not physically measured).
 
-## Physical measurement results (Teensy 4.1, O2 — awaiting owner input)
+## Physical measurement results (Teensy 4.1, O0 and O2)
 
-| ID | Workload | Status | C cycles (median) | Vyr cycles (median) | Vyr / C (%) | Checksum |
+Recorded on 31 December 2026 with the hardened harness. Capture the
+existing GPIO bus using a 3.3 V-compatible logic analyser and common
+ground. Sample the stable middle of each pin 13 high interval, identify
+the three short all-high synchronisation pulses, and decode 26 payload
+nibbles. Verify the XOR and encoded integer ratio.
+
+Across four captures, all **32 complete frames** passed their XOR
+checksum and integer ratio checks. Every workload status was `00` at
+both optimisation levels. The two complete O2 reports matched exactly;
+these are repeat transmissions of stored medians, not independent trials.
+Partial frames and short transition glitches were excluded. Raw CSV
+captures are not required in the repository. The decoded records below
+preserve the measured counts and reported checksums.
+
+### O0
+
+| ID | Workload | Status | C cycles | Vyr cycles | Vyr/C (%) | Checksum |
 |---:|---|---|---:|---:|---:|---|
-| 0 | DWT overhead | Pending | — | — | — | — |
-| 1 | Integer arithmetic | Pending | — | — | — | — |
-| 2 | Floating-point arithmetic | Pending | — | — | — | — |
-| 3 | FIR filtering | Pending | — | — | — | — |
-| 4 | Multichannel audio mixing | Pending | — | — | — | — |
-| 5 | Array / slice traversal | Pending | — | — | — | — |
-| 6 | Dispatch | Pending | — | — | — | — |
-| 7 | Native atomics | Pending | — | — | — | — |
+| 0 | DWT overhead | Pass | 957 | 957 | 100.00 | `64` |
+| 1 | Integer arithmetic | Pass | 11754 | 13869 | 117.99 | `A8` |
+| 2 | Floating-point arithmetic | Pass | 9021 | 9117 | 101.06 | `C7` |
+| 3 | FIR filtering | Pass | 114864 | 197700 | 172.12 | `9D` |
+| 4 | Multichannel audio mixing | Pass | 15552 | 27819 | 178.88 | `8D` |
+| 5 | Array / slice traversal | Pass | 11019 | 15591 | 141.49 | `73` |
+| 6 | Dispatch | Pass | 13602 | 145266 | 1067.98 | `79` |
+| 7 | Native atomics | Pass | 15804 | 12009 | 75.99 | `0A` |
+
+A separate valid O0 frame recorded ID 2 as C = 9024, Vyr = 9117,
+checksum `BA`. The table uses the later twice-observed value (9021).
+Ratios are recomputed from the cycle counts, not the truncated integer
+percentages transmitted by firmware.
+
+### O2
+
+| ID | Workload | Status | C cycles | Vyr cycles | Vyr/C (%) | Checksum |
+|---:|---|---|---:|---:|---:|---|
+| 0 | DWT overhead | Pass | 90 | 90 | 100.00 | `64` |
+| 1 | Integer arithmetic | Pass | 3648 | 4611 | 126.40 | `20` |
+| 2 | Floating-point arithmetic | Pass | 5991 | 5388 | 89.93 | `32` |
+| 3 | FIR filtering | Pass | 32667 | 37818 | 115.77 | `BD` |
+| 4 | Multichannel audio mixing | Pass | 8805 | 7581 | 86.10 | `95` |
+| 5 | Array / slice traversal | Pass | 3660 | 4350 | 118.85 | `DF` |
+| 6 | Dispatch | Pass | 96165 | 167562 | 174.24 | `7D` |
+| 7 | Native atomics | Pass | 7650 | 9656 | 126.22 | `1B` |
+
+### Interpretation and deferred investigation
+
+Counts include measurement overhead (not subtracted). These specific
+workloads do not establish general performance, worst-case execution time
+or exhaustive correctness. O2 floating-point and audio mixing use fewer
+measured cycles in Vyr. Other workloads use more. Static buffer access,
+bounds checks and call contracts affect comparability.
+
+**Dispatch anomaly (C-019):** dispatch takes more measured cycles at O2
+than O0 in both languages (C: 13602 → 96165; Vyr: 145266 → 167562).
+No cause is established. Inspect optimised IR, final linked ARM
+disassembly, code and memory placement, cache behaviour, measurement
+boundaries and equivalent indirect-call semantics; rerun independent
+trials. Do not attribute the difference solely to Vyr interface metadata.
+
+Exact stack high-water usage has not been measured, and historical host
+artifact sizes are not a substitute for post-hardening ELF measurement.
+Broader real-world performance, ABI and conformance qualification remain
+C-019/C-020 work. C-016F physical benchmark acceptance is complete for
+the scoped v0.5.0 development beta; v1.0.0 production readiness is not
+established.
