@@ -214,11 +214,11 @@ internal sealed partial class Binder
                 _model.RecordDeclaration(parameter, new(
                     parameter.Name, SemanticSymbolKind.Parameter, parameter.Type.Name,
                     parameter.Location, _owner?.Name, null, false, parameter.Type == Error,
-                    null, null, parameter));
+                    null, null, parameter, _owner));
             }
             BindAspectApplications(method, syntax, bodies);
             var body = BindBlock(syntax.Body!);
-            _model.RecordScope(syntax.Location, _scope.Values.Values, _owner?.Name);
+            _model.RecordScope(syntax.Location, _scope.Values, _owner);
             CheckReturns(method, body);
             WarnOnUninitializedReads(body, []);
             bodies.Add(new(method, body));
@@ -237,7 +237,7 @@ internal sealed partial class Binder
         }
 
         foreach (var module in _modules)
-            _model.RecordScope(module.Source.Syntax.Root.Location, module.Names.Values, null);
+            _model.RecordScope(module.Source.Syntax.Root.Location, module.Names, null);
 
         return new(primary, new(_types, bodies.ToImmutable(),
             [.. _constantDeclarations.Select(item => item.Symbol), .. _localConstants], _entry, _panic)
@@ -608,7 +608,7 @@ internal sealed partial class Binder
                 _cancellation.ThrowIfCancellationRequested();
                 statements.Add(BindStatement(statement));
             }
-            _model.RecordScope(syntax.Location, _scope.Values.Values, _owner?.Name);
+            _model.RecordScope(syntax.Location, _scope.Values, _owner);
             return new(syntax.Location, statements.ToImmutable());
         }
         finally { _scope = previous; }
@@ -1018,12 +1018,12 @@ internal sealed partial class Binder
                 _model.RecordDeclaration(variable, new(
                     variable.Name, SemanticSymbolKind.Variable, variable.Type.Name,
                     variable.Location, _owner?.Name, null, false, variable.Type == Error,
-                    null, null, variable));
+                    null, null, variable, _owner));
             else if (symbol is ConstantSymbol constant && _model.Lookup(constant) is null)
                 _model.RecordDeclaration(constant, new(
                     constant.Name, SemanticSymbolKind.Constant, constant.ResolvedType?.Name,
                     constant.Location, _owner?.Name, null, true, constant.ResolvedType == Error,
-                    null, null, constant));
+                    null, null, constant, _owner));
         }
     }
 
@@ -1114,6 +1114,19 @@ internal sealed partial class Binder
                 memberDocs[memberName] = doc;
         }
 
+        if (owner.Constructor is { } ctor)
+        {
+            var ctorSig = new SemanticSignature(
+                owner.Name,
+                [.. ctor.Parameters.Select(p => new SemanticParameterInfo(p.Name, p.Type.Name, p.Type.PresentType is not null))],
+                true,
+                false,
+                ctor.FailureType?.Name);
+            _model.RecordDeclaration(ctor, new(
+                owner.Name, SemanticSymbolKind.Constructor, owner.Name, ctor.Location,
+                owner.Name, AccessibilityName(ctor.Accessibility), true, false, ctorSig, null, ctor, owner));
+        }
+
         foreach (var member in owner.Members.Values)
         {
             var doc = memberDocs.GetValueOrDefault(member.Name);
@@ -1122,26 +1135,26 @@ internal sealed partial class Binder
                 case MethodSymbol method:
                     var sig = new SemanticSignature(
                         method.Result.Name,
-                        [.. method.Parameters.Select(p => new SemanticParameterInfo(p.Name, p.Type.Name, false))],
+                        [.. method.Parameters.Select(p => new SemanticParameterInfo(p.Name, p.Type.Name, p.Type.PresentType is not null))],
                         method.Receiver is null,
                         method.Result.Name.StartsWith("voidable ", StringComparison.Ordinal),
                         method.FailureType?.Name);
                     _model.RecordDeclaration(method, new(
                         method.Name, SemanticSymbolKind.Method, method.Result.Name, method.Location,
                         owner.Name, AccessibilityName(method.Accessibility), method.Receiver is null,
-                        method.Result == Error, sig, doc, method));
+                        method.Result == Error, sig, doc, method, owner));
                     break;
                 case StaticFieldSymbol field:
                     _model.RecordDeclaration(field, new(
                         field.Name, SemanticSymbolKind.Field, field.Type.Name, field.Location,
                         owner.Name, field.IsPublic ? "public" : field.IsProtected ? "protected" : "private",
-                        true, field.Type == Error, null, doc, field));
+                        true, field.Type == Error, null, doc, field, owner));
                     break;
                 case InstanceFieldSymbol field:
                     _model.RecordDeclaration(field, new(
                         field.Name, SemanticSymbolKind.Field, field.Field.Type.Name, field.Location,
                         owner.Name, AccessibilityName(field.Access), false, field.Field.Type == Error,
-                        null, doc, field));
+                        null, doc, field, owner));
                     break;
                 case PropertySymbol property:
                     var propType = property.Getter?.Result ?? property.Setter?.Parameters.FirstOrDefault()?.Type;
@@ -1149,19 +1162,19 @@ internal sealed partial class Binder
                     _model.RecordDeclaration(property, new(
                         property.Name, SemanticSymbolKind.Property, propType?.Name, property.Location,
                         owner.Name, AccessibilityName(access), (property.Getter ?? property.Setter)?.Receiver is null,
-                        propType == Error, null, doc, property));
+                        propType == Error, null, doc, property, owner));
                     break;
                 case SignalSymbol signal:
                     _model.RecordDeclaration(signal, new(
                         signal.Name, SemanticSymbolKind.Signal, null, signal.Location,
                         owner.Name, AccessibilityName(signal.Accessibility), signal.StaticStorage is not null,
-                        false, null, doc, signal));
+                        false, null, doc, signal, owner));
                     break;
                 case ConstantSymbol constant:
                     _model.RecordDeclaration(constant, new(
                         constant.Name, SemanticSymbolKind.Constant, constant.ResolvedType?.Name, constant.Location,
                         owner.Name, constant.IsPublic ? "public" : constant.IsProtected ? "protected" : "private",
-                        true, constant.ResolvedType == Error, null, doc, constant));
+                        true, constant.ResolvedType == Error, null, doc, constant, owner));
                     break;
             }
         }

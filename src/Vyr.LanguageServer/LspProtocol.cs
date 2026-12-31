@@ -62,10 +62,19 @@ public sealed record WorkspaceFoldersServerCapabilities(
 public sealed record WorkspaceServerCapabilities(
     [property: JsonPropertyName("workspaceFolders")] WorkspaceFoldersServerCapabilities WorkspaceFolders);
 
+public sealed record CompletionOptions(
+    [property: JsonPropertyName("triggerCharacters")] IReadOnlyList<string> TriggerCharacters,
+    [property: JsonPropertyName("resolveProvider")] bool ResolveProvider = false);
+
+public sealed record SignatureHelpOptions(
+    [property: JsonPropertyName("triggerCharacters")] IReadOnlyList<string> TriggerCharacters);
+
 public sealed record ServerCapabilities(
     [property: JsonPropertyName("textDocumentSync")] TextDocumentSyncOptions TextDocumentSync,
     [property: JsonPropertyName("positionEncoding")] string PositionEncoding,
-    [property: JsonPropertyName("workspace")] WorkspaceServerCapabilities Workspace);
+    [property: JsonPropertyName("workspace")] WorkspaceServerCapabilities Workspace,
+    [property: JsonPropertyName("completionProvider")] CompletionOptions CompletionProvider,
+    [property: JsonPropertyName("signatureHelpProvider")] SignatureHelpOptions SignatureHelpProvider);
 
 public sealed record ServerInfo(
     [property: JsonPropertyName("name")] string Name,
@@ -119,8 +128,71 @@ public sealed record WorkspaceFoldersChangeEvent(
 public sealed record DidChangeWorkspaceFoldersParams(
     [property: JsonPropertyName("event")] WorkspaceFoldersChangeEvent Event);
 
+public sealed record CompletionContext(
+    [property: JsonPropertyName("triggerKind")] int TriggerKind,
+    [property: JsonPropertyName("triggerCharacter")] string? TriggerCharacter = null);
+
+public sealed record CompletionParams(
+    [property: JsonPropertyName("textDocument")] TextDocumentIdentifier TextDocument,
+    [property: JsonPropertyName("position")] LspPosition Position,
+    [property: JsonPropertyName("context")] CompletionContext? Context = null);
+
+public sealed record SignatureHelpParams(
+    [property: JsonPropertyName("textDocument")] TextDocumentIdentifier TextDocument,
+    [property: JsonPropertyName("position")] LspPosition Position);
+
+public sealed record MarkupContent(
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("value")] string Value);
+
+public sealed record CompletionItem(
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("kind")] int Kind,
+    [property: JsonPropertyName("detail"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Detail = null,
+    [property: JsonPropertyName("documentation"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    MarkupContent? Documentation = null,
+    [property: JsonPropertyName("insertText"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? InsertText = null,
+    [property: JsonPropertyName("sortText"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? SortText = null);
+
+public sealed record CompletionList(
+    [property: JsonPropertyName("isIncomplete")] bool IsIncomplete,
+    [property: JsonPropertyName("items")] IReadOnlyList<CompletionItem> Items);
+
+public sealed record ParameterInformation(
+    [property: JsonPropertyName("label")] string Label);
+
+public sealed record SignatureInformation(
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("parameters")] IReadOnlyList<ParameterInformation> Parameters,
+    [property: JsonPropertyName("documentation"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    MarkupContent? Documentation = null);
+
+public sealed record SignatureHelp(
+    [property: JsonPropertyName("signatures")] IReadOnlyList<SignatureInformation> Signatures,
+    [property: JsonPropertyName("activeSignature")] int ActiveSignature,
+    [property: JsonPropertyName("activeParameter")] int ActiveParameter);
+
 public static class LspConstants
 {
+    public const int CompletionKindMethod = 2;
+    public const int CompletionKindFunction = 3;
+    public const int CompletionKindConstructor = 4;
+    public const int CompletionKindField = 5;
+    public const int CompletionKindVariable = 6;
+    public const int CompletionKindClass = 7;
+    public const int CompletionKindInterface = 8;
+    public const int CompletionKindModule = 9;
+    public const int CompletionKindProperty = 10;
+    public const int CompletionKindEnum = 13;
+    public const int CompletionKindKeyword = 14;
+    public const int CompletionKindFile = 17;
+    public const int CompletionKindConstant = 21;
+    public const int CompletionKindStruct = 22;
+    public const int CompletionKindEvent = 23;
+    public const int CompletionKindTypeParameter = 25;
     public const int TextDocumentSyncFull = 1;
     public const int DiagnosticSeverityError = 1;
     public const int DiagnosticSeverityWarning = 2;

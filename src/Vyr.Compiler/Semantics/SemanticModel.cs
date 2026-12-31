@@ -47,25 +47,28 @@ public sealed record SemanticSymbolInfo(
     bool IsRecovery,
     SemanticSignature? Signature,
     string? Documentation,
-    object Identity);
+    object Identity,
+    object? ContainingTypeIdentity = null);
 
 public sealed record SymbolOccurrence(
     SourceLocation Location,
     SemanticSymbolInfo Symbol,
     bool IsDeclaration);
 
+public sealed record VisibleSymbol(string VisibleName, SemanticSymbolInfo Symbol);
+
 internal sealed record TypeRange(SourceLocation Location, PrimitiveType Type);
 
 internal sealed record ScopeSnapshot(
     SourceLocation Range,
-    ImmutableArray<SemanticSymbolInfo> Symbols,
-    string? ContainingTypeName);
+    ImmutableArray<VisibleSymbol> Symbols,
+    ClassSymbol? ContainingType);
 
 /// <summary>
 /// Read-only, editor-independent semantic query model recorded during the
 /// existing <see cref="SemanticAnalysis.Bind"/> pass. Preserves canonical
-/// symbol identity across imports and aliases and degrades safely on
-/// incomplete or invalid syntax.
+/// symbol and nominal-type identity across imports and aliases and degrades
+/// safely on incomplete or invalid syntax.
 /// </summary>
 public sealed class SemanticModel
 {
@@ -74,7 +77,7 @@ public sealed class SemanticModel
     private readonly ImmutableArray<TypeRange> _types;
     private readonly ImmutableArray<ScopeSnapshot> _scopes;
     private readonly Dictionary<object, ImmutableArray<SourceLocation>> _references;
-    private readonly Dictionary<string, ImmutableArray<SemanticSymbolInfo>> _membersByType;
+    private readonly Dictionary<object, ImmutableArray<SemanticSymbolInfo>> _membersByType;
 
     internal SemanticModel(
         ImmutableArray<SemanticSymbolInfo> symbols,
@@ -82,7 +85,7 @@ public sealed class SemanticModel
         ImmutableArray<TypeRange> types,
         ImmutableArray<ScopeSnapshot> scopes,
         Dictionary<object, ImmutableArray<SourceLocation>> references,
-        Dictionary<string, ImmutableArray<SemanticSymbolInfo>> membersByType)
+        Dictionary<object, ImmutableArray<SemanticSymbolInfo>> membersByType)
     {
         _symbols = symbols;
         _occurrences = occurrences;
@@ -126,8 +129,12 @@ public sealed class SemanticModel
     public ImmutableArray<SemanticSymbolInfo> GetDocumentSymbols(string canonicalPath) =>
         [.. _symbols.Where(symbol => symbol.DeclarationLocation is { } loc && MatchesPath(loc.Source, canonicalPath))];
 
-    /// <summary>Returns all symbols accessible in the narrowest enclosing lexical scope at the given position.</summary>
-    public ImmutableArray<SemanticSymbolInfo> GetAccessibleSymbols(string canonicalPath, int offset)
+    /// <summary>Returns all symbols accessible in the narrowest enclosing lexical scope, preserving import aliases.</summary>
+    public ImmutableArray<SemanticSymbolInfo> GetAccessibleSymbols(string canonicalPath, int offset) =>
+        [.. GetAccessibleVisibleSymbols(canonicalPath, offset).Select(v => v.Symbol)];
+
+    /// <summary>Returns visible name → symbol pairs in the narrowest enclosing lexical scope (aliases preserved).</summary>
+    public ImmutableArray<VisibleSymbol> GetAccessibleVisibleSymbols(string canonicalPath, int offset)
     {
         var seen = new Dictionary<string, SemanticSymbolInfo>(StringComparer.Ordinal);
         var matching = _scopes
@@ -135,36 +142,71 @@ public sealed class SemanticModel
             .OrderByDescending(scope => scope.Range.Span.Length);
         foreach (var scope in matching)
         {
-            foreach (var symbol in scope.Symbols)
-                seen[symbol.Name] = symbol;
+            foreach (var entry in scope.Symbols)
+                seen[entry.VisibleName] = entry.Symbol;
         }
-        return [.. seen.Values.OrderBy(s => s.Name, StringComparer.Ordinal)];
+        return [.. seen.OrderBy(kvp => kvp.Key, StringComparer.Ordinal).Select(kvp => new VisibleSymbol(kvp.Key, kvp.Value))];
     }
 
     /// <summary>
-    /// Enumerates accessible members of <paramref name="type"/>, respecting Vyr's
-    /// public/protected/private accessibility rules relative to the optional context position.
+    /// Enumerates accessible members of <paramref name="type"/> using canonical nominal
+    /// type identity, walking inheritance and respecting public/protected/private
+    /// accessibility and optional static-versus-instance filtering.
     /// </summary>
-    public ImmutableArray<SemanticSymbolInfo> GetMembers(PrimitiveType type, string? contextPath = null, int? contextOffset = null)
+    public ImmutableArray<SemanticSymbolInfo> GetMembers(
+        PrimitiveType type,
+        string? contextPath = null,
+        int? contextOffset = null,
+        bool? staticOnly = null)
     {
         if (type.Kind == PrimitiveKind.Error)
             return [];
-        string key = type.PresentType?.Name ?? type.Name;
-        if (!_membersByType.TryGetValue(key, out var all))
-            return [];
+        object? ownerIdentity = (object?)type.PresentType?.Class ?? (object?)type.PresentType?.Nominal ?? (object?)type.Class ?? type.Nominal;
+        return ownerIdentity is null
+            ? []
+            : GetMembersByIdentity(ownerIdentity, contextPath, contextOffset, staticOnly);
+    }
 
-        string? containingType = null;
-        if (contextPath is not null && contextOffset is { } offset)
+    /// <summary>
+    /// Enumerates accessible members of a canonical owner symbol (including static classes
+    /// that have no reference <see cref="PrimitiveType"/>).
+    /// </summary>
+    public ImmutableArray<SemanticSymbolInfo> GetMembersByIdentity(
+        object ownerIdentity,
+        string? contextPath = null,
+        int? contextOffset = null,
+        bool? staticOnly = null)
+    {
+        var containingType = FindContainingType(contextPath, contextOffset);
+        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var byName = new Dictionary<string, SemanticSymbolInfo>(StringComparer.Ordinal);
+
+        void Collect(object current)
         {
-            containingType = _scopes
-                .Where(scope => MatchesPath(scope.Range.Source, contextPath) && Contains(scope.Range.Span, offset) && scope.ContainingTypeName is not null)
-                .OrderBy(scope => scope.Range.Span.Length)
-                .FirstOrDefault()?.ContainingTypeName;
+            if (!visited.Add(current))
+                return;
+            if (_membersByType.TryGetValue(current, out var members))
+            {
+                foreach (var member in members)
+                {
+                    if (staticOnly is { } req && member.IsStatic != req)
+                        continue;
+                    if (!IsAccessible(member, containingType))
+                        continue;
+                    byName.TryAdd(member.Name, member);
+                }
+            }
+            if (current is ClassSymbol cls)
+            {
+                if (cls.Base is { } baseCls)
+                    Collect(baseCls);
+                foreach (var iface in cls.DirectInterfaces)
+                    Collect(iface);
+            }
         }
 
-        return [.. all.Where(member =>
-            member.Accessibility is null or "public" ||
-            (containingType is not null && string.Equals(member.ContainingTypeName, containingType, StringComparison.Ordinal)))];
+        Collect(ownerIdentity);
+        return [.. byName.Values.OrderBy(m => m.Name, StringComparer.Ordinal)];
     }
 
     /// <summary>Returns the callable signature associated with <paramref name="symbol"/>, if any.</summary>
@@ -176,6 +218,44 @@ public sealed class SemanticModel
 
     /// <summary>Returns leading documentation comment text associated with <paramref name="symbol"/>, if any.</summary>
     public string? GetDocumentation(SemanticSymbolInfo symbol) => symbol.Documentation;
+
+    /// <summary>Returns the canonical symbol metadata for a raw <see cref="Symbol"/> identity, if recorded.</summary>
+    public SemanticSymbolInfo? LookupByIdentity(object identity) =>
+        _symbols.FirstOrDefault(s => ReferenceEquals(s.Identity, identity));
+
+    private ClassSymbol? FindContainingType(string? contextPath, int? contextOffset)
+    {
+        if (contextPath is null || contextOffset is not { } offset)
+            return null;
+        return _scopes
+            .Where(scope => MatchesPath(scope.Range.Source, contextPath) && Contains(scope.Range.Span, offset) && scope.ContainingType is not null)
+            .OrderBy(scope => scope.Range.Span.Length)
+            .FirstOrDefault()?.ContainingType;
+    }
+
+    private static bool IsAccessible(SemanticSymbolInfo member, ClassSymbol? containingType)
+    {
+        if (member.Accessibility is null or "public")
+            return true;
+        if (containingType is null || member.ContainingTypeIdentity is not ClassSymbol declaringType)
+            return false;
+        if (member.Accessibility == "private")
+            return ReferenceEquals(containingType, declaringType);
+        if (member.Accessibility == "protected")
+            return IsSameOrDerived(containingType, declaringType);
+        return false;
+    }
+
+    private static bool IsSameOrDerived(ClassSymbol candidate, ClassSymbol target)
+    {
+        var seen = new HashSet<ClassSymbol>(ReferenceEqualityComparer.Instance);
+        for (ClassSymbol? cur = candidate; cur is not null && seen.Add(cur); cur = cur.Base)
+        {
+            if (ReferenceEquals(cur, target))
+                return true;
+        }
+        return false;
+    }
 
     private static bool MatchesPath(SourceText source, string canonicalPath) =>
         string.Equals(source.Path ?? "", canonicalPath, StringComparison.Ordinal);
@@ -191,21 +271,24 @@ internal sealed class SemanticModelBuilder
     private readonly List<TypeRange> _types = [];
     private readonly List<ScopeSnapshot> _scopes = [];
     private readonly Dictionary<object, List<SourceLocation>> _references = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<string, List<SemanticSymbolInfo>> _membersByType = new(StringComparer.Ordinal);
+    private readonly Dictionary<object, List<SemanticSymbolInfo>> _membersByType = new(ReferenceEqualityComparer.Instance);
 
-    public SemanticSymbolInfo RecordDeclaration(Symbol symbol, SemanticSymbolInfo info)
+    public SemanticSymbolInfo RecordDeclaration(Symbol symbol, SemanticSymbolInfo info, object? ownerIdentity = null)
     {
-        _symbols[symbol] = info;
-        if (info.DeclarationLocation is { } location)
+        var recorded = ownerIdentity is not null && info.ContainingTypeIdentity is null
+            ? info with { ContainingTypeIdentity = ownerIdentity }
+            : info;
+        _symbols[symbol] = recorded;
+        if (recorded.DeclarationLocation is { } location)
             RecordReference(symbol, location, isDeclaration: true);
-        if (info.ContainingTypeName is { } ownerName)
+        if (recorded.ContainingTypeIdentity is { } owner)
         {
-            if (!_membersByType.TryGetValue(ownerName, out var list))
-                _membersByType[ownerName] = list = [];
+            if (!_membersByType.TryGetValue(owner, out var list))
+                _membersByType[owner] = list = [];
             if (!list.Any(existing => ReferenceEquals(existing.Identity, symbol)))
-                list.Add(info);
+                list.Add(recorded);
         }
-        return info;
+        return recorded;
     }
 
     public void RecordReference(Symbol symbol, SourceLocation location, bool isDeclaration = false)
@@ -224,22 +307,21 @@ internal sealed class SemanticModelBuilder
             _types.Add(new(location, type));
     }
 
-    public void RecordScope(SourceLocation range, IEnumerable<Symbol> symbols, string? containingTypeName)
+    public void RecordScope(SourceLocation range, IEnumerable<KeyValuePair<string, Symbol>> entries, ClassSymbol? containingType)
     {
-        var infos = ImmutableArray.CreateBuilder<SemanticSymbolInfo>();
-        foreach (var symbol in symbols)
+        var infos = ImmutableArray.CreateBuilder<VisibleSymbol>();
+        foreach (var (name, symbol) in entries)
         {
             if (_symbols.TryGetValue(symbol, out var info))
-                infos.Add(info);
+                infos.Add(new(name, info));
         }
-        _scopes.Add(new(range, infos.ToImmutable(), containingTypeName));
+        _scopes.Add(new(range, infos.ToImmutable(), containingType));
     }
 
     public SemanticSymbolInfo? Lookup(Symbol symbol) => _symbols.GetValueOrDefault(symbol);
 
     public SemanticModel Build()
     {
-        // Resolve any occurrences whose symbol was declared after an earlier reference.
         var resolvedOccurrences = new List<SymbolOccurrence>(_occurrences);
         var refs = new Dictionary<object, ImmutableArray<SourceLocation>>(ReferenceEqualityComparer.Instance);
         foreach (var (identity, locations) in _references)
@@ -247,7 +329,7 @@ internal sealed class SemanticModelBuilder
         var members = _membersByType.ToDictionary(
             kvp => kvp.Key,
             kvp => kvp.Value.ToImmutableArray(),
-            StringComparer.Ordinal);
+            ReferenceEqualityComparer.Instance);
         return new([.. _symbols.Values], [.. resolvedOccurrences], [.. _types], [.. _scopes], refs, members);
     }
 

@@ -43,9 +43,15 @@ public sealed class CompilerWorkspace
         public string? ConfigurationPath { get; } = configPath;
         public CompilationConfiguration Configuration { get; set; } = configuration;
         public long Version { get; set; } = version;
+        /// <summary>Known participating canonical paths after discovery; null before first analysis.</summary>
+        public HashSet<string>? Participants { get; set; }
     }
 
-    /// <summary>Registers or updates an unsaved editor document snapshot.</summary>
+    /// <summary>
+    /// Registers or updates an unsaved editor document snapshot, invalidating
+    /// only projects whose known participants include the document (or whose
+    /// participants have not yet been discovered).
+    /// </summary>
     public string OpenOrUpdateDocument(string path, SourceText source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -53,8 +59,7 @@ public sealed class CompilerWorkspace
         lock (_gate)
         {
             _documents[key] = source;
-            foreach (var project in _projects.Values)
-                project.Version = _nextVersion++;
+            InvalidateProjectsForPath(key);
         }
         return key;
     }
@@ -67,9 +72,17 @@ public sealed class CompilerWorkspace
         {
             if (!_documents.Remove(key))
                 return false;
-            foreach (var project in _projects.Values)
-                project.Version = _nextVersion++;
+            InvalidateProjectsForPath(key);
             return true;
+        }
+    }
+
+    private void InvalidateProjectsForPath(string canonicalPath)
+    {
+        foreach (var project in _projects.Values)
+        {
+            if (project.Participants is null || project.Participants.Contains(canonicalPath))
+                project.Version = _nextVersion++;
         }
     }
 
@@ -180,6 +193,21 @@ public sealed class CompilerWorkspace
             executable: configuration.Output == OutputKind.Firmware,
             floatingPoint: configuration.FloatingPoint,
             cancellationToken: cancellationToken);
+
+        var participants = new HashSet<string>(
+            configuration.Sources.Select(OverlaySourceProvider.NormalizeKey),
+            StringComparer.Ordinal);
+        foreach (var module in graph.Modules)
+        {
+            if (!string.IsNullOrWhiteSpace(module.Syntax.Source.Path))
+                participants.Add(OverlaySourceProvider.NormalizeKey(module.Syntax.Source.Path));
+        }
+        lock (_gate)
+        {
+            if (_projects.TryGetValue(projectId, out var current) && current.Version == version)
+                current.Participants = participants;
+        }
+
         return Task.FromResult(new AnalysisSnapshot(projectId, version, graph, semantics, configuration));
     }
 }

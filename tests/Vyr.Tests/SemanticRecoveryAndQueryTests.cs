@@ -202,7 +202,7 @@ public sealed class SemanticRecoveryAndQueryTests : IDisposable
         Assert.Empty(result.Diagnostics);
         var model = result.Model!;
 
-        var service = model.GetDocumentSymbols("test.vyr").Single(s => s.Name == "Service");
+        var service = model.GetDocumentSymbols("test.vyr").Single(s => s.Name == "Service" && s.Kind == SemanticSymbolKind.Class);
         Assert.Equal("A documented service class.", model.GetDocumentation(service));
 
         var run = model.GetDocumentSymbols("test.vyr").Single(s => s.Name == "run");

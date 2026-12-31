@@ -15,9 +15,16 @@ public sealed class DiagnosticPublisher(Func<string, IReadOnlyList<LspDiagnostic
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Dictionary<string, List<LspDiagnostic>>> _byProject = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _publishedVersion = new(StringComparer.Ordinal);
 
-    public async Task ReplaceProjectDiagnosticsAsync(
+    /// <summary>
+    /// Atomically replaces diagnostics for <paramref name="projectId"/> when
+    /// <paramref name="version"/> is at least the last published version.
+    /// Returns <see langword="false"/> if a newer snapshot already won the race.
+    /// </summary>
+    public async Task<bool> ReplaceProjectDiagnosticsAsync(
         string projectId,
+        long version,
         IEnumerable<SourceDiagnostic> diagnostics,
         IEnumerable<string> participatingPaths)
     {
@@ -39,6 +46,10 @@ public sealed class DiagnosticPublisher(Func<string, IReadOnlyList<LspDiagnostic
         List<(string Uri, IReadOnlyList<LspDiagnostic> Diagnostics)> toPublish;
         lock (_gate)
         {
+            if (_publishedVersion.TryGetValue(projectId, out long last) && version < last)
+                return false;
+            _publishedVersion[projectId] = version;
+
             var affected = new HashSet<string>(grouped.Keys, StringComparer.Ordinal);
             if (_byProject.TryGetValue(projectId, out var previous))
                 affected.UnionWith(previous.Keys);
@@ -49,6 +60,7 @@ public sealed class DiagnosticPublisher(Func<string, IReadOnlyList<LspDiagnostic
 
         foreach (var (uri, list) in toPublish)
             await publishAsync(uri, list).ConfigureAwait(false);
+        return true;
     }
 
     public async Task ReplaceConfigurationDiagnosticAsync(string configPath, DriverDiagnostic? diagnostic)

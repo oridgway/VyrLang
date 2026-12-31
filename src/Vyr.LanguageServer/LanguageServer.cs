@@ -25,6 +25,8 @@ public sealed class LanguageServer : IDisposable
 
     private readonly Lock _scheduleLock = new();
     private readonly Dictionary<string, CancellationTokenSource> _pendingAnalyses = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CancellationTokenSource> _requestCts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AnalysisSnapshot> _snapshotCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _documentVersions = new(StringComparer.Ordinal);
 
     private bool _initialized;
@@ -111,6 +113,13 @@ public sealed class LanguageServer : IDisposable
                     _exitRequested = true;
                     break;
                 case "$/cancelRequest":
+                    HandleCancelRequest(paramsElement);
+                    break;
+                case "textDocument/completion":
+                    DispatchCancellableRequest(idElement, paramsElement, HandleCompletionAsync);
+                    break;
+                case "textDocument/signatureHelp":
+                    DispatchCancellableRequest(idElement, paramsElement, HandleSignatureHelpAsync);
                     break;
                 case "textDocument/didOpen":
                     HandleDidOpen(paramsElement);
@@ -177,7 +186,9 @@ public sealed class LanguageServer : IDisposable
                     Save: new SaveOptions(IncludeText: true)),
                 PositionEncoding: "utf-16",
                 Workspace: new WorkspaceServerCapabilities(
-                    new WorkspaceFoldersServerCapabilities(Supported: true, ChangeNotifications: true))),
+                    new WorkspaceFoldersServerCapabilities(Supported: true, ChangeNotifications: true)),
+                CompletionProvider: new CompletionOptions(TriggerCharacters: [".", "[", "\"", "/", ":"]),
+                SignatureHelpProvider: new SignatureHelpOptions(TriggerCharacters: ["(", ","])),
             ServerInfo: new ServerInfo("Vyr Language Server", CompilerInfo.Version));
 
         await _transport.SendResponseAsync(id, result).ConfigureAwait(false);
@@ -235,10 +246,11 @@ public sealed class LanguageServer : IDisposable
 
         if (save.Text is not null)
         {
-            int nextVersion;
+            // Preserve the client-supplied document version; never invent synthetic versions on didSave.
+            int currentVersion;
             lock (_scheduleLock)
-                nextVersion = _documentVersions.GetValueOrDefault(path) + 1;
-            UpdateDocumentAndSchedule(path, nextVersion, save.Text, immediate: true);
+                currentVersion = _documentVersions.GetValueOrDefault(path);
+            UpdateDocumentAndSchedule(path, currentVersion, save.Text, immediate: true, isSave: true);
         }
         else
         {
@@ -347,11 +359,11 @@ public sealed class LanguageServer : IDisposable
         }
     }
 
-    private void UpdateDocumentAndSchedule(string path, int version, string text, bool immediate)
+    private void UpdateDocumentAndSchedule(string path, int version, string text, bool immediate, bool isSave = false)
     {
         lock (_scheduleLock)
         {
-            if (_documentVersions.TryGetValue(path, out int existing) && version < existing)
+            if (!isSave && _documentVersions.TryGetValue(path, out int existing) && version < existing)
                 return;
             _documentVersions[path] = version;
         }
@@ -362,6 +374,150 @@ public sealed class LanguageServer : IDisposable
 
         foreach (string projectId in _discovery.EnsureProjectsForDocument(path))
             ScheduleAnalysis(projectId, immediate);
+    }
+
+    private void HandleCancelRequest(JsonElement? paramsElement)
+    {
+        if (paramsElement is not { } p || !p.TryGetProperty("id", out var idProp))
+            return;
+        string key = idProp.ToString();
+        lock (_scheduleLock)
+        {
+            if (_requestCts.TryGetValue(key, out var cts))
+                cts.Cancel();
+        }
+    }
+
+    private void DispatchCancellableRequest(
+        JsonElement idElement,
+        JsonElement? paramsElement,
+        Func<JsonElement?, CancellationToken, Task<object?>> handler)
+    {
+        var idClone = idElement.Clone();
+        var paramsClone = paramsElement?.Clone();
+        string key = idClone.ToString();
+        var cts = new CancellationTokenSource();
+        lock (_scheduleLock)
+            _requestCts[key] = cts;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                object? result = await handler(paramsClone, cts.Token).ConfigureAwait(false);
+                if (cts.Token.IsCancellationRequested)
+                {
+                    await _transport.SendErrorAsync(idClone, LspConstants.ErrorRequestCancelled, "Request cancelled.").ConfigureAwait(false);
+                    return;
+                }
+                await _transport.SendResponseAsync(idClone, result).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                await _transport.SendErrorAsync(idClone, LspConstants.ErrorRequestCancelled, "Request cancelled.").ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log($"Request error: {ex}");
+                await _transport.SendErrorAsync(idClone, LspConstants.ErrorInternalError, ex.Message).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_scheduleLock)
+                    _requestCts.Remove(key);
+                cts.Dispose();
+            }
+        });
+    }
+
+    private async Task<object?> HandleCompletionAsync(JsonElement? paramsElement, CancellationToken cancellationToken)
+    {
+        if (paramsElement is not { } p)
+            return new CompletionList(false, []);
+        var request = p.Deserialize<CompletionParams>(JsonRpcTransport.JsonOptions);
+        if (request?.TextDocument is null)
+            return new CompletionList(false, []);
+        string? path = DocumentPositionConverter.UriToPath(request.TextDocument.Uri);
+        if (path is null)
+            return new CompletionList(false, []);
+
+        string projectId = SelectProjectForDocument(path);
+        var snapshot = await GetOrAnalyzeSnapshotAsync(projectId, cancellationToken).ConfigureAwait(false);
+        if (snapshot is null)
+            return new CompletionList(false, []);
+
+        int offset = PositionToOffset(snapshot, path, request.Position);
+        return IntelliSenseProvider.GetCompletions(snapshot, path, offset, request.Context?.TriggerCharacter);
+    }
+
+    private async Task<object?> HandleSignatureHelpAsync(JsonElement? paramsElement, CancellationToken cancellationToken)
+    {
+        if (paramsElement is not { } p)
+            return null;
+        var request = p.Deserialize<SignatureHelpParams>(JsonRpcTransport.JsonOptions);
+        if (request?.TextDocument is null)
+            return null;
+        string? path = DocumentPositionConverter.UriToPath(request.TextDocument.Uri);
+        if (path is null)
+            return null;
+
+        string projectId = SelectProjectForDocument(path);
+        var snapshot = await GetOrAnalyzeSnapshotAsync(projectId, cancellationToken).ConfigureAwait(false);
+        if (snapshot is null)
+            return null;
+
+        int offset = PositionToOffset(snapshot, path, request.Position);
+        return IntelliSenseProvider.GetSignatureHelp(snapshot, path, offset);
+    }
+
+    /// <summary>
+    /// Deterministic project selection: configured projects take precedence over
+    /// standalone projects; ties break lexicographically by canonical project ID.
+    /// </summary>
+    private string SelectProjectForDocument(string canonicalPath)
+    {
+        var projects = _discovery.EnsureProjectsForDocument(canonicalPath);
+        return projects
+            .OrderBy(id => _discovery.IsStandaloneProject(id) ? 1 : 0)
+            .ThenBy(id => id, StringComparer.Ordinal)
+            .First();
+    }
+
+    private async Task<AnalysisSnapshot?> GetOrAnalyzeSnapshotAsync(string projectId, CancellationToken cancellationToken)
+    {
+        lock (_scheduleLock)
+        {
+            if (_snapshotCache.TryGetValue(projectId, out var cached) && _workspace.IsCurrent(cached))
+                return cached;
+        }
+
+        try
+        {
+            var snapshot = await _workspace.AnalyzeProjectAsync(projectId, cancellationToken).ConfigureAwait(false);
+            if (_workspace.IsCurrent(snapshot))
+            {
+                lock (_scheduleLock)
+                    _snapshotCache[projectId] = snapshot;
+            }
+            return snapshot;
+        }
+        catch (KeyNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private static int PositionToOffset(AnalysisSnapshot snapshot, string canonicalPath, LspPosition position)
+    {
+        var module = snapshot.Graph.Modules.FirstOrDefault(m =>
+            string.Equals(m.Syntax.Source.Path, canonicalPath, StringComparison.Ordinal));
+        if (module is null)
+            return 0;
+        var source = module.Syntax.Source;
+        int line = Math.Clamp(position.Line, 0, source.LineStarts.Length - 1);
+        int lineStart = source.LineStarts[line];
+        int lineEnd = line + 1 < source.LineStarts.Length ? source.LineStarts[line + 1] : source.Length;
+        return Math.Clamp(lineStart + Math.Max(0, position.Character), lineStart, lineEnd);
     }
 
     private void ScheduleAnalysis(string projectId, bool immediate)
@@ -390,6 +546,9 @@ public sealed class LanguageServer : IDisposable
                 if (cts.Token.IsCancellationRequested || !_workspace.IsCurrent(snapshot))
                     return;
 
+                lock (_scheduleLock)
+                    _snapshotCache[projectId] = snapshot;
+
                 var participants = snapshot.Graph.Modules
                     .Select(m => m.Syntax.Source.Path)
                     .Where(p => !string.IsNullOrWhiteSpace(p))
@@ -397,7 +556,7 @@ public sealed class LanguageServer : IDisposable
                     .ToList();
                 _discovery.UpdateParticipants(projectId, participants);
 
-                await _diagnostics.ReplaceProjectDiagnosticsAsync(projectId, snapshot.Semantics.Diagnostics, participants)
+                await _diagnostics.ReplaceProjectDiagnosticsAsync(projectId, snapshot.Version, snapshot.Semantics.Diagnostics, participants)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -437,6 +596,8 @@ public sealed class LanguageServer : IDisposable
                 cts.Dispose();
             }
             _pendingAnalyses.Clear();
+            foreach (var cts in _requestCts.Values)
+                cts.Cancel();
         }
     }
 

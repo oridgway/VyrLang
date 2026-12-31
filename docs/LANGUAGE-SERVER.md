@@ -5,15 +5,56 @@ standard input/output using `Content-Length` framed JSON-RPC 2.0 (`System.Text.J
 zero external NuGet dependencies beyond `Vyr.Compiler`). All diagnostic logs go
 to `stderr` and never contaminate the protocol stream.
 
-## Capabilities advertised in C-017D
+## Capabilities advertised in C-017E
 
 - `positionEncoding`: `"utf-16"` (exact 1:1 match with `SourceText.GetLinePosition`).
 - `textDocumentSync`: open/close, full-document change (`1`), save with text.
 - `workspace.workspaceFolders`: supported with change notifications.
+- `completionProvider`: trigger characters `.`, `[`, `"`, `/`, `:`.
+- `signatureHelpProvider`: trigger characters `(`, `,`.
 - Server-to-client `textDocument/publishDiagnostics`.
 
-Autocomplete, signature help, hover, navigation, find references and semantic
-highlighting are intentionally **not** advertised until **C-017E/F**.
+Hover, go to definition, find references, document outlines and semantic
+highlighting remain deferred until **C-017F**.
+
+## IntelliSense and signature help (C-017E)
+
+- **Snapshot management**: `LanguageServer` caches the latest
+  `AnalysisSnapshot` per project and reuses it whenever
+  `CompilerWorkspace.IsCurrent(cached)` holds; otherwise it runs fresh
+  non-blocking analysis with `$/cancelRequest` support.
+- **Multi-project selection policy**: when a document participates in more
+  than one project, configured projects take precedence over standalone
+  projects, with ties broken lexicographically (`StringComparer.Ordinal`).
+- **Canonical member identity (C-017B follow-up)**: `SemanticModel.GetMembers`
+  and `GetMembersByIdentity` key members by canonical `ClassSymbol` /
+  `NominalTypeSymbol` reference identity, walk inheritance (`Base` and
+  `DirectInterfaces`), enforce `public`/`protected`/`private` visibility using
+  canonical enclosing type identity, and support static-vs-instance filtering.
+- **C-017D follow-ups**:
+  - `didSave` preserves client-supplied document versions without inventing
+    synthetic versions.
+  - `DiagnosticPublisher` rejects out-of-order stale snapshot publications
+    (`version < lastPublishedVersion`).
+  - `CompilerWorkspace` tracks discovered participating paths per project and
+    only invalidates projects that include the changed document (or whose
+    participants have not yet been discovered).
+- **Completion contexts**: import paths & source roots, import exported symbol
+  lists, member access (static qualifiers, instance receivers, array/slice/string
+  intrinsics), definition modifier lists (`[...]`), type annotations, and
+  general lexical scope (preserving import aliases).
+- **Signature help**: static/instance/interface methods and constructors with
+  parameter names/types, return type, `voidable`/`failable` flags, leading
+  `/** ... */` doc comments, and active parameter tracking across nested and
+  incomplete calls.
+
+## Known limitations
+
+- Full-document synchronization is used (`TextDocumentSyncKind.Full`).
+- Development launches use `dotnet src/Vyr.LanguageServer/bin/Release/net10.0/Vyr.LanguageServer.dll`;
+  self-contained distribution and VSIX packaging remain assigned to **C-017H**.
+- The recorded C-017B forward-reference occurrence-index fix remains assigned
+  to **C-017F**.
 
 ## Architecture
 
