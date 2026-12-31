@@ -736,8 +736,8 @@ conformance.
 | C-016B | Frontend diagnostics, mixed configuration-dependent aspects, recovery and vector traceability | Complete (A-01, A-10, A-12 closed; A-07 and frontend A-03 expanded; 651/651 toolchain suite pass) |
 | C-016C | Representation, native ABI, section placement and linker contracts | Complete (A-02 and A-13 closed; A-09 closed for pure native-boundary libraries; A-06 ABI expanded; 671/671 toolchain suite pass) |
 | C-016D | Runtime interactions, cleanup, floating point and optimization | Complete (A-11 closed; A-03/A-04/A-06 runtime & FP expanded; A-09 multi-graph residual preserved; 686/686 toolchain suite pass) |
-| C-016E | Physical memory, interrupt, ABI and platform qualification | Witnesses ready (4 new Teensy 4.1 O0/O2 harnesses built/inspected; 695/695 suite pass; awaiting owner flash; A-09 multi-graph deferred to C-019) |
-| C-016F | Integrated closure, practical workload performance and beta readiness | Planned |
+| C-016E | Physical memory, interrupt, ABI and platform qualification | Verified on physical Teensy 4.1 (all 8 O0/O2 images solid orange; `irq-fpu` re-verified after `Atomic<boolean>.load` fix; `A-09` multi-graph deferred to C-019) |
+| C-016F | Integrated closure, practical workload performance and beta readiness | Benchmark firmware ready (`examples/teensy41-benchmarks`, `docs/BENCHMARKS.md`, 697/697 suite pass; awaiting owner LED frame measurements) |
 
 The first bounded continuation reviewed CV-01–CV-10 against normative
 clauses, implementation paths and actual test inputs/assertions. Its 383

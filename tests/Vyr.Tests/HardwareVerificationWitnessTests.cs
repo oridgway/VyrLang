@@ -118,6 +118,51 @@ public sealed class HardwareVerificationWitnessTests : IDisposable
 
     // CV-37 ABI-R04 / CV-60.1 FR-TYPE-09: address-zero object mapping rejected;
     // passive raw address zero remains eligible.
+    [Theory(Skip = SkipReason, SkipType = typeof(ToolchainFixtureTests), SkipUnless = nameof(ToolchainFixtureTests.Enabled))]
+    [InlineData(OptimizationLevel.O2)]
+    [InlineData(OptimizationLevel.O0)]
+    public async Task BenchmarkFirmwareBuildsLinksAndMatchesStaticContracts(OptimizationLevel optimization)
+    {
+        var root = RepoRoot();
+        var benchDir = Path.Combine(root, "examples", "teensy41-benchmarks");
+        var platformDir = Path.Combine(root, "platforms", "teensy41");
+        var outDir = Path.Combine(_workspace.FullName, $"bench-{optimization}");
+        Directory.CreateDirectory(outDir);
+
+        var config = new CompilationConfiguration
+        {
+            Optimization = optimization,
+            Output = OutputKind.Firmware,
+            ArtifactDirectory = outDir,
+            LinkerScript = Path.Combine(platformDir, "smoke.ld"),
+            NativeInputs = [Path.Combine(platformDir, "boot.S"), Path.Combine(platformDir, "startup.S")],
+        };
+        var toolchain = await new CompilationDriver(config).InspectToolchainAsync(Cancellation);
+        string cObj = Path.Combine(outDir, "bench_c.o");
+        await Run(toolchain, "clang", "--target=thumbv7em-unknown-none-eabihf", "-mcpu=cortex-m7",
+            "-mthumb", "-mfpu=fpv5-d16", "-mfloat-abi=hard", "-ffreestanding", "-fno-unwind-tables",
+            "-fno-asynchronous-unwind-tables", "-ffp-contract=off", $"-{optimization}", "-c",
+            Path.Combine(benchDir, "bench_c.c"), "-o", cObj);
+        config = config with { NativeInputs = [.. config.NativeInputs, cObj] };
+
+        var source = Assert.IsType<SourceText>(SourceText.ReadFile(Path.Combine(benchDir, "main.vyr")).Source);
+        var result = await new CompilationDriver(config).BuildSourceAsync(source, Cancellation);
+        SemanticTests.Valid(result.Semantics);
+        var native = Assert.IsType<IrBuildResult>(result.Native);
+        Assert.True(native.Success, string.Join(Environment.NewLine, native.Diagnostics));
+        var firmware = Assert.IsType<FirmwareImage>(native.Firmware);
+        Assert.EndsWith(":00000001FF", firmware.Hex.TrimEnd());
+
+        string elf = Path.Combine(native.ArtifactDirectory!, "firmware.elf");
+        Assert.Empty((await Run(toolchain, "llvm-nm", "--undefined-only", elf)).Trim());
+        var symbols = await Run(toolchain, "llvm-nm", "--defined-only", elf);
+        Assert.DoesNotContain("__atomic_", symbols);
+        foreach (var sym in new[] { "c_bench_int", "c_bench_fp", "c_bench_fir", "c_bench_mix", "c_bench_slice", "c_bench_dispatch", "c_bench_atomic" })
+            Assert.Contains(sym, symbols);
+        var disassembly = await Run(toolchain, "llvm-objdump", "-d", "--mcpu=cortex-m7", "--mattr=+fp-armv8d16", elf);
+        Assert.DoesNotContain("\twfi\n", disassembly, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void AddressZeroRawMappingAcceptedAndClassObjectCastRejected()
     {

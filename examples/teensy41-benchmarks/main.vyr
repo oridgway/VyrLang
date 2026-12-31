@@ -1,0 +1,522 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// C-016F Teensy 4.1 Vyr vs Clang C DWT CYCCNT benchmark suite.
+// Reports results continuously over Teensy pins 0–3 (hex nibble) and pin 13 (strobe).
+// No USB stack, UART driver or external hardware dependencies.
+//
+// Pin mux / fast GPIO mapping (verified against i.MX RT1062 RM):
+//   Pin 0 = GPIO_AD_B0_03 (MUX 0x401F80C8, PAD 0x401F82B8) -> GPIO6_IO03 (0x42000000, bit 3)
+//   Pin 1 = GPIO_AD_B0_02 (MUX 0x401F80C4, PAD 0x401F82B4) -> GPIO6_IO02 (0x42000000, bit 2)
+//   Pin 2 = GPIO_EMC_04   (MUX 0x401F8024, PAD 0x401F8214) -> GPIO9_IO04 (0x4200C000, bit 4)
+//   Pin 3 = GPIO_EMC_05   (MUX 0x401F8028, PAD 0x401F8218) -> GPIO9_IO05 (0x4200C000, bit 5)
+//   Pin 13 = GPIO_B0_03   (MUX 0x401F8148, PAD 0x401F8338) -> GPIO7_IO03 (0x42004000, bit 3)
+
+interface Op {
+    function apply(state: u32, x: u32): u32;
+}
+
+class OpAdd implements Op {
+    public function apply(state: u32, x: u32): u32 { return state + x * 3 + 1; }
+}
+
+class OpXor implements Op {
+    public function apply(state: u32, x: u32): u32 { return (state ^ (x + 7)) * 5; }
+}
+
+class[static] Bench {
+    private var firIn: Array<f32>[64] = uninitialized;
+    private var firCoeff: Array<f32>[16] = uninitialized;
+    private var firOutVyr: Array<f32>[64] = uninitialized;
+    private var firOutC: Array<f32>[64] = uninitialized;
+
+    private var mixC0: Array<f32>[64] = uninitialized;
+    private var mixC1: Array<f32>[64] = uninitialized;
+    private var mixC2: Array<f32>[64] = uninitialized;
+    private var mixC3: Array<f32>[64] = uninitialized;
+    private var mixLVyr: Array<f32>[64] = uninitialized;
+    private var mixRVyr: Array<f32>[64] = uninitialized;
+    private var mixLC: Array<f32>[64] = uninitialized;
+    private var mixRC: Array<f32>[64] = uninitialized;
+
+    private var sliceData: Array<u32>[128] = uninitialized;
+    private var atomicCellVyr: u32 = 0;
+    private var atomicCellC: u32 = 0;
+
+    // Report storage: 8 frames (ID 0 = overhead calibration, ID 1–7 = benchmarks).
+    private var repId: Array<u8>[8] = uninitialized;
+    private var repStatus: Array<u8>[8] = uninitialized;
+    private var repC: Array<u32>[8] = uninitialized;
+    private var repVyr: Array<u32>[8] = uninitialized;
+    private var repPct: Array<u16>[8] = uninitialized;
+    private var repSum: Array<u8>[8] = uninitialized;
+
+    private var samplesC: Array<u32>[9] = uninitialized;
+    private var samplesVyr: Array<u32>[9] = uninitialized;
+
+    private function[extern: "c_bench_int"] cInt(seed: u32): u32;
+    private function[extern: "c_bench_fp"] cFp(seed: f32): f32;
+    private function[extern: "c_bench_fir"] cFir(input: address, coeffs: address, output: address): f32;
+    private function[extern: "c_bench_mix"] cMix(
+        c0: address, c1: address, c2: address, c3: address,
+        g0: f32, g1: f32, g2: f32, g3: f32,
+        outL: address, outR: address): f32;
+    private function[extern: "c_bench_slice"] cSlice(data: address, len: u32, seed: u32): u32;
+    private function[extern: "c_bench_dispatch"] cDispatch(seed: u32, selector: u32): u32;
+    private function[extern: "c_bench_atomic"] cAtomic(cell: address, count: u32): u32;
+
+    private function enableDwt(): void {
+        var demcr: writable volatile u32 = writable volatile u32 at ((0xE000EDFC as usize) as address);
+        var dwtCtrl: writable volatile u32 = writable volatile u32 at ((0xE0001000 as usize) as address);
+        demcr = demcr | 0x01000000; // TRCENA
+        dwtCtrl = dwtCtrl | 1;      // CYCCNTENA
+        asm clobber("memory") { dsb sy; isb sy }
+    }
+
+    private function readCycles(): u32 {
+        var cyccnt: view volatile u32 = view volatile u32 at ((0xE0001004 as usize) as address);
+        return cyccnt;
+    }
+
+    // Benchmark 1: Integer arithmetic
+    private function vyrInt(seed: u32): u32 {
+        var x: u32 = seed;
+        var acc: u32 = 0;
+        var i: u32 = 0;
+        while (i < 128) {
+            x = x * 1664525 + 1013904223;
+            acc = acc + (x ^ (x >> 13));
+            i = i + 1;
+        }
+        return acc;
+    }
+
+    // Benchmark 2: Floating-point arithmetic (strict IEEE, no contraction)
+    private function vyrFp(seed: f32): f32 {
+        var x: f32 = seed;
+        var acc: f32 = 0.0;
+        var i: u32 = 0;
+        while (i < 64) {
+            var y: f32 = x * 0.99123;
+            x = y + 0.015625;
+            acc = acc + x;
+            i = i + 1;
+        }
+        return acc;
+    }
+
+    // Benchmark 3: 16-tap FIR filter
+    private function vyrFir(): f32 {
+        var sum: f32 = 0.0;
+        var n: usize = 0;
+        while (n < 64) {
+            var acc: f32 = 0.0;
+            var k: usize = 0;
+            while (k < 16) {
+                var idx: usize = (n + 64 - k) & 63;
+                acc = acc + Bench.firIn[idx] * Bench.firCoeff[k];
+                k = k + 1;
+            }
+            Bench.firOutVyr[n] = acc;
+            sum = sum + acc;
+            n = n + 1;
+        }
+        return sum;
+    }
+
+    // Benchmark 4: 4-channel audio mix into stereo
+    private function vyrMix(g0: f32, g1: f32, g2: f32, g3: f32): f32 {
+        var checksum: f32 = 0.0;
+        var i: usize = 0;
+        while (i < 64) {
+            var l: f32 = Bench.mixC0[i] * g0 + Bench.mixC2[i] * g2;
+            var r: f32 = Bench.mixC1[i] * g1 + Bench.mixC3[i] * g3;
+            Bench.mixLVyr[i] = l;
+            Bench.mixRVyr[i] = r;
+            checksum = checksum + l + r;
+            i = i + 1;
+        }
+        return checksum;
+    }
+
+    // Benchmark 5: Array / slice traversal
+    private function vyrSlice(data: view Slice<u32>, seed: u32): u32 {
+        var acc: u32 = seed;
+        var i: usize = 0;
+        var len: usize = data.LENGTH;
+        while (i < len) {
+            acc = acc + data[i] + (i as u32);
+            i = i + 1;
+        }
+        return acc;
+    }
+
+    // Benchmark 6: Interface dispatch
+    private function vyrDispatch(op0: Op, op1: Op, seed: u32, selector: u32): u32 {
+        var state: u32 = seed;
+        var i: u32 = 0;
+        while (i < 64) {
+            if (((i + selector) & 1) == 0) {
+                state = op0.apply(state, i);
+            } else {
+                state = op1.apply(state, i);
+            }
+            i = i + 1;
+        }
+        return state;
+    }
+
+    // Benchmark 7: Native atomics
+    private function vyrAtomic(count: u32): u32 {
+        var i: u32 = 0;
+        while (i < count) {
+            var prev: u32 = Atomic<u32>.fetchAdd(Bench.atomicCellVyr, 1, MemoryOrder.relaxed);
+            discard Atomic<u32>.compareExchange(Bench.atomicCellVyr, prev + 1, prev + 1, MemoryOrder.acqRel);
+            i = i + 1;
+        }
+        return Atomic<u32>.load(Bench.atomicCellVyr, MemoryOrder.relaxed);
+    }
+
+    private function median9C(): u32 {
+        var i: usize = 0;
+        while (i < 9) {
+            var j: usize = i + 1;
+            while (j < 9) {
+                if (Bench.samplesC[j] < Bench.samplesC[i]) {
+                    var t: u32 = Bench.samplesC[i];
+                    Bench.samplesC[i] = Bench.samplesC[j];
+                    Bench.samplesC[j] = t;
+                }
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+        return Bench.samplesC[4];
+    }
+
+    private function median9Vyr(): u32 {
+        var i: usize = 0;
+        while (i < 9) {
+            var j: usize = i + 1;
+            while (j < 9) {
+                if (Bench.samplesVyr[j] < Bench.samplesVyr[i]) {
+                    var t: u32 = Bench.samplesVyr[i];
+                    Bench.samplesVyr[i] = Bench.samplesVyr[j];
+                    Bench.samplesVyr[j] = t;
+                }
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+        return Bench.samplesVyr[4];
+    }
+
+    private function record(idx: usize, id: u8, status: u8, cCycles: u32, vyrCycles: u32): void {
+        Bench.repId[idx] = id;
+        Bench.repStatus[idx] = status;
+        Bench.repC[idx] = cCycles;
+        Bench.repVyr[idx] = vyrCycles;
+        var pct: u16 = 0;
+        if (cCycles != 0) {
+            var scaled: u32 = (vyrCycles * 100) / cCycles;
+            pct = scaled > 65535 ? 65535 : u16.truncate(scaled);
+        }
+        Bench.repPct[idx] = pct;
+        var cs: u8 = id ^ status;
+        cs = cs ^ u8.truncate(cCycles >> 24) ^ u8.truncate(cCycles >> 16) ^ u8.truncate(cCycles >> 8) ^ u8.truncate(cCycles);
+        cs = cs ^ u8.truncate(vyrCycles >> 24) ^ u8.truncate(vyrCycles >> 16) ^ u8.truncate(vyrCycles >> 8) ^ u8.truncate(vyrCycles);
+        cs = cs ^ u8.truncate(pct >> 8) ^ u8.truncate(pct);
+        Bench.repSum[idx] = cs;
+    }
+
+    private function initData(): void {
+        var i: usize = 0;
+        while (i < 64) {
+            var f: f32 = (i as f32) * 0.03125 - 0.5;
+            Bench.firIn[i] = f;
+            Bench.mixC0[i] = f;
+            Bench.mixC1[i] = -f;
+            Bench.mixC2[i] = f * 0.5;
+            Bench.mixC3[i] = f * 0.25;
+            i = i + 1;
+        }
+        i = 0;
+        while (i < 16) {
+            Bench.firCoeff[i] = 0.0625;
+            i = i + 1;
+        }
+        i = 0;
+        while (i < 128) {
+            Bench.sliceData[i] = (i as u32) * 37 + 11;
+            i = i + 1;
+        }
+    }
+
+    private function delay(count: u32): void {
+        var i: u32 = 0;
+        while (i < count) {
+            asm clobber("memory") { nop }
+            i = i + 1;
+        }
+    }
+
+    private function initLeds(): void {
+        // Pins 0 (GPIO6_IO03) and 1 (GPIO6_IO02)
+        var mux0: writable volatile u32 = writable volatile u32 at ((0x401F80C8 as usize) as address);
+        var pad0: writable volatile u32 = writable volatile u32 at ((0x401F82B8 as usize) as address);
+        var mux1: writable volatile u32 = writable volatile u32 at ((0x401F80C4 as usize) as address);
+        var pad1: writable volatile u32 = writable volatile u32 at ((0x401F82B4 as usize) as address);
+        var gpr26: writable volatile u32 = writable volatile u32 at ((0x400AC068 as usize) as address);
+        mux0 = 5; pad0 = 0x38;
+        mux1 = 5; pad1 = 0x38;
+        gpr26 = gpr26 | 0x0000000C; // bits 2 & 3 -> GPIO6
+        var g6dir: writable volatile u32 = writable volatile u32 at ((0x42000004 as usize) as address);
+        var g6clr: writable volatile u32 = writable volatile u32 at ((0x42000088 as usize) as address);
+        g6clr = 0x0C;
+        g6dir = g6dir | 0x0C;
+
+        // Pins 2 (GPIO9_IO04) and 3 (GPIO9_IO05)
+        var mux2: writable volatile u32 = writable volatile u32 at ((0x401F8024 as usize) as address);
+        var pad2: writable volatile u32 = writable volatile u32 at ((0x401F8214 as usize) as address);
+        var mux3: writable volatile u32 = writable volatile u32 at ((0x401F8028 as usize) as address);
+        var pad3: writable volatile u32 = writable volatile u32 at ((0x401F8218 as usize) as address);
+        var gpr29: writable volatile u32 = writable volatile u32 at ((0x400AC074 as usize) as address);
+        mux2 = 5; pad2 = 0x38;
+        mux3 = 5; pad3 = 0x38;
+        gpr29 = gpr29 | 0x00000030; // bits 4 & 5 -> GPIO9
+        var g9dir: writable volatile u32 = writable volatile u32 at ((0x4200C004 as usize) as address);
+        var g9clr: writable volatile u32 = writable volatile u32 at ((0x4200C088 as usize) as address);
+        g9clr = 0x30;
+        g9dir = g9dir | 0x30;
+    }
+
+    private function setDataBus(nibble: u8): void {
+        var g6set: writable volatile u32 = writable volatile u32 at ((0x42000084 as usize) as address);
+        var g6clr: writable volatile u32 = writable volatile u32 at ((0x42000088 as usize) as address);
+        var g9set: writable volatile u32 = writable volatile u32 at ((0x4200C084 as usize) as address);
+        var g9clr: writable volatile u32 = writable volatile u32 at ((0x4200C088 as usize) as address);
+        if ((nibble & 1) != 0) { g6set = 8; } else { g6clr = 8; } // Pin 0
+        if ((nibble & 2) != 0) { g6set = 4; } else { g6clr = 4; } // Pin 1
+        if ((nibble & 4) != 0) { g9set = 16; } else { g9clr = 16; } // Pin 2
+        if ((nibble & 8) != 0) { g9set = 32; } else { g9clr = 32; } // Pin 3
+    }
+
+    private function setStrobe(active: boolean): void {
+        var g7set: writable volatile u32 = writable volatile u32 at ((0x42004084 as usize) as address);
+        var g7clr: writable volatile u32 = writable volatile u32 at ((0x42004088 as usize) as address);
+        if (active) { g7set = 8; } else { g7clr = 8; } // Pin 13
+    }
+
+    private function sendNibble(nibble: u8): void {
+        Bench.setDataBus(nibble & 0x0F);
+        Bench.setStrobe(true);
+        Bench.delay(8000000); // ~550 ms hold at ROM clock settings
+        Bench.setStrobe(false);
+        Bench.setDataBus(0);
+        Bench.delay(3500000); // ~250 ms dark gap
+    }
+
+    private function sendByte(b: u8): void {
+        Bench.sendNibble((b >> 4) & 0x0F);
+        Bench.sendNibble(b & 0x0F);
+    }
+
+    private function sendU16(v: u16): void {
+        Bench.sendByte(u8.truncate(v >> 8));
+        Bench.sendByte(u8.truncate(v));
+    }
+
+    private function sendU32(v: u32): void {
+        Bench.sendByte(u8.truncate(v >> 24));
+        Bench.sendByte(u8.truncate(v >> 16));
+        Bench.sendByte(u8.truncate(v >> 8));
+        Bench.sendByte(u8.truncate(v));
+    }
+
+    private function sendFrameStart(): void {
+        var k: u32 = 0;
+        while (k < 3) {
+            Bench.setDataBus(0x0F);
+            Bench.setStrobe(true);
+            Bench.delay(2500000);
+            Bench.setDataBus(0);
+            Bench.setStrobe(false);
+            Bench.delay(2500000);
+            k = k + 1;
+        }
+        Bench.delay(6000000);
+    }
+
+    private function reportAllForever(): never {
+        Bench.initLeds();
+        while (true) {
+            var idx: usize = 0;
+            while (idx < 8) {
+                Bench.sendFrameStart();
+                Bench.sendByte(Bench.repId[idx]);
+                Bench.sendByte(Bench.repStatus[idx]);
+                Bench.sendU32(Bench.repC[idx]);
+                Bench.sendU32(Bench.repVyr[idx]);
+                Bench.sendU16(Bench.repPct[idx]);
+                Bench.sendByte(Bench.repSum[idx]);
+                Bench.delay(12000000);
+                idx = idx + 1;
+            }
+        }
+    }
+
+    public function[entry] run(): never {
+        // Keep interrupts disabled during deterministic benchmarking.
+        asm clobber("memory") { cpsid i }
+        Bench.enableDwt();
+        Bench.initData();
+
+        // Runtime-dependent seed derived from DWT CYCCNT prevents folding.
+        var seed: u32 = Bench.readCycles() | 1;
+        var fseed: f32 = ((seed & 0xFF) as f32) * 0.00390625 + 0.125;
+
+        // ID 0: DWT empty measurement overhead calibration
+        var t0: u32 = 0;
+        var t1: u32 = 0;
+        var iter: usize = 0;
+        while (iter < 9) {
+            t0 = Bench.readCycles();
+            t1 = Bench.readCycles();
+            Bench.samplesC[iter] = t1 - t0;
+            Bench.samplesVyr[iter] = t1 - t0;
+            iter = iter + 1;
+        }
+        Bench.record(0, 0, 0, Bench.median9C(), Bench.median9Vyr());
+
+        // ID 1: Integer arithmetic
+        var sinkC: u32 = Bench.cInt(seed);
+        var sinkV: u32 = Bench.vyrInt(seed);
+        var status: u8 = sinkC == sinkV ? 0 : 1;
+        iter = 0;
+        while (iter < 9) {
+            if ((iter & 1) == 0) {
+                t0 = Bench.readCycles(); sinkV = Bench.vyrInt(seed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cInt(seed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+            } else {
+                t0 = Bench.readCycles(); sinkC = Bench.cInt(seed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrInt(seed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+            }
+            iter = iter + 1;
+        }
+        Bench.record(1, 1, status, Bench.median9C(), Bench.median9Vyr());
+
+        // ID 2: Floating-point arithmetic
+        var fC: f32 = Bench.cFp(fseed);
+        var fV: f32 = Bench.vyrFp(fseed);
+        status = u32.reinterpret(fC) == u32.reinterpret(fV) ? 0 : 2;
+        iter = 0;
+        while (iter < 9) {
+            if ((iter & 1) == 0) {
+                t0 = Bench.readCycles(); fV = Bench.vyrFp(fseed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fC = Bench.cFp(fseed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+            } else {
+                t0 = Bench.readCycles(); fC = Bench.cFp(fseed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fV = Bench.vyrFp(fseed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+            }
+            iter = iter + 1;
+        }
+        Bench.record(2, 2, status, Bench.median9C(), Bench.median9Vyr());
+
+        // ID 3: FIR filter
+        fC = Bench.cFir(addr Bench.firIn, addr Bench.firCoeff, addr Bench.firOutC);
+        fV = Bench.vyrFir();
+        status = u32.reinterpret(fC) == u32.reinterpret(fV) ? 0 : 3;
+        iter = 0;
+        while (iter < 9) {
+            if ((iter & 1) == 0) {
+                t0 = Bench.readCycles(); fV = Bench.vyrFir(); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fC = Bench.cFir(addr Bench.firIn, addr Bench.firCoeff, addr Bench.firOutC); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+            } else {
+                t0 = Bench.readCycles(); fC = Bench.cFir(addr Bench.firIn, addr Bench.firCoeff, addr Bench.firOutC); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fV = Bench.vyrFir(); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+            }
+            iter = iter + 1;
+        }
+        Bench.record(3, 3, status, Bench.median9C(), Bench.median9Vyr());
+
+        // ID 4: Multichannel audio mix
+        fC = Bench.cMix(addr Bench.mixC0, addr Bench.mixC1, addr Bench.mixC2, addr Bench.mixC3, 0.5, 0.25, 0.75, 0.125, addr Bench.mixLC, addr Bench.mixRC);
+        fV = Bench.vyrMix(0.5, 0.25, 0.75, 0.125);
+        status = u32.reinterpret(fC) == u32.reinterpret(fV) ? 0 : 4;
+        iter = 0;
+        while (iter < 9) {
+            if ((iter & 1) == 0) {
+                t0 = Bench.readCycles(); fV = Bench.vyrMix(0.5, 0.25, 0.75, 0.125); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fC = Bench.cMix(addr Bench.mixC0, addr Bench.mixC1, addr Bench.mixC2, addr Bench.mixC3, 0.5, 0.25, 0.75, 0.125, addr Bench.mixLC, addr Bench.mixRC); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+            } else {
+                t0 = Bench.readCycles(); fC = Bench.cMix(addr Bench.mixC0, addr Bench.mixC1, addr Bench.mixC2, addr Bench.mixC3, 0.5, 0.25, 0.75, 0.125, addr Bench.mixLC, addr Bench.mixRC); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fV = Bench.vyrMix(0.5, 0.25, 0.75, 0.125); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+            }
+            iter = iter + 1;
+        }
+        Bench.record(4, 4, status, Bench.median9C(), Bench.median9Vyr());
+
+        // ID 5: Array / slice traversal
+        sinkC = Bench.cSlice(addr Bench.sliceData, 128, seed);
+        sinkV = Bench.vyrSlice(view Bench.sliceData[0..128], seed);
+        status = sinkC == sinkV ? 0 : 5;
+        iter = 0;
+        while (iter < 9) {
+            if ((iter & 1) == 0) {
+                t0 = Bench.readCycles(); sinkV = Bench.vyrSlice(view Bench.sliceData[0..128], seed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cSlice(addr Bench.sliceData, 128, seed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+            } else {
+                t0 = Bench.readCycles(); sinkC = Bench.cSlice(addr Bench.sliceData, 128, seed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrSlice(view Bench.sliceData[0..128], seed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+            }
+            iter = iter + 1;
+        }
+        Bench.record(5, 5, status, Bench.median9C(), Bench.median9Vyr());
+
+        // ID 6: Virtual/interface dispatch vs indirect C function pointer
+        var impl0 = new OpAdd();
+        var impl1 = new OpXor();
+        sinkC = Bench.cDispatch(seed, seed & 1);
+        sinkV = Bench.vyrDispatch(impl0, impl1, seed, seed & 1);
+        status = sinkC == sinkV ? 0 : 6;
+        iter = 0;
+        while (iter < 9) {
+            if ((iter & 1) == 0) {
+                t0 = Bench.readCycles(); sinkV = Bench.vyrDispatch(impl0, impl1, seed, seed & 1); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cDispatch(seed, seed & 1); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+            } else {
+                t0 = Bench.readCycles(); sinkC = Bench.cDispatch(seed, seed & 1); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrDispatch(impl0, impl1, seed, seed & 1); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+            }
+            iter = iter + 1;
+        }
+        Bench.record(6, 6, status, Bench.median9C(), Bench.median9Vyr());
+
+        // ID 7: Native atomics
+        Atomic<u32>.store(Bench.atomicCellC, 0, MemoryOrder.relaxed);
+        Atomic<u32>.store(Bench.atomicCellVyr, 0, MemoryOrder.relaxed);
+        sinkC = Bench.cAtomic(addr Bench.atomicCellC, 64);
+        sinkV = Bench.vyrAtomic(64);
+        status = sinkC == sinkV ? 0 : 7;
+        iter = 0;
+        while (iter < 9) {
+            if ((iter & 1) == 0) {
+                Atomic<u32>.store(Bench.atomicCellVyr, 0, MemoryOrder.relaxed);
+                t0 = Bench.readCycles(); sinkV = Bench.vyrAtomic(64); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                Atomic<u32>.store(Bench.atomicCellC, 0, MemoryOrder.relaxed);
+                t0 = Bench.readCycles(); sinkC = Bench.cAtomic(addr Bench.atomicCellC, 64); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+            } else {
+                Atomic<u32>.store(Bench.atomicCellC, 0, MemoryOrder.relaxed);
+                t0 = Bench.readCycles(); sinkC = Bench.cAtomic(addr Bench.atomicCellC, 64); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                Atomic<u32>.store(Bench.atomicCellVyr, 0, MemoryOrder.relaxed);
+                t0 = Bench.readCycles(); sinkV = Bench.vyrAtomic(64); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+            }
+            iter = iter + 1;
+        }
+        Bench.record(7, 7, status, Bench.median9C(), Bench.median9Vyr());
+
+        Bench.reportAllForever();
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

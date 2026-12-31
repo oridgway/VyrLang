@@ -2929,10 +2929,34 @@ open until the project owner flashes them and reports pin 13 results.
 
 | Witness | Scope | Configurations | Physical status |
 |---|---|---|---|
-| [teensy41-irq-fpu](../examples/teensy41-irq-fpu/README.md) | Nested PendSV/SysTick, `PRIMASK` save/restore, `FPSCR` strict preservation, VFP stacking, bounded atomics (`HW-IRQ-01/03`, `AT-22`, `FR-FP-01`) | O0, O2 | Pending owner flash |
-| [teensy41-dma-cache](../examples/teensy41-dma-cache/README.md) | On-chip i.MX RT1062 eDMA0 ch0 mem-to-mem OCRAM transfers, `DCCMVAC`/`DCIMVAC`, `DSB`/`ISB`, ping-pong halves, guard sentinels, reuse (`HW-DMA-01–03`, `X12`) | O0, O2 | Pending owner flash |
-| [teensy41-sections](../examples/teensy41-sections/README.md) | Custom `.custom_data`, `.custom_rodata`, `.custom_noinit` (`NOLOAD`), alignments 8/16/32, alternate DTCM descriptor metadata (`A-02`, `HW-BOOT-01`, `FR-STATIC-01/02`, `ABI-A10`) | O0, O2 | Pending owner flash |
-| [teensy41-runtime-mmio](../examples/teensy41-runtime-mmio/README.md) | Exact-width write-only MMIO, extended bidirectional Clang ABI (`vyr_hw_stress`/`c_abi_drive`), `A-11`, cross-feature aspects/defer/failure/signal, `A-10`/`A-12`, strict FP/FMA | O0, O2 | Pending owner flash |
+| [teensy41-irq-fpu](../examples/teensy41-irq-fpu/README.md) | Nested PendSV/SysTick, `PRIMASK` save/restore, `FPSCR` strict preservation, VFP stacking, bounded atomics (`HW-IRQ-01/03`, `AT-22`, `FR-FP-01`) | O0, O2 | **Pass** (owner confirmed solid orange; re-verified after `Atomic<boolean>.load(Main.inPendSv, MemoryOrder.relaxed)` fix) |
+| [teensy41-dma-cache](../examples/teensy41-dma-cache/README.md) | On-chip i.MX RT1062 eDMA0 ch0 mem-to-mem OCRAM transfers, `DCCMVAC`/`DCIMVAC`, `DSB`/`ISB`, ping-pong halves, guard sentinels, reuse (`HW-DMA-01–03`, `X12`) | O0, O2 | **Pass** (owner confirmed solid orange) |
+| [teensy41-sections](../examples/teensy41-sections/README.md) | Custom `.custom_data`, `.custom_rodata`, `.custom_noinit` (`NOLOAD`), alignments 8/16/32, alternate DTCM descriptor metadata (`A-02`, `HW-BOOT-01`, `FR-STATIC-01/02`, `ABI-A10`) | O0, O2 | **Pass** (owner confirmed solid orange) |
+| [teensy41-runtime-mmio](../examples/teensy41-runtime-mmio/README.md) | Exact-width write-only MMIO, extended bidirectional Clang ABI (`vyr_hw_stress`/`c_abi_drive`), `A-11`, cross-feature aspects/defer/failure/signal, `A-10`/`A-12`, strict FP/FMA | O0, O2 | **Pass** (owner confirmed solid orange) |
+
+**Documented limits retained**: DMA/cache results cover the exercised OCRAM
+eDMA0 channel 0 configuration and explicit platform maintenance only; FPU
+context results cover nested PendSV/SysTick without a full RTOS scheduler;
+uninitialized storage preservation is verified for the custom linker/startup
+configuration exercised, not arbitrary power-loss/reset retention.
+
+## C-016F — Performance benchmarking and beta acceptance (firmware ready)
+
+Prepared on 31 December 2026. [examples/teensy41-benchmarks](../examples/teensy41-benchmarks/README.md)
+builds, links, verifies with LLVM, and passes static ELF inspection at O2 and
+O0 via `HardwareVerificationWitnessTests.BenchmarkFirmwareBuildsLinksAndMatchesStaticContracts`.
+Full methodology, verified Teensy 4.1 pin `0–3` / pin `13` LED nibble decoding
+protocol, worked example, and static ELF code-size analysis are recorded in
+[BENCHMARKS.md](BENCHMARKS.md). **No physical cycle counts are claimed until
+the project owner reports LED frame observations.**
+
+### Post-C-016F automated regression results
+
+| Check | Passed | Failed | Skipped | Warnings / errors |
+|---|---:|---:|---:|---|
+| Release build (`dotnet build Vyr.slnx -c Release --no-restore`) | Successful | 0 | — | 0 / 0 |
+| Default suite (`XDG_DATA_HOME=build/runtime-c012r dotnet test --solution Vyr.slnx -c Release --no-build`) | 607 | 0 | 90 | — |
+| Full LLVM/toolchain suite (`VYR_TEST_TOOLCHAIN=1 XDG_DATA_HOME=build/runtime-c012r dotnet test --solution Vyr.slnx -c Release --no-build`) | 697 | 0 | 0 | — |
 
 Compile-time address-zero rejection (`ABI-R04` / `FR-TYPE-09`) is covered by
 `HardwareVerificationWitnessTests.AddressZeroRawMappingAcceptedAndClassObjectCastRejected`.
