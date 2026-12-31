@@ -1,0 +1,9 @@
+{
+    "sources": ["main.vyr"],
+    "target": "teensy41",
+    "output": "Firmware",
+    "optimization": "O0",
+    "linkerScript": "../../platforms/teensy41/smoke.ld",
+    "nativeInputs": ["../../platforms/teensy41/boot.S", "startup_irq.S"],
+    "artifactDirectory": "../../build/teensy41-irq-fpu-O0"
+}

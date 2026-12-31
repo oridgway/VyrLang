@@ -1,0 +1,119 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// C-016E Teensy 4.1 MMIO, extended native ABI and C-016D runtime interaction witness.
+// Covers CV-52 HW-VOL-01–03, HW-ABI-02, CV-55/56, A-06, A-10, A-11, A-12.
+error Fault { Bad }
+
+aspect Wrap {
+    before(): u32 { Main.note(1); yield 7; }
+    after(state: u32): void { Main.note(state); }
+}
+
+class[static] Main {
+    private var trace: u32 = 0;
+    private var arrayCalls: u32 = 0;
+    private signal[capacity: 2] onDone();
+
+    public function note(d: u32): void { Main.trace = Main.trace * 10 + d; }
+    private function ping(): void { Main.note(9); }
+
+    private function[extern: "c_abi_drive"] cDrive(): i32;
+    private function[extern: "c_abi_cb"] cCb(x: i8, y: u16, z: i32, w: f32): i32;
+
+    public function[native: "vyr_hw_stress"] stress(
+        a: i8, b: u8, c: i16, d: u16,
+        e: i32, f: i32, g: i32, h: i32,
+        s0: f32, s1: f32, s2: f32, s3: f32,
+        s4: f32, s5: f32, s6: f32, s7: f32,
+        d0: f64, d1: f64, d2: f64, d3: f64,
+        stackArg: i32): i32 {
+        var sum: i32 = (a as i32) + (b as i32) + (c as i32) + (d as i32) +
+            e + f + g + h + stackArg +
+            ((s0 + s1 + s2 + s3 + s4 + s5 + s6 + s7) as i32) +
+            ((d0 + d1 + d2 + d3) as i32);
+        return sum + Main.cCb(a, d, stackArg, s0);
+    }
+
+    private function makeArray(): Array<u32>[2] {
+        Main.arrayCalls = Main.arrayCalls + 1;
+        return [1, 2];
+    }
+
+    private function[aspect: Wrap, failable: Fault] work(failNow: boolean): u32 {
+        defer Main.note(4);
+        Main.note(2);
+        if (failNow) {
+            defer Main.note(3);
+            fail Fault.Bad(55);
+        }
+        return 11;
+    }
+
+    private function[voidable] getNumber(): usize { return void; }
+    private function[voidable] resolveNumber(): usize {
+        return Main.getNumber() void { return 42; };
+    }
+    private function[voidable] cond(): boolean { return void; }
+
+    public function[entry] run(): i32 {
+        // 1. Exact-width write-only MMIO toggle on GPIO7 pin 13.
+        var drSet: writable volatile u32 = writable volatile u32 at ((0x42004084 as usize) as address);
+        var drClear: writable volatile u32 = writable volatile u32 at ((0x42004088 as usize) as address);
+        drSet = 8;
+        drClear = 8;
+
+        // 2. C-016C extended bidirectional native ABI stress.
+        if (Main.cDrive() != 100183) { return 1; }
+
+        // 3. C-016D A-11 effectful fixed array property receiver evaluation.
+        var len: usize = Main.makeArray().LENGTH;
+        var sz: usize = Main.makeArray().SIZE;
+        var al: usize = Main.makeArray().ALIGNMENT;
+        if (len != 2 || sz != 8 || al != 4 || Main.arrayCalls != 3) { return 2; }
+
+        // 4. C-016D cross-feature aspects + defer + failure + signal.
+        Main.onDone.add(Main.ping) failed { return 3; };
+        Main.trace = 0;
+        var ok: u32 = Main.work(false) failed { return 4; };
+        if (ok != 11 || Main.trace != 1247) { return 5; }
+        Main.trace = 0;
+        var fb: u32 = Main.work(true) failed (e) {
+            if (e.data != 55) { return 6; }
+            Main.note(8);
+            yield 99;
+        };
+        if (fb != 99 || Main.trace != 123478) { return 7; }
+        Main.trace = 0;
+        Main.onDone.emit();
+        if (Main.trace != 9) { return 8; }
+
+        // 5. A-10 & A-12 valid runtime paths.
+        var num: usize = Main.resolveNumber() void { return 7; };
+        if (num != 42) { return 9; }
+        var sum: u32 = 0;
+        while (true) {
+            while (Main.cond() void {
+                while (true) { sum = sum + 3; break; }
+                yield false;
+            }) { continue; }
+            break;
+        }
+        if (sum != 3) { return 10; }
+
+        // 6. Strict FP semantics on Cortex-M7 FPv5-D16.
+        var tiny: f32 = f32.reinterpret(1 as u32);
+        if (u32.reinterpret(tiny + 0.0) != 1) { return 11; }
+        var negZero: f32 = -0.0;
+        if (u32.reinterpret(negZero) != 0x80000000) { return 12; }
+        var zero: f32 = 0.0;
+        var nan: f32 = zero / zero;
+        if (nan == nan) { return 13; }
+        var a: f32 = 1.0 + f32.reinterpret(0x39000000 as u32);
+        var b: f32 = 1.0 - f32.reinterpret(0x39000000 as u32);
+        if (f32.fma(a, b, -1.0) != -f32.reinterpret(0x32800000 as u32)) { return 14; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

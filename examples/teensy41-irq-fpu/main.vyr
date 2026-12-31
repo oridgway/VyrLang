@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// C-016E Teensy 4.1 nested IRQ + FPU context + strict FP environment witness.
+// LANGUAGE §§4.7, 14.3, 14.4, 14.6; CONFORMANCE CV-52 HW-IRQ-01/03, CV-59 AT-22, CV-60.6 FR-FP-01.
+class[static] Main {
+    private var total: u32 = 0;
+    private var systickCount: u32 = 0;
+    private var pendsvCount: u32 = 0;
+    private var nestedCount: u32 = 0;
+    private var inPendSv: boolean = false;
+    private var fpError: u32 = 0;
+    private var fpscrSawNonZero: u32 = 0;
+
+    private function savePrimaskAndDisable(): u32 {
+        var mask: u32 = uninitialized;
+        asm output(m = mask) clobber("memory") {
+            mrs ${m}, primask
+            cpsid i
+        }
+        return mask;
+    }
+
+    private function restorePrimask(mask: u32): void {
+        asm input(m = mask) clobber("memory") {
+            msr primask, ${m}
+        }
+    }
+
+    private function readFpscr(): u32 {
+        var fpscr: u32 = uninitialized;
+        asm output(f = fpscr) clobber("memory") {
+            vmrs ${f}, fpscr
+        }
+        return fpscr;
+    }
+
+    public function[native: "vyr_systick_handler"] systickHandler(): void {
+        Atomic<u32>.add(Main.total, 1, MemoryOrder.relaxed);
+        Atomic<u32>.add(Main.systickCount, 1, MemoryOrder.relaxed);
+        if (Main.inPendSv) {
+            Atomic<u32>.add(Main.nestedCount, 1, MemoryOrder.relaxed);
+        }
+        // Check strict FP environment (RN=0, DN=0, FZ=0 in FPSCR bits 25:22).
+        var mode: u32 = Main.readFpscr() & 0x03C00000;
+        if (mode != 0) {
+            Atomic<u32>.store(Main.fpscrSawNonZero, mode, MemoryOrder.relaxed);
+        }
+        // Perform FP arithmetic inside the nested ISR to exercise VFP stacking.
+        var a: f32 = 1.0 + f32.reinterpret(0x39000000 as u32);
+        var b: f32 = 1.0 - f32.reinterpret(0x39000000 as u32);
+        var fused: f32 = f32.fma(a, b, -1.0);
+        if (fused != -f32.reinterpret(0x32800000 as u32)) {
+            Atomic<u32>.store(Main.fpError, 1, MemoryOrder.relaxed);
+        }
+    }
+
+    public function[native: "vyr_pendsv_handler"] pendsvHandler(): void {
+        Atomic<boolean>.store(Main.inPendSv, true, MemoryOrder.relaxed);
+        Atomic<u32>.add(Main.pendsvCount, 1, MemoryOrder.relaxed);
+        // Pend higher-priority SysTick from inside lower-priority PendSV.
+        var icsr: writable volatile u32 = writable volatile u32 at ((0xE000ED04 as usize) as address);
+        icsr = 0x04000000;
+        asm clobber("memory") {
+            dsb sy
+            isb sy
+        }
+        // Perform FP computation across nested SysTick preemption.
+        var tiny: f32 = f32.reinterpret(1 as u32);
+        var preserved: f32 = tiny + 0.0;
+        if (u32.reinterpret(preserved) != 1) {
+            Atomic<u32>.store(Main.fpError, 2, MemoryOrder.relaxed);
+        }
+        Atomic<boolean>.store(Main.inPendSv, false, MemoryOrder.relaxed);
+    }
+
+    public function[entry] run(): i32 {
+        // 1. Nested critical section PRIMASK save/restore from masked state.
+        var outer: u32 = Main.savePrimaskAndDisable();
+        var inner: u32 = Main.savePrimaskAndDisable();
+        if (inner == 0) { return 1; }
+        Main.restorePrimask(inner);
+        var stillMasked: u32 = uninitialized;
+        asm output(m = stillMasked) clobber("memory") {
+            mrs ${m}, primask
+        }
+        if (stillMasked == 0) { return 2; }
+        Main.restorePrimask(outer);
+
+        // 2. Verify initial strict FPSCR mode bits (RN=0, DN=0, FZ=0).
+        if ((Main.readFpscr() & 0x03C00000) != 0) { return 3; }
+
+        // 3. Configure PendSV priority = 0xF0 (lowest), SysTick priority = 0x80 (higher).
+        var shpr3: writable volatile u32 = writable volatile u32 at ((0xE000ED20 as usize) as address);
+        shpr3 = 0x80F00000;
+        var icsr: writable volatile u32 = writable volatile u32 at ((0xE000ED04 as usize) as address);
+        var csr: writable volatile u32 = writable volatile u32 at ((0xE000E010 as usize) as address);
+        var reload: writable volatile u32 = writable volatile u32 at ((0xE000E014 as usize) as address);
+        var current: writable volatile u32 = writable volatile u32 at ((0xE000E018 as usize) as address);
+
+        asm clobber("memory") {
+            dsb sy
+            isb sy
+            cpsie i
+        }
+
+        // 4. Trigger PendSV which itself pends higher-priority SysTick (deterministic nesting).
+        icsr = 0x10000000;
+        asm clobber("memory") {
+            dsb sy
+            isb sy
+        }
+
+        // 5. Bounded atomic + FP stress under periodic SysTick (reload 65535 avoids starvation).
+        reload = 65535;
+        current = 0;
+        csr = 7;
+        var a: f32 = 1.0 + f32.reinterpret(0x39000000 as u32);
+        var b: f32 = 1.0 - f32.reinterpret(0x39000000 as u32);
+        var n: u32 = 0;
+        while (n < 50000) {
+            Atomic<u32>.add(Main.total, 1, MemoryOrder.relaxed);
+            var fused: f32 = f32.fma(a, b, -1.0);
+            if (fused != -f32.reinterpret(0x32800000 as u32)) { return 4; }
+            n = n + 1;
+        }
+        csr = 0;
+        asm clobber("memory") { cpsid i }
+
+        // 6. Verify all invariants.
+        if (Atomic<u32>.load(Main.pendsvCount) != 1) { return 5; }
+        if (Atomic<u32>.load(Main.nestedCount) != 1) { return 6; }
+        if (Atomic<u32>.load(Main.fpError) != 0) { return 7; }
+        if (Atomic<u32>.load(Main.fpscrSawNonZero) != 0) { return 8; }
+        if ((Main.readFpscr() & 0x03C00000) != 0) { return 9; }
+        var expected: u32 = 50000 + Atomic<u32>.load(Main.systickCount);
+        if (Atomic<u32>.load(Main.total) != expected) { return 10; }
+        if (Atomic<u32>.load(Main.systickCount) < 2) { return 11; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}

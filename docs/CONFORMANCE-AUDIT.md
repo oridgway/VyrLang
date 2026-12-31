@@ -2918,6 +2918,42 @@ Remaining open assignments:
 - **C-016E**: `A-05` (physical Teensy qualification).
 - **C-016F**: `A-08` (integrated closure, practical measurements, beta readiness).
 
+## C-016E — Physical hardware and platform verification (witnesses ready)
+
+Prepared on 31 December 2026. Four new Teensy 4.1 hardware witnesses build,
+link, verify with LLVM, and pass ELF/disassembly inspection (including no `WFI`
+in final idle loops) at both O0 and O2 via
+[HardwareVerificationWitnessTests.cs](../tests/Vyr.Tests/HardwareVerificationWitnessTests.cs).
+**No physical execution of these new witnesses is claimed**; `A-05` remains
+open until the project owner flashes them and reports pin 13 results.
+
+| Witness | Scope | Configurations | Physical status |
+|---|---|---|---|
+| [teensy41-irq-fpu](../examples/teensy41-irq-fpu/README.md) | Nested PendSV/SysTick, `PRIMASK` save/restore, `FPSCR` strict preservation, VFP stacking, bounded atomics (`HW-IRQ-01/03`, `AT-22`, `FR-FP-01`) | O0, O2 | Pending owner flash |
+| [teensy41-dma-cache](../examples/teensy41-dma-cache/README.md) | On-chip i.MX RT1062 eDMA0 ch0 mem-to-mem OCRAM transfers, `DCCMVAC`/`DCIMVAC`, `DSB`/`ISB`, ping-pong halves, guard sentinels, reuse (`HW-DMA-01–03`, `X12`) | O0, O2 | Pending owner flash |
+| [teensy41-sections](../examples/teensy41-sections/README.md) | Custom `.custom_data`, `.custom_rodata`, `.custom_noinit` (`NOLOAD`), alignments 8/16/32, alternate DTCM descriptor metadata (`A-02`, `HW-BOOT-01`, `FR-STATIC-01/02`, `ABI-A10`) | O0, O2 | Pending owner flash |
+| [teensy41-runtime-mmio](../examples/teensy41-runtime-mmio/README.md) | Exact-width write-only MMIO, extended bidirectional Clang ABI (`vyr_hw_stress`/`c_abi_drive`), `A-11`, cross-feature aspects/defer/failure/signal, `A-10`/`A-12`, strict FP/FMA | O0, O2 | Pending owner flash |
+
+Compile-time address-zero rejection (`ABI-R04` / `FR-TYPE-09`) is covered by
+`HardwareVerificationWitnessTests.AddressZeroRawMappingAcceptedAndClassObjectCastRejected`.
+Existing witnesses (`teensy41-atomics`, `teensy41-atomic-irq`, `teensy41-native`,
+`teensy41-floating`, `teensy41-aspects`, `teensy41-signals`) retain their
+previously owner-confirmed hardware scope.
+
+### Post-C-016E automated regression results
+
+| Check | Passed | Failed | Skipped | Warnings / errors |
+|---|---:|---:|---:|---|
+| Release build (`dotnet build Vyr.slnx -c Release --no-restore`) | Successful | 0 | — | 0 / 0 |
+| Default suite (`XDG_DATA_HOME=build/runtime-c012r dotnet test --solution Vyr.slnx -c Release --no-build`) | 607 | 0 | 88 | — |
+| Full LLVM/toolchain suite (`VYR_TEST_TOOLCHAIN=1 XDG_DATA_HOME=build/runtime-c012r dotnet test --solution Vyr.slnx -c Release --no-build`) | 695 | 0 | 0 | — |
+
+### Deferred / remaining obligations
+
+- **A-09 (multi-graph separate compilation)**: **Explicitly deferred by the project owner to C-019**. Pure native-boundary library linkage with executable `__vyr_panic` remains closed from C-016C.
+- **A-05**: Pending owner-confirmed physical Teensy 4.1 flashing of the four witnesses above.
+- **C-016F**: `A-08` (integrated closure, practical measurements, beta readiness).
+
 ## Remediation assignments and acceptance
 
 | Package | Scope | Completion evidence |

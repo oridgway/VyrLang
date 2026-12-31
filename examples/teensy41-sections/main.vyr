@@ -1,0 +1,49 @@
+// SPDX-FileCopyrightText: 2026 Oliver Ridgway
+// SPDX-License-Identifier: Apache-2.0
+
+// C-016E Teensy 4.1 custom section placement, startup copy/zero,
+// uninitialized preservation and alternate descriptor metadata witness.
+// LANGUAGE §§9.9, 10.4, 14.8; CONFORMANCE CV-37 ABI-A10, CV-52 HW-BOOT-01, CV-60.3 FR-STATIC-01/02.
+interface Scorer { function score(): u32; }
+
+class Base implements Scorer {
+    public var bias: u32 = 10;
+    public function score(): u32 { return this.bias; }
+}
+
+class Derived extends Base {
+    public constructor() { super(); }
+    public function[override] score(): u32 { return this.bias + 5; }
+}
+
+class[static] Main {
+    public var[native: "custom_init_val", section: ".custom_data", alignment: 8] initVal: u32 = 0x12345678;
+    public readonly var[native: "custom_ro_val", section: ".custom_rodata", alignment: 16] roVal: u32 = 0x87654321;
+    public var[native: "custom_noinit_val", section: ".custom_noinit", alignment: 32] noinitVal: u32 = uninitialized;
+    public var zeroedBss: u32 = 0;
+
+    public function[entry] run(): i32 {
+        // 1. Verify startup copied .custom_data and preserved .custom_rodata.
+        if (Main.initVal != 0x12345678) { return 1; }
+        if (Main.roVal != 0x87654321) { return 2; }
+        if (Main.zeroedBss != 0) { return 3; }
+
+        // 2. Verify custom alignment requirements via runtime addresses.
+        if (((addr Main.initVal) as usize) % 8 != 0) { return 4; }
+        if (((addr Main.roVal) as usize) % 16 != 0) { return 5; }
+        if (((addr Main.noinitVal) as usize) % 32 != 0) { return 6; }
+
+        // 3. Verify explicit uninitialized storage is writable/readable.
+        Main.noinitVal = 0xCAFEBABE;
+        if (Main.noinitVal != 0xCAFEBABE) { return 7; }
+
+        // 4. Verify virtual and interface dispatch through relocated metadata sections.
+        var instance = new Derived();
+        var asBase: Base = instance;
+        var asIface: Scorer = instance;
+        if (asBase.score() != 15 || asIface.score() != 15) { return 8; }
+        return 0;
+    }
+
+    private function[panic] fatal(info: PanicInfo): never { while (true) {} }
+}
