@@ -3,10 +3,11 @@
 Language registration, editing configuration and TextMate syntax highlighting for
 the **Vyr** systems programming language (`.vyr`).
 
-This phase (**C-017C**) provides baseline editor support only. It does **not**
-require a compiler build, language server, .NET runtime or LLVM installation.
-LSP integration, diagnostics, semantic highlighting, IntelliSense, navigation
-and build commands are deferred to **C-017D–H**.
+This phase (**C-017D**) adds live language server integration (`vscode-languageclient`)
+for document synchronisation and compiler-generated diagnostics, in addition to
+the **C-017C** TextMate grammar. It does **not** require an LLVM installation.
+IntelliSense, navigation, semantic highlighting, build commands and VSIX
+packaging are deferred to **C-017E–H**.
 
 ## Organisation
 
@@ -62,6 +63,27 @@ Scripts:
      escapes, definition parameters and assembly blocks clearly.
    - Bracket matching, auto-closing quotes/brackets and indentation behave
      as expected.
+
+## Manual testing live diagnostics in VS Code (F5)
+
+1. Build the language server from the repository root:
+   ```bash
+   dotnet build src/Vyr.LanguageServer/Vyr.LanguageServer.csproj -c Release
+   ```
+2. Open `extensions/vscode` in VS Code and run `npm ci` once if needed.
+3. Press **F5** to launch **Run Vyr Extension** in a trusted Extension
+   Development Host window (in untrusted workspaces, only TextMate highlighting
+   is active).
+4. Open a `.vyr` file with an error (e.g. `test/fixtures/incomplete.vyr`):
+   verify compiler-generated diagnostics appear in the editor and Problems panel.
+5. Fix the error without saving: verify the diagnostic clears automatically.
+6. Check the **Vyr Language Server** output channel if startup issues occur.
+   If the server DLL is absent or `dotnet` fails, a warning is shown and
+   baseline TextMate highlighting remains active.
+
+Settings:
+- `vyr.languageServer.dotnetPath`: path to the `dotnet` executable (default: `"dotnet"`).
+- `vyr.languageServer.path`: optional explicit path to `Vyr.LanguageServer.dll`.
 
 ## Grammar conventions and known limitations
 

@@ -11,7 +11,9 @@
     "Programming Languages"
   ],
   "main": "./out/extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "onLanguage:vyr"
+  ],
   "contributes": {
     "languages": [
       {
@@ -32,7 +34,25 @@
         "scopeName": "source.vyr",
         "path": "./syntaxes/vyr.tmLanguage.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Vyr",
+      "properties": {
+        "vyr.languageServer.dotnetPath": {
+          "type": "string",
+          "default": "dotnet",
+          "description": "Path to the .NET runtime executable used to launch the Vyr language server."
+        },
+        "vyr.languageServer.path": {
+          "type": "string",
+          "default": "",
+          "description": "Optional explicit path to Vyr.LanguageServer.dll. When empty, uses the repository's Release or Debug build."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
   },
   "scripts": {
     "compile": "tsc -p ./",
