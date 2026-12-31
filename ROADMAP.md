@@ -859,8 +859,8 @@ through real software development.
   - **C-017D** — Language server, document synchronisation and diagnostics (**Complete**, 31 December 2026; `src/Vyr.LanguageServer/`, `tests/Vyr.LanguageServer.Tests/`, `docs/LANGUAGE-SERVER.md`, 8/8 protocol integration tests & 9/9 extension tests passing)
   - **C-017E** — IntelliSense and signature help (**Complete**, 31 December 2026; canonical member identity fix, C-017D sync/race fixes, `IntelliSenseProvider.cs`, `IntelliSenseAndRegressionTests.cs`, 13/13 LS tests & 9/9 extension tests passing)
   - **C-017F** — Navigation, references, hover and semantic highlighting (**Complete**, 31 December 2026; forward-ref fix, instance-scoped access, serialized diagnostic delivery, `NavigationProvider.cs`, `NavigationAndSemanticTests.cs`, 18/18 LS tests & 9/9 extension tests passing)
-  - **C-017G** — Build integration and developer commands (Planned)
-  - **C-017H** — Integration testing, performance and VSIX packaging (Planned; **includes mandatory validation work**: import completion containment verification, broader completion context testing, and interactive VS Code editor qualification)
+  - **C-017G** — Build integration and developer commands (**Complete**, 31 December 2026; `extensions/vscode/src/{compiler,buildTasks}.ts`, `test/build.test.mjs`, 5/5 build tests & 9/9 grammar tests passing)
+  - **C-017H** — Integration testing, performance and VSIX packaging (Planned; **includes mandatory validation work**: import completion containment verification, broader completion context testing, hover ranges at usages, diagnostic clearing races, and interactive VS Code editor qualification)
 - C-018: Raenix port to Vyr.
 - C-019: Practical language and compiler refinements.
 - C-020: Production readiness and release preparation, with v1.0.0 dependent on validation through real software development.

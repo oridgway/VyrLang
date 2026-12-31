@@ -35,9 +35,79 @@
         "path": "./syntaxes/vyr.tmLanguage.json"
       }
     ],
+    "commands": [
+      {
+        "command": "vyr.buildProject",
+        "title": "Vyr: Build Project"
+      },
+      {
+        "command": "vyr.buildCurrentFile",
+        "title": "Vyr: Build Current File"
+      },
+      {
+        "command": "vyr.emitIr",
+        "title": "Vyr: Emit LLVM IR"
+      },
+      {
+        "command": "vyr.doctor",
+        "title": "Vyr: Toolchain Doctor"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "vyr",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "buildProject",
+              "buildFile",
+              "emitIr",
+              "doctor"
+            ],
+            "description": "Vyr CLI command to run."
+          },
+          "configPath": {
+            "type": "string",
+            "description": "Path to vyr.config.json for project commands."
+          },
+          "inputPath": {
+            "type": "string",
+            "description": "Path to a .vyr source file for standalone commands."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "vyr",
+        "owner": "vyr-build",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.+?):(\\d+):(\\d+)\\s+(VYR\\d+)\\s+(\\w+)\\s+(Error|Warning|Info):\\s*(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "code": 4,
+          "severity": 6,
+          "message": 7
+        }
+      }
+    ],
     "configuration": {
       "title": "Vyr",
       "properties": {
+        "vyr.compiler.path": {
+          "type": "string",
+          "default": "",
+          "description": "Optional explicit path to the vyrc executable or Vyr.Cli.dll. When empty, searches PATH and then the repository Release/Debug build."
+        },
         "vyr.languageServer.dotnetPath": {
           "type": "string",
           "default": "dotnet",
@@ -59,7 +129,8 @@
     "watch": "tsc -watch -p ./",
     "check:grammar": "node -e \"JSON.parse(require('fs').readFileSync('syntaxes/vyr.tmLanguage.json','utf8')); JSON.parse(require('fs').readFileSync('language-configuration.json','utf8'));\"",
     "test:grammar": "node --test test/grammar.test.mjs",
-    "test": "npm run compile && npm run check:grammar && npm run test:grammar"
+    "test:build": "node --test test/build.test.mjs",
+    "test": "npm run compile && npm run check:grammar && npm run test:grammar && npm run test:build"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

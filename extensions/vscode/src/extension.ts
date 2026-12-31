@@ -11,6 +11,8 @@ import {
     TransportKind,
 } from "vscode-languageclient/node";
 
+import { registerBuildIntegration } from "./buildTasks";
+
 let client: LanguageClient | undefined;
 
 function resolveServerDll(context: vscode.ExtensionContext): string | undefined {
@@ -28,6 +30,9 @@ function resolveServerDll(context: vscode.ExtensionContext): string | undefined 
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+    // Register build commands and task provider independently of language server availability.
+    registerBuildIntegration(context);
+
     // Respect VS Code workspace trust; baseline TextMate highlighting remains active.
     if (!vscode.workspace.isTrusted) {
         return;

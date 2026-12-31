@@ -82,8 +82,48 @@ Scripts:
    baseline TextMate highlighting remains active.
 
 Settings:
+- `vyr.compiler.path`: optional explicit path to `vyrc` or `Vyr.Cli.dll` (highest precedence; fails clearly if missing).
 - `vyr.languageServer.dotnetPath`: path to the `dotnet` executable (default: `"dotnet"`).
 - `vyr.languageServer.path`: optional explicit path to `Vyr.LanguageServer.dll`.
+
+## Build integration and developer commands (C-017G)
+
+Commands (Command Palette, disabled in untrusted workspaces):
+- **Vyr: Build Project** (`vyr.buildProject`): runs `vyrc build --config <vyr.config.json>`, preserving the manifest's source list.
+- **Vyr: Build Current File** (`vyr.buildCurrentFile`): runs `vyrc build <file.vyr>`.
+- **Vyr: Emit LLVM IR** (`vyr.emitIr`): runs `vyrc emit-ir` for the active `.vyr` file or selected project.
+- **Vyr: Toolchain Doctor** (`vyr.doctor`): runs `vyrc doctor [--config <vyr.config.json>]`.
+
+Compiler discovery precedence:
+1. Explicit `vyr.compiler.path` (errors clearly if missing; never silently falls back).
+2. `vyrc` (or `vyrc.exe` on Windows) on `PATH`.
+3. Repository development build (`src/Vyr.Cli/bin/{Release,Debug}/net10.0/vyrc.dll`) via `dotnet`.
+
+Build diagnostics are published to the separate `Vyr Build` collection (via the
+`$vyr` problem matcher for tasks and `parseCompilerDiagnostics` for commands),
+so they never clobber live language server diagnostics. Unsaved `.vyr` /
+`vyr.config.json` files trigger a prompt before invoking native builds.
+
+Example `.vscode/tasks.json` for `Ctrl+Shift+B`:
+
+```json
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build Vyr Project",
+      "type": "vyr",
+      "command": "buildProject",
+      "configPath": "${workspaceFolder}/vyr.config.json",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$vyr"]
+    }
+  ]
+}
+```
 
 ## Grammar conventions and known limitations
 
