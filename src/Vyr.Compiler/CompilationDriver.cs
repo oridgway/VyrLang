@@ -36,6 +36,41 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
     public Task<SourceBuildResult> BuildProjectAsync(CancellationToken cancellationToken = default) =>
         BuildModulesAsync(ModuleGraph.Discover(configuration.Sources, configuration.SourceRoots, cancellationToken), cancellationToken);
 
+    /// <summary>
+    /// Performs frontend and semantic analysis only without invoking lowering,
+    /// LLVM emission, or any external toolchain, while preserving target,
+    /// floating-point and firmware-specific executable checks from the configuration.
+    /// </summary>
+    public Task<SourceBuildResult> AnalyzeProjectAsync(
+        ISourceProvider? sourceProvider = null, CancellationToken cancellationToken = default)
+    {
+        var graph = ModuleGraph.Discover(configuration.Sources, configuration.SourceRoots,
+            sourceProvider ?? FileSystemSourceProvider.Instance, cancellationToken);
+        return Task.FromResult(AnalyzeGraph(graph, cancellationToken));
+    }
+
+    /// <summary>
+    /// Performs frontend and semantic analysis for a single source snapshot
+    /// with optional overlay snapshots for imported modules, without invoking
+    /// lowering or any external toolchain.
+    /// </summary>
+    public Task<SourceBuildResult> AnalyzeSourceAsync(
+        SourceText source, ISourceProvider? sourceProvider = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var graph = ModuleGraph.Discover(source, configuration.SourceRoots,
+            sourceProvider ?? FileSystemSourceProvider.Instance, cancellationToken);
+        return Task.FromResult(AnalyzeGraph(graph, cancellationToken));
+    }
+
+    private SourceBuildResult AnalyzeGraph(ModuleGraph graph, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var semantics = SemanticAnalysis.Bind(graph, configuration.Target,
+            executable: configuration.Output == OutputKind.Firmware, floatingPoint: configuration.FloatingPoint);
+        return new(semantics, null, null);
+    }
+
     private async Task<SourceBuildResult> BuildModulesAsync(ModuleGraph graph, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -17,15 +17,31 @@ public sealed record ModuleGraph(ImmutableArray<SourceModule> Modules, Immutable
     public static ModuleGraph Discover(
         IEnumerable<string> sources, IEnumerable<KeyValuePair<string, string>> roots,
         CancellationToken cancellationToken = default) =>
-        DiscoverCore(sources, roots, null, cancellationToken);
+        DiscoverCore(sources, roots, null, FileSystemSourceProvider.Instance, cancellationToken);
+
+    public static ModuleGraph Discover(
+        IEnumerable<string> sources, IEnumerable<KeyValuePair<string, string>> roots,
+        ISourceProvider sourceProvider, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sourceProvider);
+        return DiscoverCore(sources, roots, null, sourceProvider, cancellationToken);
+    }
 
     internal static ModuleGraph Discover(
         SourceText source, IEnumerable<KeyValuePair<string, string>> roots, CancellationToken cancellationToken) =>
-        DiscoverCore([], roots, source, cancellationToken);
+        DiscoverCore([], roots, source, FileSystemSourceProvider.Instance, cancellationToken);
+
+    internal static ModuleGraph Discover(
+        SourceText source, IEnumerable<KeyValuePair<string, string>> roots,
+        ISourceProvider sourceProvider, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sourceProvider);
+        return DiscoverCore([], roots, source, sourceProvider, cancellationToken);
+    }
 
     private static ModuleGraph DiscoverCore(
         IEnumerable<string> sources, IEnumerable<KeyValuePair<string, string>> roots,
-        SourceText? snapshot, CancellationToken cancellationToken)
+        SourceText? snapshot, ISourceProvider sourceProvider, CancellationToken cancellationToken)
     {
         var diagnostics = ImmutableArray.CreateBuilder<SourceDiagnostic>();
         var modules = ImmutableArray.CreateBuilder<SourceModule>();
@@ -60,7 +76,14 @@ public sealed record ModuleGraph(ImmutableArray<SourceModule> Modules, Immutable
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                Schedule(ModulePathResolver.ResolveSource(selected));
+                string key = File.Exists(selected)
+                    ? ModulePathResolver.ResolveSource(selected)
+                    : sourceProvider is OverlaySourceProvider overlay &&
+                      overlay.Contains(Path.GetFullPath(selected)) &&
+                      Path.GetExtension(selected).Equals(".vyr", StringComparison.Ordinal)
+                        ? Path.GetFullPath(selected)
+                        : ModulePathResolver.ResolveSource(selected);
+                Schedule(key);
             }
             catch (Exception error) when (IsResolutionError(error))
             {
@@ -76,7 +99,7 @@ public sealed record ModuleGraph(ImmutableArray<SourceModule> Modules, Immutable
             var source = item.Snapshot;
             if (source is null)
             {
-                var loaded = SourceText.ReadFile(item.Path);
+                var loaded = sourceProvider.LoadSource(item.Path);
                 if (loaded.Diagnostic is { } diagnostic)
                 {
                     diagnostics.Add(diagnostic);
@@ -91,6 +114,7 @@ public sealed record ModuleGraph(ImmutableArray<SourceModule> Modules, Immutable
             var imports = ImmutableArray.CreateBuilder<ModuleImport>();
             foreach (var import in syntax.Root.Imports)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (import.Path.DecodedText is not { } decoded)
                     continue;
                 var location = new SourceLocation(source, import.Path.Span);
