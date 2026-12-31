@@ -732,7 +732,7 @@ conformance.
 
 | Package | Scope | Status |
 |---|---|---|
-| C-016A | Whole-language audit and evidence inventory | CV-01–CV-50 independently reviewed. Resume at CV-51. Whole-language review remains open. |
+| C-016A | Whole-language audit and evidence inventory | Complete (CV-01–CV-60, 1,558 rows classified; zero Unreviewed). Language conformance verification remains open in C-016B–F. |
 | C-016B | Frontend diagnostics, mixed configuration-dependent aspects, recovery and vector traceability | Planned |
 | C-016C | Representation, native ABI, section placement and linker contracts | Planned |
 | C-016D | Runtime interactions, cleanup, floating point and optimization | Planned |
@@ -798,6 +798,21 @@ hook checking in `Binder.Aspects.cs`. Ten focused negative probes were
 correctly rejected by `vyrc emit-ir`, and `ERR-06` and `SIG-08` were
 confirmed against `Lowerer.Allocators.cs` and `LANGUAGE.md` §12.2.2.
 Resume at CV-51, CONFORMANCE.md line 1803.
+
+The CV-51–CV-60 continuation completed the remaining 305 inventory rows
+(including CV-60.1–CV-60.6 and the amendment coverage index) and reconciled
+all 124 specification coverage matrix rows with zero `Unreviewed` entries.
+Final cumulative C-016A totals across all **1,558** ledger rows are:
+409 Verified, 1,073 Implemented but insufficiently tested, 2 Partially
+implemented, 10 Implementation discrepancy (consolidated into A-01, A-09,
+A-10, A-11, A-12 and A-13), 12 Target verification required and 52 Not
+applicable. No new numbered finding or specification contradiction was
+established. Fourteen focused scratch probes ran against Release
+`vyrc emit-ir`. The CV-41–CV-50 probe count wording was reconciled to
+10 negative probes plus 2 positive semantic-binding probes. **C-016A is
+complete as an audit baseline; V1.0 language conformance verification
+remains open until C-016B–C-016F close all findings and verification gaps.**
+Stop before C-016B.
 
 C-016 completion establishes v0.5.0 beta readiness. C-017 adds a VS Code
 extension and basic developer tooling. C-018 ports Raenix to Vyr. C-019

@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-The feature-family milestone M5 and user-confirmed Teensy witness results establish a substantial implementation baseline. They do not establish full V1 conformance. This audit inventories every conformance table row and every normative numbered section. CV-01–CV-50 now have independent source and test-body review notes. Later implementation rows remain Unreviewed. Verified is scoped to the inspected row and its assertions, including classification-only UB rows. Physical observations retain the scope of the owner-confirmed witness records. The resulting matrix is a remediation and evidence backlog, with exact named existing tests in the inventory. A matching historical label alone does not establish its required outcome.
+The feature-family milestone M5 and user-confirmed Teensy witness results establish a substantial implementation baseline. They do not establish full V1 conformance. This audit inventories every conformance table row and every normative numbered section. All conformance groups CV-01–CV-60 (1,558 inventory rows) now have independent source and test-body review notes with zero Unreviewed ledger entries. Completing C-016A establishes the audit baseline and remediation backlog; it does not complete V1.0 language conformance verification. Verified is scoped to the inspected row and its assertions, including classification-only UB rows. Physical observations retain the scope of the owner-confirmed witness records. The resulting matrix is a remediation and evidence backlog, with exact named existing tests in the inventory. A matching historical label alone does not establish its required outcome.
 
 The accepted findings and this continuation identify concrete implementation restrictions and correctness defects requiring remediation. Mixed configuration-dependent unapplied aspect bodies skip independently checkable declarations. Static section acceptance depends on fixed section names even when a custom platform could preserve initialization. A retained strong source-graph marker prevents independently generated Vyr libraries from linking to a Vyr executable. Cross-feature, optimization, diagnostic and hardware coverage require systematic expansion. No specification contradiction has been established.
 
@@ -228,130 +228,130 @@ Each numbered subsection is inventoried below. Section-level entries remain Unre
 
 | Clause | Requirement | Implementation entry | Classification | Finding |
 |---|---|---|---|---|
-| §0 | Specification Authority and Conformance | Authority and scope checks | Unreviewed | A-03 |
-| §0.1 | Normative Vocabulary | Authority and scope checks | Unreviewed | A-03 |
-| §0.2 | Reading and Conformance Rules | Authority and scope checks | Unreviewed | A-03 |
-| §1 | Language Charter and V1 Boundaries | Authority and scope checks | Unreviewed | A-03 |
-| §1.1 | Design Principles (Informative) | Authority and scope checks | Unreviewed | A-03 |
-| §1.2 | Exclusion of User-Defined Generics (Normative) | Authority and scope checks | Unreviewed | A-03 |
-| §2 | Lexical Structure and Syntax Conventions | Lexing/Lexer.cs | Unreviewed | A-03 |
-| §2.1 | Source Encoding and Whitespace | Lexing/Lexer.cs | Unreviewed | A-03 |
-| §2.2 | Tokens, Delimiters and Boundaries | Lexing/Lexer.cs | Unreviewed | A-03 |
-| §2.3 | Definition Parameters | Lexing/Lexer.cs | Unreviewed | A-03 |
-| §2.4 | Identifier Classification | Lexing/Lexer.cs | Unreviewed | A-03 |
-| §2.5 | Declaration Qualifiers and Statement Termination | Lexing/Lexer.cs | Unreviewed | A-03 |
-| §3 | Modules, Imports and Visibility | Semantics/Binder.Modules.cs | Unreviewed | A-03 |
-| §3.1 | Module Model | Semantics/Binder.Modules.cs | Unreviewed | A-03 |
-| §3.2 | Declaration Visibility and Exports | Semantics/Binder.Modules.cs | Unreviewed | A-03 |
-| §3.3 | Named Imports and Local Aliases | Semantics/Binder.Modules.cs | Unreviewed | A-03 |
-| §3.4 | Source Roots, Paths and Canonical Identity | Semantics/Binder.Modules.cs | Unreviewed | A-03 |
-| §3.5 | Dependencies, Cycles and Reachable Modules | Semantics/Binder.Modules.cs | Unreviewed | A-03 |
-| §4 | Type System and Primitives | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §4.1 | Type Identity and Compatibility Categories | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §4.2 | Primitive Types | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §4.3 | Operator Eligibility | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §4.4 | Numeric Literals | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §4.5 | Arithmetic, Division, Remainder and Shifts | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §4.6 | Numeric Conversions and Conversion Intrinsics | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §4.7 | Floating-Point Semantics | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §4.8 | Built-In Constants and Representation Properties | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §4.9 | Characters | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §5 | Composite Data and Enumerations | Semantics/Binder.Composites.cs | Unreviewed | A-03 |
-| §5.1 | `type` and `layout` Declarations | Semantics/Binder.Composites.cs | Unreviewed | A-03 |
-| §5.2 | Representation, Padding and Alignment | Semantics/Binder.Composites.cs | Unreviewed | A-03 |
-| §5.3 | Layout Member Access and Binding Eligibility | Semantics/Binder.Composites.cs | Unreviewed | A-03 |
-| §5.4 | Nested Composites, Literals and Initialisation | Semantics/Binder.Composites.cs | Unreviewed | A-03 |
-| §5.5 | Copying, Comparisons and `offsetOf` | Semantics/Binder.Composites.cs | Unreviewed | A-03 |
-| §5.6 | Enumerations | Semantics/Binder.Composites.cs | Unreviewed | A-03 |
-| §6 | Native Collections and Text | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §6.1 | Native Arrays (`Array<T>[N]`) and Slices (`Slice<T>`) | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §6.1.1 | Array Types and Representation | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §6.1.2 | Initialisation, Assignment and Indexing | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §6.1.3 | Slice Types, Creation, Ranges and Access | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §6.1.4 | Iteration (`.forEach`) and Bulk Filling (`.fill`) | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §6.2 | Native Strings and Text (`String[N]`) | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §6.2.1 | Model, Representation and Properties | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §6.2.2 | Text Literals and Escapes | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §6.2.3 | Initialisation, Assignment and Operations | Semantics/Binder.Collections.cs | Unreviewed | A-03 |
-| §7 | Variables, Scope, Access and Addresses | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §7.1 | Declarations and Type Inference | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §7.2 | Initialisation and `uninitialized` | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §7.3 | Constants and Relocatable Constants | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §7.4 | Scope, Shadowing and Static Initialisation | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §7.5 | Assignment and Explicit Operations | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §7.6 | Access Qualifications (`readonly` and `volatile`) | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §7.7 | Raw Addresses (`address`) and Address Arithmetic | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §7.8 | Storage Access Bindings (`view T` and `writable T`) | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §7.9 | Address Extraction (`addr`) and Explicit Memory Mapping (`at`) | Semantics/Binder.Storage.cs | Unreviewed | A-03 |
-| §8 | Expressions, Evaluation and Control Flow | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.1 | Evaluation Order and Capture | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.2 | Precedence and Associativity | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.3 | Contextual Inference and Logical Operators | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.4 | Assignment Destinations | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.5 | Expression Statements and `discard` | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.6 | Conditionals (`if` and `? :`) | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.7 | `switch` Statements | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.8 | Loops, `break`, `continue` and Scope Exit | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.9 | Structural Reachability and Control-Flow Analysis | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §8.10 | Inline Assembly Operand Sequencing | Semantics/Binder.Expressions.cs | Unreviewed | A-03 |
-| §9 | Classes, Interfaces and Object Model | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §9.1 | Object Model and Reference Semantics | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §9.2 | Class Declarations, Categories and Encapsulation | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §9.3 | Instance Fields, Static Members and Properties | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §9.4 | Constructors and Initialisation | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §9.5 | Embedded Composition and Embedded Arrays | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §9.6 | Single Inheritance and `super` | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §9.7 | Polymorphism, Overrides and Abstract Contracts | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §9.8 | Interfaces and Interface Dispatch | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §9.9 | Physical Object Representation, Descriptors and Queries | Semantics/Binder.Dispatch.cs | Unreviewed | A-03 |
-| §10 | Storage Providers, Allocators, Release and Memory Safety | Semantics/Binder.Allocators.cs | Unreviewed | A-03 |
-| §10.1 | Fundamental Memory Model and Providers | Semantics/Binder.Allocators.cs | Unreviewed | A-03 |
-| §10.2 | Local and Persistent Storage | Semantics/Binder.Allocators.cs | Unreviewed | A-03 |
-| §10.3 | Raw Storage (`Storage[N]`) and Explicit Replacement (`[replace]`) | Semantics/Binder.Allocators.cs | Unreviewed | A-03 |
-| §10.4 | Alignment and Section Placement | Semantics/Binder.Allocators.cs | Unreviewed | A-03 |
-| §10.5 | Dedicated Allocators | Semantics/Binder.Allocators.cs | Unreviewed | A-03 |
-| §10.6 | Acquisition Grammar, Sequencing and Incomplete Cleanup | Semantics/Binder.Allocators.cs | Unreviewed | A-03 |
-| §10.7 | Explicit Release (`release`) and Deferred Operations (`defer`) | Semantics/Binder.Allocators.cs | Unreviewed | A-03 |
-| §10.8 | Memory Safety and Responsibilities | Semantics/Binder.Allocators.cs | Unreviewed | A-03 |
-| §11 | Callables, Voidability, Errors and Panic | Semantics/Binder.Voidability.cs | Unreviewed | A-03 |
-| §11.1 | Method Declarations, Signatures and Parameter Matrix | Semantics/Binder.Voidability.cs | Unreviewed | A-03 |
-| §11.2 | Static Method References, Inlining, Native ABI and Entry | Semantics/Binder.Voidability.cs | Unreviewed | A-03 |
-| §11.3 | Return Semantics | Semantics/Binder.Voidability.cs | Unreviewed | A-03 |
-| §11.4 | Voidability (`voidable`) and Absence Handling | Semantics/Binder.Voidability.cs | Unreviewed | A-03 |
-| §11.5 | Recoverable Failures (`error`, `failable`, `fail`, `failed`) | Semantics/Binder.Voidability.cs | Unreviewed | A-03 |
-| §11.5.1 | Error Declarations and Values | Semantics/Binder.Voidability.cs | Unreviewed | A-03 |
-| §11.5.2 | Failable Contracts, `fail` and `failed` | Semantics/Binder.Voidability.cs | Unreviewed | A-03 |
-| §11.6 | Panic and Fatal Failure | Semantics/Binder.Voidability.cs | Unreviewed | A-03 |
-| §12 | Compile-Time Aspects and Signals | Semantics/Binder.Aspects.cs | Unreviewed | A-03 |
-| §12.1 | Compile-Time Aspects (`aspect`) | Semantics/Binder.Aspects.cs | Unreviewed | A-01 |
-| §12.1.1 | Declarations, Hooks and State Transfer | Semantics/Binder.Aspects.cs | Unreviewed | A-01 |
-| §12.1.2 | Compile-Time Configuration Parameters | Semantics/Binder.Aspects.cs | Unreviewed | A-01 |
-| §12.1.3 | Application, Eligibility and Execution Order | Semantics/Binder.Aspects.cs | Unreviewed | A-01 |
-| §12.2 | Signals and Subscriptions (`signal`) | Semantics/Binder.Aspects.cs | Unreviewed | A-03 |
-| §12.2.1 | Declarations, Storage and Authority | Semantics/Binder.Aspects.cs | Unreviewed | A-03 |
-| §12.2.2 | Operations and Restricted Binding | Semantics/Binder.Aspects.cs | Unreviewed | A-03 |
-| §12.2.3 | Evaluation, Dispatch, Reentrancy and Lifetime | Semantics/Binder.Aspects.cs | Unreviewed | A-03 |
-| §13 | Compile-Time Evaluation and Static Assertions | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §13.1 | Eligibility and Classification | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §13.2 | Permitted Operations | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §13.3 | Target Consistency and Dependencies | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §13.4 | Mandatory Static Diagnostics | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §13.5 | Static Assertions (`assert[static]`) | Semantics/ConstantEvaluator.cs | Unreviewed | A-03 |
-| §14 | Hardware, Concurrency and Initial Target Profile | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.1 | Execution Contexts, Conflicts and Data Races | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.2 | Volatile Access and Mapped Storage | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.3 | Native Atomic Operations, Memory Ordering and Compiler Visibility | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.3.1 | Atomic Operations, Storage Eligibility and Results | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.3.2 | Atomic Ordering, Coherence and Fences | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.3.3 | Compiler Visibility and Ordering | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.4 | Interrupts, Exclusion and Preemption | Semantics/Binder.Atomics.cs | Unreviewed | A-05 |
-| §14.5 | External Agents and DMA Buffer Handoff | Semantics/Binder.Atomics.cs | Unreviewed | A-05 |
-| §14.6 | Initial Target Profile — Teensy 4.1 (Cortex-M7) | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.6.1 | Native Atomic Capabilities and Lowering | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.7 | Assembly Integration | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.8 | Linking, Symbols and Startup | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.9 | Panic ABI, Text Boundaries and Volatile Widths | Semantics/Binder.Atomics.cs | Unreviewed | A-03 |
-| §14.10 | Target Verification and Conformance | Semantics/Binder.Atomics.cs | Unreviewed | A-05 |
+| §0 | Specification Authority and Conformance | Authority and scope checks | Verified | A-03 |
+| §0.1 | Normative Vocabulary | Authority and scope checks | Not applicable | — |
+| §0.2 | Reading and Conformance Rules | Authority and scope checks | Verified | A-03 |
+| §1 | Language Charter and V1 Boundaries | Authority and scope checks | Not applicable | — |
+| §1.1 | Design Principles (Informative) | Authority and scope checks | Not applicable | — |
+| §1.2 | Exclusion of User-Defined Generics (Normative) | Authority and scope checks | Implemented but insufficiently tested | A-03 |
+| §2 | Lexical Structure and Syntax Conventions | Lexing/Lexer.cs | Implemented but insufficiently tested | A-03 |
+| §2.1 | Source Encoding and Whitespace | Lexing/Lexer.cs | Verified | A-03 |
+| §2.2 | Tokens, Delimiters and Boundaries | Lexing/Lexer.cs | Verified | A-03 |
+| §2.3 | Definition Parameters | Lexing/Lexer.cs | Implemented but insufficiently tested | A-03 |
+| §2.4 | Identifier Classification | Lexing/Lexer.cs | Implemented but insufficiently tested | A-03 |
+| §2.5 | Declaration Qualifiers and Statement Termination | Lexing/Lexer.cs | Implemented but insufficiently tested | A-03 |
+| §3 | Modules, Imports and Visibility | Semantics/Binder.Modules.cs | Implemented but insufficiently tested | A-03 |
+| §3.1 | Module Model | Semantics/Binder.Modules.cs | Verified | A-03 |
+| §3.2 | Declaration Visibility and Exports | Semantics/Binder.Modules.cs | Implemented but insufficiently tested | A-03 |
+| §3.3 | Named Imports and Local Aliases | Semantics/Binder.Modules.cs | Verified | A-03 |
+| §3.4 | Source Roots, Paths and Canonical Identity | Semantics/Binder.Modules.cs | Verified | A-03 |
+| §3.5 | Dependencies, Cycles and Reachable Modules | Semantics/Binder.Modules.cs | Implemented but insufficiently tested | A-03 |
+| §4 | Type System and Primitives | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §4.1 | Type Identity and Compatibility Categories | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §4.2 | Primitive Types | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §4.3 | Operator Eligibility | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §4.4 | Numeric Literals | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §4.5 | Arithmetic, Division, Remainder and Shifts | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §4.6 | Numeric Conversions and Conversion Intrinsics | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §4.7 | Floating-Point Semantics | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-06 |
+| §4.8 | Built-In Constants and Representation Properties | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §4.9 | Characters | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §5 | Composite Data and Enumerations | Semantics/Binder.Composites.cs | Implemented but insufficiently tested | A-03 |
+| §5.1 | `type` and `layout` Declarations | Semantics/Binder.Composites.cs | Implemented but insufficiently tested | A-03 |
+| §5.2 | Representation, Padding and Alignment | Semantics/Binder.Composites.cs | Implemented but insufficiently tested | A-03 |
+| §5.3 | Layout Member Access and Binding Eligibility | Semantics/Binder.Composites.cs | Implemented but insufficiently tested | A-03 |
+| §5.4 | Nested Composites, Literals and Initialisation | Semantics/Binder.Composites.cs | Implemented but insufficiently tested | A-03 |
+| §5.5 | Copying, Comparisons and `offsetOf` | Semantics/Binder.Composites.cs | Implemented but insufficiently tested | A-03 |
+| §5.6 | Enumerations | Semantics/Binder.Composites.cs | Implemented but insufficiently tested | A-03 |
+| §6 | Native Collections and Text | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
+| §6.1 | Native Arrays (`Array<T>[N]`) and Slices (`Slice<T>`) | Semantics/Binder.Collections.cs | Implementation discrepancy | A-11 |
+| §6.1.1 | Array Types and Representation | Semantics/Binder.Collections.cs | Implementation discrepancy | A-11 |
+| §6.1.2 | Initialisation, Assignment and Indexing | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
+| §6.1.3 | Slice Types, Creation, Ranges and Access | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
+| §6.1.4 | Iteration (`.forEach`) and Bulk Filling (`.fill`) | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
+| §6.2 | Native Strings and Text (`String[N]`) | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
+| §6.2.1 | Model, Representation and Properties | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
+| §6.2.2 | Text Literals and Escapes | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
+| §6.2.3 | Initialisation, Assignment and Operations | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
+| §7 | Variables, Scope, Access and Addresses | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
+| §7.1 | Declarations and Type Inference | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
+| §7.2 | Initialisation and `uninitialized` | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
+| §7.3 | Constants and Relocatable Constants | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
+| §7.4 | Scope, Shadowing and Static Initialisation | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-02 |
+| §7.5 | Assignment and Explicit Operations | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
+| §7.6 | Access Qualifications (`readonly` and `volatile`) | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
+| §7.7 | Raw Addresses (`address`) and Address Arithmetic | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
+| §7.8 | Storage Access Bindings (`view T` and `writable T`) | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
+| §7.9 | Address Extraction (`addr`) and Explicit Memory Mapping (`at`) | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
+| §8 | Expressions, Evaluation and Control Flow | Semantics/Binder.Expressions.cs | Implementation discrepancy | A-11, A-12 |
+| §8.1 | Evaluation Order and Capture | Semantics/Binder.Expressions.cs | Implementation discrepancy | A-11 |
+| §8.2 | Precedence and Associativity | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
+| §8.3 | Contextual Inference and Logical Operators | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
+| §8.4 | Assignment Destinations | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
+| §8.5 | Expression Statements and `discard` | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
+| §8.6 | Conditionals (`if` and `? :`) | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
+| §8.7 | `switch` Statements | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
+| §8.8 | Loops, `break`, `continue` and Scope Exit | Semantics/Binder.Expressions.cs | Implementation discrepancy | A-12 |
+| §8.9 | Structural Reachability and Control-Flow Analysis | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
+| §8.10 | Inline Assembly Operand Sequencing | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
+| §9 | Classes, Interfaces and Object Model | Semantics/Binder.Dispatch.cs | Implementation discrepancy | A-13 |
+| §9.1 | Object Model and Reference Semantics | Semantics/Binder.Dispatch.cs | Implemented but insufficiently tested | A-03 |
+| §9.2 | Class Declarations, Categories and Encapsulation | Semantics/Binder.Dispatch.cs | Implemented but insufficiently tested | A-03 |
+| §9.3 | Instance Fields, Static Members and Properties | Semantics/Binder.Dispatch.cs | Implemented but insufficiently tested | A-03 |
+| §9.4 | Constructors and Initialisation | Semantics/Binder.Dispatch.cs | Implemented but insufficiently tested | A-04 |
+| §9.5 | Embedded Composition and Embedded Arrays | Semantics/Binder.Dispatch.cs | Implementation discrepancy | A-13 |
+| §9.6 | Single Inheritance and `super` | Semantics/Binder.Dispatch.cs | Implemented but insufficiently tested | A-03 |
+| §9.7 | Polymorphism, Overrides and Abstract Contracts | Semantics/Binder.Dispatch.cs | Implemented but insufficiently tested | A-03 |
+| §9.8 | Interfaces and Interface Dispatch | Semantics/Binder.Dispatch.cs | Implemented but insufficiently tested | A-03 |
+| §9.9 | Physical Object Representation, Descriptors and Queries | Semantics/Binder.Dispatch.cs | Implementation discrepancy | A-13 |
+| §10 | Storage Providers, Allocators, Release and Memory Safety | Semantics/Binder.Allocators.cs | Partially implemented | A-02 |
+| §10.1 | Fundamental Memory Model and Providers | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-03 |
+| §10.2 | Local and Persistent Storage | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-04 |
+| §10.3 | Raw Storage (`Storage[N]`) and Explicit Replacement (`[replace]`) | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-03 |
+| §10.4 | Alignment and Section Placement | Semantics/Binder.Allocators.cs | Partially implemented | A-02 |
+| §10.5 | Dedicated Allocators | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-03 |
+| §10.6 | Acquisition Grammar, Sequencing and Incomplete Cleanup | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-04 |
+| §10.7 | Explicit Release (`release`) and Deferred Operations (`defer`) | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-04 |
+| §10.8 | Memory Safety and Responsibilities | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-07 |
+| §11 | Callables, Voidability, Errors and Panic | Semantics/Binder.Voidability.cs | Implementation discrepancy | A-09, A-10 |
+| §11.1 | Method Declarations, Signatures and Parameter Matrix | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-03 |
+| §11.2 | Static Method References, Inlining, Native ABI and Entry | Semantics/Binder.Voidability.cs | Implementation discrepancy | A-06, A-09 |
+| §11.3 | Return Semantics | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-03 |
+| §11.4 | Voidability (`voidable`) and Absence Handling | Semantics/Binder.Voidability.cs | Implementation discrepancy | A-10 |
+| §11.5 | Recoverable Failures (`error`, `failable`, `fail`, `failed`) | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-04 |
+| §11.5.1 | Error Declarations and Values | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-03 |
+| §11.5.2 | Failable Contracts, `fail` and `failed` | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-04 |
+| §11.6 | Panic and Fatal Failure | Semantics/Binder.Voidability.cs | Implementation discrepancy | A-09 |
+| §12 | Compile-Time Aspects and Signals | Semantics/Binder.Aspects.cs | Implementation discrepancy | A-01 |
+| §12.1 | Compile-Time Aspects (`aspect`) | Semantics/Binder.Aspects.cs | Implementation discrepancy | A-01 |
+| §12.1.1 | Declarations, Hooks and State Transfer | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-03 |
+| §12.1.2 | Compile-Time Configuration Parameters | Semantics/Binder.Aspects.cs | Implementation discrepancy | A-01 |
+| §12.1.3 | Application, Eligibility and Execution Order | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-04 |
+| §12.2 | Signals and Subscriptions (`signal`) | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-03 |
+| §12.2.1 | Declarations, Storage and Authority | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-03 |
+| §12.2.2 | Operations and Restricted Binding | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-03 |
+| §12.2.3 | Evaluation, Dispatch, Reentrancy and Lifetime | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-04 |
+| §13 | Compile-Time Evaluation and Static Assertions | Semantics/ConstantEvaluator.cs | Implementation discrepancy | A-13 |
+| §13.1 | Eligibility and Classification | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §13.2 | Permitted Operations | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §13.3 | Target Consistency and Dependencies | Semantics/ConstantEvaluator.cs | Implementation discrepancy | A-13 |
+| §13.4 | Mandatory Static Diagnostics | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03, A-07 |
+| §13.5 | Static Assertions (`assert[static]`) | Semantics/ConstantEvaluator.cs | Implemented but insufficiently tested | A-03 |
+| §14 | Hardware, Concurrency and Initial Target Profile | Semantics/Binder.Atomics.cs | Target verification required | A-05, A-09 |
+| §14.1 | Execution Contexts, Conflicts and Data Races | Semantics/Binder.Atomics.cs | Target verification required | A-05 |
+| §14.2 | Volatile Access and Mapped Storage | Semantics/Binder.Atomics.cs | Target verification required | A-05 |
+| §14.3 | Native Atomic Operations, Memory Ordering and Compiler Visibility | Semantics/Binder.Atomics.cs | Implemented but insufficiently tested | A-05 |
+| §14.3.1 | Atomic Operations, Storage Eligibility and Results | Semantics/Binder.Atomics.cs | Implemented but insufficiently tested | A-03 |
+| §14.3.2 | Atomic Ordering, Coherence and Fences | Semantics/Binder.Atomics.cs | Implemented but insufficiently tested | A-04 |
+| §14.3.3 | Compiler Visibility and Ordering | Semantics/Binder.Atomics.cs | Implemented but insufficiently tested | A-04 |
+| §14.4 | Interrupts, Exclusion and Preemption | Semantics/Binder.Atomics.cs | Target verification required | A-05 |
+| §14.5 | External Agents and DMA Buffer Handoff | Semantics/Binder.Atomics.cs | Target verification required | A-05 |
+| §14.6 | Initial Target Profile — Teensy 4.1 (Cortex-M7) | Semantics/Binder.Atomics.cs | Target verification required | A-05, A-06 |
+| §14.6.1 | Native Atomic Capabilities and Lowering | Semantics/Binder.Atomics.cs | Verified | A-05 |
+| §14.7 | Assembly Integration | Semantics/Binder.Atomics.cs | Implemented but insufficiently tested | A-06 |
+| §14.8 | Linking, Symbols and Startup | Semantics/Binder.Atomics.cs | Implementation discrepancy | A-02, A-09 |
+| §14.9 | Panic ABI, Text Boundaries and Volatile Widths | Semantics/Binder.Atomics.cs | Implemented but insufficiently tested | A-06 |
+| §14.10 | Target Verification and Conformance | Semantics/Binder.Atomics.cs | Target verification required | A-05, A-08 |
 
 Appendix A grammar is traced through LexerTests, ParserTests and RawAssemblyTests. Appendix B vocabulary is covered by lexical/parser inventory tests. Chapter 1 exclusions require rejection evidence. Informative charter and Appendix C future investigations are Not applicable as executable V1 requirements. §§0–1 remain review obligations rather than runtime features.
 
@@ -1099,7 +1099,7 @@ witnesses.
 
 ### Focused probes executed with `vyrc emit-ir`
 
-Eight focused scratch probes were executed directly against the existing
+Ten negative scratch probes (plus two positive semantic-binding probes, 12 total) were executed directly against the existing
 Release `vyrc` binary without modifying repository fixtures or sources:
 
 - `p4_aspect_list.vyr` (CV-45 ASP-N17): trailing comma in `aspect: [A,]` rejected (`VYR2201 Trailing comma is prohibited here.`).
@@ -1122,6 +1122,95 @@ without entering the sibling `failed` block.
 For CV-48 SIG-08, `Lowerer.Signals.cs` removes the most recent matching
 registration (`matching` updated on each match), matching `LANGUAGE.md`
 §12.2.2 (`Remove most recent match`).
+
+## CV-51–CV-60 continuation and final C-016A reconciliation
+
+Whole-language audit review completed through **CV-60** (including CV-60.1–CV-60.6
+and the amendment coverage index) on 31 December 2026. All **1,558** ledger rows
+are now classified with zero `Unreviewed` entries. All accepted CV-01–CV-50
+classifications and findings A-01–A-13 are preserved.
+
+**C-016A audit completion does not establish full V1.0 language conformance
+verification.** It closes the inventory and classification baseline and hands
+remediation and evidence closure to C-016B–C-016F.
+
+| Batch | Inventory rows | Verified | Implemented but insufficiently tested | Partially implemented | Implementation discrepancy | Target verification required | Not applicable |
+|---|---|---|---|---|---|---|---|
+| CV-51 | 35 | 6 | 29 | 0 | 0 | 0 | 0 |
+| CV-52 | 44 | 10 | 28 | 0 | 0 | 6 | 0 |
+| CV-53 | 24 | 4 | 20 | 0 | 0 | 0 | 0 |
+| CV-55 | 10 | 0 | 10 | 0 | 0 | 0 | 0 |
+| CV-56 | 8 | 0 | 7 | 0 | 0 | 1 | 0 |
+| CV-57 | 82 | 5 | 77 | 0 | 0 | 0 | 0 |
+| CV-58 | 7 | 1 | 6 | 0 | 0 | 0 | 0 |
+| CV-59 | 24 | 5 | 17 | 0 | 0 | 2 | 0 |
+| CV-60.1 | 10 | 3 | 7 | 0 | 0 | 0 | 0 |
+| CV-60.2 | 7 | 3 | 3 | 0 | 1 | 0 | 0 |
+| CV-60.3 | 9 | 1 | 7 | 1 | 0 | 0 | 0 |
+| CV-60.4 | 7 | 0 | 6 | 0 | 1 | 0 | 0 |
+| CV-60.5 | 7 | 0 | 7 | 0 | 0 | 0 | 0 |
+| CV-60.6 | 31 | 3 | 1 | 0 | 0 | 1 | 26 |
+| Cumulative CV-01–CV-60 | 1558 | 409 | 1073 | 2 | 10 | 12 | 52 |
+
+CV-54 is an umbrella heading introducing cross-feature groups CV-55–CV-56 and
+adds no independent table rows. CV-60.6 includes 24 informative amendment index
+rows plus `FR-FP-02` (conditional future no-FPU target) and `FR-VERIFY-01`
+(process summary). Total `Not applicable` rows across CV-01–CV-60 are
+52, leaving 1506
+behavior, rejection, failure, representation and UB-classification rows.
+
+No new numbered finding or specification ambiguity was established in
+CV-51–CV-60. Existing findings are reused where applicable:
+- **A-01** (`C-016B`): `CV-45 ASP-N16`, `CV-51 CT-32` (mixed unapplied aspect hooks).
+- **A-02** (`C-016C`): `CV-39 INT-V23`, `CV-52 HW-BOOT-01`, `CV-60.3 FR-STATIC-02` (fixed static section families).
+- **A-09** (`C-016C`): `CV-07 L-010.8`, `CV-37 ABI-D07`, `CV-52 HW-PAN-04`, `CV-60.2 FR-PAN-04`, `CV-60.4 FR-ABI-02` (`__vyr_source_graph` collision across independently compiled Vyr objects).
+
+### Focused probes executed for CV-51–CV-60
+
+Fourteen focused scratch probes ran directly against the Release `vyrc emit-ir`
+binary without modifying repository fixtures or sources:
+
+- `q1_ct01.vyr` (`CT-01`): inline static method rejected as array extent (`VYR2301`).
+- `q2_ct05.vyr` (`CT-05`): `f32.fma`, separate mul+add and `u32.reinterpret(1.0)` static assertions accepted.
+- `q3_ct26.vyr` (`CT-26`): omitted `[static]` mode rejected (`VYR2201`).
+- `q4_ct27.vyr` (`CT-27`): `assert[static](false, "bad offset");` rejected with `"bad offset"`.
+- `q5_ct34.vyr` (`CT-34`): nonvoid method ending with only `assert[static](true);` rejected (`VYR2301`).
+- `q6_hw_vol04.vyr` (`HW-VOL-04`): unused `volatile var x: u64 = uninitialized;` accepted.
+- `q7_at01.vyr` (`AT-01`): `var x: Atomic<u32>` rejected (`VYR2201`).
+- `q8_at12.vyr` (`AT-12`): two `MemoryOrder` arguments to CAS rejected (`VYR2201`).
+- `q9_fr_type01.vyr` (`FR-TYPE-01`): statically established incompatible `f32`-to-`u32` mapping rejected (`VYR2301`).
+- `q10_fr_type08.vyr` (`FR-TYPE-08`): grouped writable register mapping assignment accepted.
+- `q11_rev01_2.vyr` (`REV-01.2`): direct layout-member binding rejected (`VYR2301`).
+- `q12_fr_err03.vyr` (`FR-ERR-03`): `Array<voidable E>[1]` rejected (`VYR2301`).
+- `q13_fr_pan01.vyr` (`FR-PAN-01`): write to readonly `PanicInfo.location` rejected (`VYR2301`).
+- `q14_hw_vol04_read.vyr` (`HW-VOL-04`): reading `volatile u64` rejected (`VYR2301`) with `VYR2310` warning.
+
+### Omitted non-table requirements check
+
+Non-table normative prose checked across CV-01–CV-60 includes:
+- `CV-03` programmer-responsibility paragraph (use-after-lifetime / repeated release classified as UB, not runtime outcome tests).
+- `CV-27` standalone positive source example (reviewed in CV-21–CV-30).
+- `CV-59` `AT-17` fence-to-fence exchange example (`L-019.37R`, tracked under `AT-17` / `C-016D` and `C-016E`).
+- `LANGUAGE.md` Appendix A grammar productions and Appendix B vocabulary (tracked via `CV-60.5 FR-GRAM-07`, `LexerTests.cs`, `ParserTests.cs` and `RawAssemblyTests.cs`).
+- `LANGUAGE.md` Chapter 0 authority and Chapter 1.2 exclusion of user-defined generics (tracked in `CV-47` and matrix rows `§0`–`§1.2`).
+
+### Consolidated finding-to-package assignments
+
+| Finding | Severity | Classification | Package |
+|---|---|---|---|
+| A-01 | High | Implementation discrepancy | C-016B |
+| A-02 | High | Partially implemented | C-016C |
+| A-03 | High | Implemented but insufficiently tested | C-016B (frontend), C-016D (runtime) |
+| A-04 | High | Implemented but insufficiently tested | C-016D |
+| A-05 | High | Target verification required | C-016E |
+| A-06 | Medium | Implemented but insufficiently tested | C-016C, C-016D |
+| A-07 | Medium | Implemented but insufficiently tested | C-016B |
+| A-08 | Medium | Implemented but insufficiently tested | C-016F |
+| A-09 | High | Implementation discrepancy | C-016C |
+| A-10 | High | Implementation discrepancy | C-016B (validity), C-016D (lowering) |
+| A-11 | High | Implementation discrepancy | C-016D |
+| A-12 | High | Implementation discrepancy | C-016B (validity), C-016D (lowering) |
+| A-13 | Medium | Implementation discrepancy | C-016C |
 
 ## Reviewed evidence paths and interpretation
 
@@ -2414,313 +2503,313 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-50 | [L1799](../CONFORMANCE.md#L1799) | MOD-22 | .47–48 | Implemented but insufficiently tested | Binder.Modules.cs / ModuleTests.cs implement §3.1–3.5; needs independent case-level test. |
 | CV-50 | [L1800](../CONFORMANCE.md#L1800) | MOD-23 | .49 | Verified | ModuleTests.CanonicalIdentityUsesPathRatherThanInodeOrContent and SourceNativeTests.Modules.cs. |
 | CV-50 | [L1801](../CONFORMANCE.md#L1801) | MOD-24 | .49–50 | Verified | ModuleTests.EntryAndPanicAreCountedPerCanonicalDeclaration. |
-| CV-51 | [L1812](../CONFORMANCE.md#L1812) | CT-01 | .1–3, .16 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1813](../CONFORMANCE.md#L1813) | CT-02 | .2–8 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1814](../CONFORMANCE.md#L1814) | CT-03 | .4, .9–11 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1815](../CONFORMANCE.md#L1815) | CT-04 | .12 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1816](../CONFORMANCE.md#L1816) | CT-05 | .12–13, .27 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1817](../CONFORMANCE.md#L1817) | CT-06 | .14–16 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1818](../CONFORMANCE.md#L1818) | CT-07 | .17–18 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1819](../CONFORMANCE.md#L1819) | CT-08 | .18–20, .30 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1820](../CONFORMANCE.md#L1820) | CT-09 | .19–20 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1821](../CONFORMANCE.md#L1821) | CT-10 | .21 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1822](../CONFORMANCE.md#L1822) | CT-11 | .22, .57 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1823](../CONFORMANCE.md#L1823) | CT-12 | .23 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1824](../CONFORMANCE.md#L1824) | CT-13 | .24–25 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1825](../CONFORMANCE.md#L1825) | CT-14 | .25, .38 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1826](../CONFORMANCE.md#L1826) | CT-15 | .26 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1827](../CONFORMANCE.md#L1827) | CT-16 | .27, .43 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1828](../CONFORMANCE.md#L1828) | CT-17 | .28–30 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1829](../CONFORMANCE.md#L1829) | CT-18 | .28–30, .35 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1830](../CONFORMANCE.md#L1830) | CT-19 | .31–32, .36 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1831](../CONFORMANCE.md#L1831) | CT-20 | .33–35 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1832](../CONFORMANCE.md#L1832) | CT-21 | .32–36 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1833](../CONFORMANCE.md#L1833) | CT-22 | .37–39 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1834](../CONFORMANCE.md#L1834) | CT-23 | .39–40 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1835](../CONFORMANCE.md#L1835) | CT-24 | .37, .41–43 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1836](../CONFORMANCE.md#L1836) | CT-25 | .39, .43 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1837](../CONFORMANCE.md#L1837) | CT-26 | .44–48 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1838](../CONFORMANCE.md#L1838) | CT-27 | .47–50 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1839](../CONFORMANCE.md#L1839) | CT-28 | .49–51, .53 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1840](../CONFORMANCE.md#L1840) | CT-29 | .51–52 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1841](../CONFORMANCE.md#L1841) | CT-30 | .53–55 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1842](../CONFORMANCE.md#L1842) | CT-31 | .54 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1843](../CONFORMANCE.md#L1843) | CT-32 | .56 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1844](../CONFORMANCE.md#L1844) | CT-33 | .16, .57 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1845](../CONFORMANCE.md#L1845) | CT-34 | .51, .58 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-51 | [L1846](../CONFORMANCE.md#L1846) | CT-35 | .3, .36, .42, .59 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1857](../CONFORMANCE.md#L1857) | HW-VOL-01 | IR and machine code | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1858](../CONFORMANCE.md#L1858) | HW-VOL-02 | Machine code | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1859](../CONFORMANCE.md#L1859) | HW-VOL-03 | Compile and inspect | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1860](../CONFORMANCE.md#L1860) | HW-VOL-04 · AUD-07.089 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1861](../CONFORMANCE.md#L1861) | HW-VOL-05 · AUD-07.086 | Compile and link | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1862](../CONFORMANCE.md#L1862) | HW-VOL-06 | Compile and runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1863](../CONFORMANCE.md#L1863) | HW-VOL-07 | Runtime and classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1864](../CONFORMANCE.md#L1864) | HW-MEM-01 | Classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1865](../CONFORMANCE.md#L1865) | HW-MEM-02 | IR and runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1866](../CONFORMANCE.md#L1866) | HW-MEM-03 | IR and machine code | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1867](../CONFORMANCE.md#L1867) | HW-MEM-04 | IR | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1868](../CONFORMANCE.md#L1868) | HW-MEM-05 | Classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1869](../CONFORMANCE.md#L1869) | HW-IRQ-01 | Board | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1870](../CONFORMANCE.md#L1870) | HW-IRQ-02 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1871](../CONFORMANCE.md#L1871) | HW-IRQ-03 | Board and image | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1872](../CONFORMANCE.md#L1872) | HW-IRQ-04 | Classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1873](../CONFORMANCE.md#L1873) | HW-DMA-01 | Optimised IR and board | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1874](../CONFORMANCE.md#L1874) | HW-DMA-02 | Board | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1875](../CONFORMANCE.md#L1875) | HW-DMA-03 | Board | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1876](../CONFORMANCE.md#L1876) | HW-DMA-04 | Classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1877](../CONFORMANCE.md#L1877) | HW-ABI-01 · AUD-07.097 | Compile and image | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1878](../CONFORMANCE.md#L1878) | HW-ABI-02 | Native harness | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1879](../CONFORMANCE.md#L1879) | HW-ABI-03 | Link and board | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1880](../CONFORMANCE.md#L1880) | HW-ABI-04 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1881](../CONFORMANCE.md#L1881) | HW-ABI-05 | Link and inspect | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1882](../CONFORMANCE.md#L1882) | HW-FP-01 | Runtime and constant evaluation | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1883](../CONFORMANCE.md#L1883) | HW-FP-02 | IR and runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1884](../CONFORMANCE.md#L1884) | HW-ASM-01 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1885](../CONFORMANCE.md#L1885) | HW-ASM-02 | Compile and inspect | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1886](../CONFORMANCE.md#L1886) | HW-ASM-03 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1887](../CONFORMANCE.md#L1887) | HW-ASM-04 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1888](../CONFORMANCE.md#L1888) | HW-ASM-05 | Machine code | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1889](../CONFORMANCE.md#L1889) | HW-LNK-01 | Compile and link | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1890](../CONFORMANCE.md#L1890) | HW-LNK-02 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1891](../CONFORMANCE.md#L1891) | HW-LNK-03 | Object and image | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1892](../CONFORMANCE.md#L1892) | HW-LNK-04 | Compile and link | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1893](../CONFORMANCE.md#L1893) | HW-LNK-05 | Optimised link | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1894](../CONFORMANCE.md#L1894) | HW-BOOT-01 | Image and board | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1895](../CONFORMANCE.md#L1895) | HW-BOOT-02 | Native harness | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1896](../CONFORMANCE.md#L1896) | HW-BOOT-03 | Image | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1897](../CONFORMANCE.md#L1897) | HW-PAN-01 | Compile and native harness | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1898](../CONFORMANCE.md#L1898) | HW-PAN-02 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1899](../CONFORMANCE.md#L1899) | HW-PAN-03 | Metadata inspection and handler observation | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-52 | [L1900](../CONFORMANCE.md#L1900) | HW-PAN-04 | Link | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1911](../CONFORMANCE.md#L1911) | AUD-07.008–009 | Iterate stored callbacks by value and call one accepting a qualified slice. Repeat with a native signature and with signal registration of the stored value. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1912](../CONFORMANCE.md#L1912) | AUD-07.011–017 | Place an assertion between module declarations after imports. Try exporting it, importing a type under a protected type name or declaring a binding named `failed`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1913](../CONFORMANCE.md#L1913) | AUD-07.018–022 | Use an empty optional method parameter list, a signal list without capacity and an empty enum. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1914](../CONFORMANCE.md#L1914) | AUD-07.023–027 | Cover all declared members of a sparse error ID in a switch. Pass a typed `usize` as the `u32` identifier conversion operand. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1915](../CONFORMANCE.md#L1915) | AUD-07.035 | Check absence independently on a getter and setter with identical underlying type. Change only one underlying extent. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1916](../CONFORMANCE.md#L1916) | AUD-07.038–041 | Handle absence then failure on one grouped source. Repeat with split suffixes or yield a replacement valid only for the destination. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1917](../CONFORMANCE.md#L1917) | AUD-07.042–043 | Defer an eligible standalone assembly call. Place mutually recursive statically selected calls in methods requiring inline. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1918](../CONFORMANCE.md#L1918) | AUD-07.050 | Derive a range with a representable count but unrepresentable exclusive end. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1919](../CONFORMANCE.md#L1919) | AUD-07.052 | Decode `"\u{41}"` and `"\u{000041}"`. Try empty braces, seven digits, a surrogate and `\u{110000}`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1920](../CONFORMANCE.md#L1920) | AUD-07.055 | Index a runtime `String[8]` at constant 8. Use endpoint 8 separately. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1921](../CONFORMANCE.md#L1921) | AUD-07.056–057 | Fill an empty eligible destination with a character slice requiring checked string conversion. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1922](../CONFORMANCE.md#L1922) | AUD-07.061 | Reach a derived list through virtual dispatch during a base defer. Separately query only its fixed capacity. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1923](../CONFORMANCE.md#L1923) | AUD-07.064–065 | Fail a writable replacement mapping check. Separately interrupt an argument after successful static reacquisition. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1924](../CONFORMANCE.md#L1924) | AUD-07.068 | Capture deferred release and inspect client lifetime at the deallocator entry hook. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1925](../CONFORMANCE.md#L1925) | AUD-07.075 | Call an inherited virtual contract on a final class and separately call an eligible explicit super implementation. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1926](../CONFORMANCE.md#L1926) | AUD-07.076 | Select between two directly prohibited release origins. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1927](../CONFORMANCE.md#L1927) | AUD-07.085 | Compare empty emission with nonempty delivery under conflict analysis. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1928](../CONFORMANCE.md#L1928) | AUD-07.087–088 | Publish an uninitialised buffer with visible effects at both boundaries. A device writes only a prefix before cancellation and confirmed quiescence. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1929](../CONFORMANCE.md#L1929) | AUD-07.090 | Compare required evaluation, helper arithmetic and pure representation moves with flushing enabled. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1930](../CONFORMANCE.md#L1930) | AUD-07.091–092 | Call an opaque assembly routine through an optimised wrapper. Separately use an inline template containing a native call. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1931](../CONFORMANCE.md#L1931) | AUD-07.094–095 | Declare one symbol with conflicting signatures in unused code. Separately leave a compatible declaration unused without a definition. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1932](../CONFORMANCE.md#L1932) | AUD-07.096 | Export a separately named entry implementation and inspect the uniform startup entry. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1933](../CONFORMANCE.md#L1933) | AUD-07.098 | Use `section: ".dma"` and `section: "\u{2E}dma"`. Try a named constant, grouped literal, escaped whitespace and embedded zero. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-53 | [L1934](../CONFORMANCE.md#L1934) | AUD-07.102 | Declare `var null: u32 = 0;` then `var fill: u32 = null;` in a clean scope. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1950](../CONFORMANCE.md#L1950) | X01 | Match the nominal error contract before dispatch. A selected override runs its own entries A then B. Capture success, absence or failure before cleanup. Inner then outer defers precede exits B then A. Only then may the caller handle the outcome. A changed error type fails validation even if no path actually fails. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1951](../CONFORMANCE.md#L1951) | X02 | Resolve the getter once per occurrence. A live alias retains object identity. An absent result selects the applicable absence path. Cleanup invalidating a captured reference makes later semantic consumption UB, including a presence test. An explicit cast requires prior resolution. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1952](../CONFORMANCE.md#L1952) | X03 | A constructor handles its own separate failed request locally. An established child is not rolled back. Reject propagation from the constructor. A caller-side argument transfer after successful allocation instead abandons the pending construction and releases the incomplete allocation once. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1953](../CONFORMANCE.md#L1953) | X05 | First reject prohibited reference fields in passive composites. A readonly interface slot protects the slot while permitting eligible referent mutation. A declaring constructor may initialise eligible inline readonly constituents directly. Crossing an object reference, binding, slice or accessor grants no extra authority. Replacing a mutable error as a whole leaves its projections read-only. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1954](../CONFORMANCE.md#L1954) | X08 | A deferred release captures base and provider once. Reassigning their slots changes neither capture. A later registered cleanup runs first. A dead provider makes invocation UB. Client lifetime ends immediately before deallocation entry hooks. Raw request facts can remain available without reviving contents. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1955](../CONFORMANCE.md#L1955) | X14 | Validate each import, then reuse the canonical declaration. Two aliases of one exported error agree. A same-shaped distinct error fails matching. Public exposure cannot leak a private type. Repeated aliases cannot bypass the duplicate-aspect rule. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1956](../CONFORMANCE.md#L1956) | X15 | Actual-class dispatch is possible in the base constructor and its defers. Reading an unestablished child or derived signal list indirectly is UB. The derived signal initialises once after base completion. A capacity query still evaluates its receiver. An inherited list is not reset. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1957](../CONFORMANCE.md#L1957) | X16 | Static absence, ordinary error data and failure stay distinct. A complete error can be ordinary stored data but cannot enter configuration or retained aspect state through a wrapper. Its ID remains eligible. No independent voidable error elements. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1958](../CONFORMANCE.md#L1958) | X17 | Evaluate a live string receiver once and explicit operands left to right. Use occupied length after operands. An old slice retains its metadata. Shrinkage permanently invalidates affected character accesses even after regrowth. A fresh slice can see the regrown characters. Iteration does not expand its original extent. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-55 | [L1959](../CONFORMANCE.md#L1959) | X18 | A skipped known-invalid operation is still rejected. With only an ordinary runtime local there is no mandatory value propagation. A skipped operand contributes no reachable transfer. Only a fully evaluable whole condition prunes its statement branches by truth. Exhaustive cases exclude default from reachability while retaining validation. Permit import cycles with resolvable dependencies and reject direct self-import or size cycles. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-56 | [L1968](../CONFORMANCE.md#L1968) | X04 | Directly designate an eligible non-failable subscriber. A nested emit resumes at the interrupted statement. Local failure handling, defer and exit hooks complete before advancement. Mutation operands run before the active check. A protected active mutation panics before a membership search. An unordered conflicting IRQ is a separate race case. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-56 | [L1969](../CONFORMANCE.md#L1969) | X06 | Preserve qualification through nested ranges. Capturing a location alone performs no element read. Value iteration reads each visited eligible scalar. Reject volatile row copying, bulk filling and unsupported width. An address expression can still read a volatile reference slot to designate an object. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-56 | [L1970](../CONFORMANCE.md#L1970) | X07 | A known count in a relocatable record supplies an extent. An unresolved address cast to usize does not. Same-symbol address arithmetic retains its own rules. The callable address is encoded once. Taking the address of a stored callable designates its storage. Check retained vector dependencies separately. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-56 | [L1971](../CONFORMANCE.md#L1971) | X09 | Calls prepare arguments before the pending entry hook. Each nested mask-saving aspect keeps independent state. Defers precede restoration in reverse order on early return or failure. A source still able to preempt requires independent protection. Panic starts no pending restoration. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-56 | [L1972](../CONFORMANCE.md#L1972) | X10 | A panic during a defer suppresses remaining cleanup and exits. A panic in B exit occurs after method cleanup and prevents A exit and result delivery. A recursive panic re-enters the designated handler. Mere divergence does not implicitly panic. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-56 | [L1973](../CONFORMANCE.md#L1973) | X11 | Establish boot dependencies, relevant metadata and the panic route before first use. A static reference initial state constructs no object. Persistent object reacquisition retires the earlier identity before arguments. Abandonment never revives it. Passive re-entry preserves compatible designations and raw redeclaration alone preserves contents. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-56 | [L1974](../CONFORMANCE.md#L1974) | X12 | Isolate both halves and affected neighbours. Publish to DMA, retain protection until quiescence, make writes visible to the CPU, then publish readiness to the task. Cancellation alone is insufficient. A short transfer establishes only valid written contents. Reuse follows the last reader. A compiler memory effect alone does not guarantee device visibility. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-56 | [L1975](../CONFORMANCE.md#L1975) | X13 | An eligible direct call inlines its composed implementation. A named independent body retains its section. Each route runs hooks once. A named void entry export keeps its source signature while the separate uniform adapter returns zero after normal exits. Resolve retained dependencies. Preserve assembly clobbers and distinguish compiler emission from platform retention. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L1986](../CONFORMANCE.md#L1986) | AUD-08.001 | Accept one leading BOM. Reject consecutive leading BOMs. | Unreviewed | SourceTextTests.cs / identifier occurrence |
-| CV-57 | [L1987](../CONFORMANCE.md#L1987) | AUD-08.002 | Reject malformed UTF-8 inside a comment. | Unreviewed | SourceTextTests.cs / identifier occurrence |
-| CV-57 | [L1988](../CONFORMANCE.md#L1988) | AUD-08.003 | Reject `1as u32`, `0b102`, `0xFFu8`. Accept `1/*x*/as u32`. | Unreviewed | LexerTests.cs / identifier occurrence |
-| CV-57 | [L1989](../CONFORMANCE.md#L1989) | AUD-08.004 | Tokenise `returnValue` as one identifier. | Unreviewed | LexerTests.cs / identifier occurrence |
-| CV-57 | [L1990](../CONFORMANCE.md#L1990) | AUD-08.005 | Lex `1.2_5e+1_0` as a floating literal and lexically reject `1e_2`. Tokenise `1._5` as `1`, `.`, and `_5`, then parse member access on the integer literal. Reject that member access during semantic analysis. | Unreviewed | LexerTests.cs / identifier occurrence<br>SemanticTests.cs / identifier occurrence |
-| CV-57 | [L1991](../CONFORMANCE.md#L1991) | AUD-08.006 | Accept an empty class list. Reject empty signal and assertion lists. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L1992](../CONFORMANCE.md#L1992) | AUD-08.007 | Reject a repeated name even with different values. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L1993](../CONFORMANCE.md#L1993) | AUD-08.008 | Accept an instance getter. Reject a property in place of `allocate`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L1994](../CONFORMANCE.md#L1994) | AUD-08.009 | Accept `value: voidable Task` for an eligible reference parameter. Reject a named parameter in a callable type. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L1995](../CONFORMANCE.md#L1995) | AUD-08.010 | In `i8` context accept `-(128)`. Reject `-(128 as i8)`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L1996](../CONFORMANCE.md#L1996) | AUD-08.011 | Allow empty braces with all required fields defaulted. Reject a missing required field. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L1997](../CONFORMANCE.md#L1997) | AUD-08.012 | Accept `.forEach((i, writable x) { });` on eligible writable elements. Reject an arrow or missing semicolon. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L1998](../CONFORMANCE.md#L1998) | AUD-08.013 | Accept `new Task() on Memory.static.run()` for an eligible instance method. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L1999](../CONFORMANCE.md#L1999) | AUD-08.014 | Accept `(derived as Base).run()`. Reject `derived as Base.run()`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2000](../CONFORMANCE.md#L2000) | AUD-08.015 | Two valid aliases of one canonical path share one static field. Two hard-link paths do not. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2001](../CONFORMANCE.md#L2001) | AUD-08.016 | Reject a link chain leaving and returning to the selected root. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2002](../CONFORMANCE.md#L2002) | AUD-08.017 | Accept logical root `class`. Reject `9root`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2003](../CONFORMANCE.md#L2003) | AUD-08.018 | Reject a private configuration type on an exported aspect. Allow private hook state. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2004](../CONFORMANCE.md#L2004) | AUD-08.019 | Reject a local named `Panic`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2005](../CONFORMANCE.md#L2005) | AUD-08.020 | A same-named parameter cannot redirect an aspect application. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2006](../CONFORMANCE.md#L2006) | AUD-08.021 | Reject a constant depending on a later enum value even when its type is visible. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2007](../CONFORMANCE.md#L2007) | AUD-08.022 | Allow `input(value = value)` with a visible Vyr value. Reject a second operand named `value`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2008](../CONFORMANCE.md#L2008) | AUD-08.023 | Reject a field sharing a signal name. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2009](../CONFORMANCE.md#L2009) | AUD-08.024 | Reject a field and associated constant both named `rate`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2010](../CONFORMANCE.md#L2010) | AUD-08.025 | Reject trailing padding sized by the enclosing layout’s own earlier field offset. Accept a post-layout assertion checking that offset. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2011](../CONFORMANCE.md#L2011) | AUD-08.026 | Require `(250 + 10) as u8` to give 4 and `(1 / 2) as f32` to give 0.5. Reject `1.5 as u32`. Typed u8 addition wraps before widening. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2012](../CONFORMANCE.md#L2012) | AUD-08.027 | Preserve floating bits on identity conversion. Reject same-width truncation. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2013](../CONFORMANCE.md#L2013) | AUD-08.028 | Require negative zero for `-0` and `-(0)` in floating context. Converting typed integer zero gives positive zero. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2014](../CONFORMANCE.md#L2014) | AUD-08.029 | Reject a typed f64 operand in f32.fma. Preserve argument order. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2015](../CONFORMANCE.md#L2015) | AUD-08.030 | With address B, infer an address for `B - 1` without result context. In isize context compute address difference. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2016](../CONFORMANCE.md#L2016) | AUD-08.031 | Accept a typed arm paired with a compatible literal. Reject two untyped literals without context. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2017](../CONFORMANCE.md#L2017) | AUD-08.032 | Reject an oversized sibling literal even if the outer destination is larger. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2018](../CONFORMANCE.md#L2018) | AUD-08.033 | Accept comparison of a typed character with `"A"` in either order. Reject `"A" == "B"`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2019](../CONFORMANCE.md#L2019) | AUD-08.034 | Allow upcasts per literal element. Reject conversion of a whole derived-reference array to a base-reference array. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2020](../CONFORMANCE.md#L2020) | AUD-08.035 | Reject an untyped bracket literal as a string source. Accept an eligible typed character array. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2021](../CONFORMANCE.md#L2021) | AUD-08.036 | Reject `view volatile status` as an ordinary binding expression. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2022](../CONFORMANCE.md#L2022) | AUD-08.037 | Reject whole literal assignment following an uninitialised declaration. Permit eligible field writes. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2023](../CONFORMANCE.md#L2023) | AUD-08.038 | Reject binding a volatile u32 layout member at offset one from a four-byte-aligned base. Address extraction alone remains eligible. Apply REV-01 even at aligned offsets. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2024](../CONFORMANCE.md#L2024) | AUD-08.039 | Reject an unsupported value read in an unreachable branch. Allow an otherwise eligible location-only iteration. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2025](../CONFORMANCE.md#L2025) | AUD-08.040 | Accept a resolved reference cast to its import alias. Reject a cast used to bypass absence handling. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2026](../CONFORMANCE.md#L2026) | AUD-08.041 | Accept two implementing classes in a conditional explicitly cast to their common interface. Reject an unresolved absent arm. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2027](../CONFORMANCE.md#L2027) | AUD-08.042 | Without external context reject sibling classes requiring an inferred ancestor. Allow compatible nested arms under an established base arm. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2028](../CONFORMANCE.md#L2028) | AUD-08.043 | Reject an unused outer signature containing a failable never signature. Accept a valid signature without a matching method. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2029](../CONFORMANCE.md#L2029) | AUD-08.044 | Reject a bare slice descriptor yield. Accept a compatible explicitly qualified yield. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2030](../CONFORMANCE.md#L2030) | AUD-08.045 | Reject addressing the original slot after testing presence. Permit addressing an eligible resolved local copy. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2031](../CONFORMANCE.md#L2031) | AUD-08.046 | Check present and absent success independently. Failure uses the resolved replacement. Reject `yield void`. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2032](../CONFORMANCE.md#L2032) | AUD-08.047 | If index evaluation changes the selected element from 10 to 99, read 99 from the captured storage. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2033](../CONFORMANCE.md#L2033) | AUD-08.048 | Rebind the source during indexing and mutate the original element. Access the updated original element. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2034](../CONFORMANCE.md#L2034) | AUD-08.049 | An invalid runtime start alone cannot suppress end effects. An end expression that transfers control prevents the pending range check. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2035](../CONFORMANCE.md#L2035) | AUD-08.050 | Observe one operand effect in both empty and default-only switches. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2036](../CONFORMANCE.md#L2036) | AUD-08.051 | Place default first. A later matching case executes alone. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2037](../CONFORMANCE.md#L2037) | AUD-08.052 | A source with no normal completion introduces no fallthrough. After normal source completion retain possible fallthrough even for a diverging block. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2038](../CONFORMANCE.md#L2038) | AUD-08.053 | Under `if (false)` reject an empty value handler. An otherwise compatible outward return satisfies local coverage but cannot supply a reachable method return. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2039](../CONFORMANCE.md#L2039) | AUD-08.054 | Accept a static assertion of `B <= B`. Reject one relying on `B < B + 128` for unresolved B. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2040](../CONFORMANCE.md#L2040) | AUD-08.055 | For unrelated symbols A and B allow `true ? A : B`. Reject `true ? 16 : A - B` in an isize constant. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2041](../CONFORMANCE.md#L2041) | AUD-08.056 | A field extent depending on the enclosing layout’s own offset query is cyclic. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2042](../CONFORMANCE.md#L2042) | AUD-08.057 | Round-trip `0x7FC01234` through f32 reinterpretation unchanged. Check arithmetic NaN bits against the documented policy across hosts. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2043](../CONFORMANCE.md#L2043) | AUD-08.058 | On the initial target reject a u64 index of 4294967295 and a u64 endpoint of 4294967296 for an unknown-length slice. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2044](../CONFORMANCE.md#L2044) | AUD-08.059 | Reject `samples[samples.LENGTH]` for a fixed array. A required runtime receiver remains ineligible for a static assertion. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2045](../CONFORMANCE.md#L2045) | AUD-08.060 | Allow an in-scope defer to inspect the error through a view. Reject writable access to the binding. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2046](../CONFORMANCE.md#L2046) | AUD-08.061 | Inspect both stored boolean values for 0x00 and 0x01 respectively. Consuming 0x02 as a boolean is UB. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2047](../CONFORMANCE.md#L2047) | AUD-08.062 | Reinterpret the two built-in constants as u32 and u64. Require 0x7FC00000 and 0x7FF8000000000000 in constant evaluation and at runtime. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2048](../CONFORMANCE.md#L2048) | AUD-08.063 | For u8, u32, u8 require ordinary offsets 0, 4, 8 and size/alignment 12/4. The corresponding exact layout without explicit padding gives 0, 1, 5 and 6/1. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2049](../CONFORMANCE.md#L2049) | AUD-08.064 | Record requests for three raw bytes aligned to 16, a u32 aligned to 16 and an object. Expect (3,16), (4,16) and the concrete object size/alignment pair. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2050](../CONFORMANCE.md#L2050) | AUD-08.065 | Replace elements 4–7 of eight u32 elements with f32. Original accesses to 0–3 remain valid. Access to 4–7 through the old slice is UB. Its LENGTH remains eight. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2051](../CONFORMANCE.md#L2051) | AUD-08.066 | Replace a u32 with another u32 and initialise it. Use the new binding successfully. Reading through the original binding is UB. An ordinary assignment alone preserves valid aliases. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2052](../CONFORMANCE.md#L2052) | AUD-08.067 | Reject local construction inside a failed handler in a loop condition and a void handler in an update. Accept otherwise eligible construction in a for initialiser and loop body. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2053](../CONFORMANCE.md#L2053) | AUD-08.068 | Release an uninitialised buffer, a partially written array and an absent allocated error slot without content reads. Repeat with deferred release. Reject an unresolved voidable object reference. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2054](../CONFORMANCE.md#L2054) | AUD-08.069 | Trace a derived embedded child and an array of two such children. For each child the base body completes before derived initialisers run. Array arguments are captured once. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2055](../CONFORMANCE.md#L2055) | AUD-08.070 | Compare addr this.children with addr this.children[0] after construction. Require equality. Reject direct extraction before construction in the declaring constructor. LENGTH remains available with a valid receiver. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2056](../CONFORMANCE.md#L2056) | AUD-08.071 | Check empty headerless final root and instance allocator at 1/1 and empty extensible root at 4/4. For a header-bearing base with one u8 and a derived u8 require offsets 4 and 8 and derived size 12. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2057](../CONFORMANCE.md#L2057) | AUD-08.072 | Check signed minimum divided by −1 and its remainder at each width. Expect minimum and zero. Dynamic zero divisors panic. Inspect optimised paths for execution of invalid operations. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2058](../CONFORMANCE.md#L2058) | AUD-08.073 | Multiply f32 values (1 + 2⁻²³) and (1 − 2⁻²³) into a variable, then subtract one in another statement. Require zero even with contraction enabled. Explicit FMA with addend −1 gives −2⁻⁴⁶. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2059](../CONFORMANCE.md#L2059) | AUD-08.074 | Round-trip a live buffer address through usize and remap a compatible aligned subregion; separately attempt an incompatible mapping. Preserve alias visibility for compatible accesses. Incompatible typed mappings are rejected when established statically, otherwise UB at formation. Numerical coincidence alone gives no access authority. Valid independent MMIO mappings remain eligible. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2060](../CONFORMANCE.md#L2060) | AUD-08.075 | Reject an unused external method naming native data in another participating module. Accept separate external address constants naming a method and a data symbol. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2061](../CONFORMANCE.md#L2061) | AUD-08.076 | With a four-byte-aligned layout base, reject forwarding a volatile u32 array member at either offset 1 or 4. Repeat with typed slices and nested arrays. For direct element access reject offset 1 and accept offset 4 under ordinary volatile rules. Preserve empty mapped slices. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2062](../CONFORMANCE.md#L2062) | AUD-08.077 | Assemble multiple copies of an inline template containing numeric local labels. Each branch must resolve within its own copy. Verify distinct operand registers even for equal inputs. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2063](../CONFORMANCE.md#L2063) | AUD-08.078 | Reject an unclosed outer block comment, a nested comment with an unclosed inner level and a documentation comment with unmatched nested delimiters. Accept a line comment ending at EOF. | Unreviewed | LexerTests.cs / identifier occurrence |
-| CV-57 | [L2064](../CONFORMANCE.md#L2064) | AUD-08.079 | Use explicitly typed f32 operands. Converting −0.9 and 255.9 to u8 gives 0 and 255 respectively. Converting −128.9 to i8 gives −128. For 256.0 to u8, −129.0 to i8 and either infinity to an integer, reject known invalid casts and panic on dynamic invalid casts. In separate tests require `canCast` to return true for the valid cases and false for the invalid cases without panic. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2065](../CONFORMANCE.md#L2065) | AUD-08.080 | Let an effectful method `Probe.read()` return `Array<u8>[32]`. Reject `samples[Probe.read().LENGTH]` for a 32-element array. A valid runtime assignment of that length to a usize evaluates the receiver once. Reject `assert[static](Probe.read().LENGTH == 32);` because the receiver requires runtime evaluation. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2066](../CONFORMANCE.md#L2066) | AUD-08.081 | Apply the corrected L-011.24e and AUD-02.07a–b cases above. Accept otherwise eligible replacement of an entire inline aggregate containing readonly fields through direct `this` in the declaring constructor. Reject the same replacement through an alias. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-57 | [L2067](../CONFORMANCE.md#L2067) | AUD-08.082 | Reject malformed inline substitutions such as `${}`, unterminated assembly blocks and unbalanced register-list braces. Preserve substitution-like text in assembler comments and quoted literals. Verify that standalone assembly receives no Vyr operand substitution before target assembler validation. | Unreviewed | RawAssemblyTests.cs / identifier occurrence<br>ParserTests.cs / identifier occurrence |
-| CV-58 | [L2078](../CONFORMANCE.md#L2078) | REV-01.1 | Bind an entire nonvolatile Packet by view and by writable. Read words[0] through either and write through the latter. Extract its address. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-58 | [L2079](../CONFORMANCE.md#L2079) | REV-01.2 | Bind the tag, words, or words[0] through a named packet or whole-layout binding. Repeat through grouping, rebinding and qualified argument passing. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-58 | [L2080](../CONFORMANCE.md#L2080) | REV-01.3 | Select a nested layout field, a member array row and an element of that row. Attempt whole-array slicing, full and empty ranges and a qualified slice return. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-58 | [L2081](../CONFORMANCE.md#L2081) | REV-01.4 | Iterate words by value, then with view and writable element bindings. Repeat with explicit indices. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-58 | [L2082](../CONFORMANCE.md#L2082) | REV-01.5 | Bind an element of an ordinary array of Packet and slice that array. Select a member through the resulting element and attempt to bind it. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-58 | [L2083](../CONFORMANCE.md#L2083) | REV-01.6 | Copy an eligible member value into a mutable local, then bind the local. Separately explicitly map a suitably aligned member address with compatible type, exact volatility and valid permissions. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-58 | [L2084](../CONFORMANCE.md#L2084) | REV-01.7 | Directly read an aligned volatile u32 array element in a layout. Pass the same member array as qualified access. Repeat with a naturally aligned standalone volatile array. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2095](../CONFORMANCE.md#L2095) | AT-01 | Compile | Unreviewed | HardwareTests.cs / identifier occurrence |
-| CV-59 | [L2096](../CONFORMANCE.md#L2096) | AT-02 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2097](../CONFORMANCE.md#L2097) | AT-03 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2098](../CONFORMANCE.md#L2098) | AT-04 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2099](../CONFORMANCE.md#L2099) | AT-05 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2100](../CONFORMANCE.md#L2100) | AT-06 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2101](../CONFORMANCE.md#L2101) | AT-07 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2102](../CONFORMANCE.md#L2102) | AT-08 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2103](../CONFORMANCE.md#L2103) | AT-09 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2104](../CONFORMANCE.md#L2104) | AT-10 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2105](../CONFORMANCE.md#L2105) | AT-11 | Classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2106](../CONFORMANCE.md#L2106) | AT-12 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2107](../CONFORMANCE.md#L2107) | AT-13 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2108](../CONFORMANCE.md#L2108) | AT-14 | Classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2109](../CONFORMANCE.md#L2109) | AT-15 | Concurrent | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2110](../CONFORMANCE.md#L2110) | AT-16 | Concurrent | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2111](../CONFORMANCE.md#L2111) | AT-17 | Concurrent | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2112](../CONFORMANCE.md#L2112) | AT-18 | Concurrent | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2113](../CONFORMANCE.md#L2113) | AT-19 | Concurrent | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2114](../CONFORMANCE.md#L2114) | AT-20 | Optimisation | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2115](../CONFORMANCE.md#L2115) | AT-21 | Compile/classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2116](../CONFORMANCE.md#L2116) | AT-22 | Physical | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2117](../CONFORMANCE.md#L2117) | AT-23 | Physical | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-59 | [L2118](../CONFORMANCE.md#L2118) | AT-24 | Physical/performance | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2147](../CONFORMANCE.md#L2147) | FR-TYPE-01 | Compile negative | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2148](../CONFORMANCE.md#L2148) | FR-TYPE-02 | Compile negative | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2149](../CONFORMANCE.md#L2149) | FR-TYPE-03 | Classification only | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2150](../CONFORMANCE.md#L2150) | FR-TYPE-04 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2151](../CONFORMANCE.md#L2151) | FR-TYPE-05 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2152](../CONFORMANCE.md#L2152) | FR-TYPE-06 | Runtime and classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2153](../CONFORMANCE.md#L2153) | FR-TYPE-07 | Compile negative and runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2154](../CONFORMANCE.md#L2154) | FR-TYPE-08 | Compile and runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2155](../CONFORMANCE.md#L2155) | FR-TYPE-09 | Compile and target-conditional runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.1 | [L2156](../CONFORMANCE.md#L2156) | FR-TYPE-10 | Compile and classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.2 | [L2162](../CONFORMANCE.md#L2162) | FR-PAN-01 | Compile and target image | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.2 | [L2163](../CONFORMANCE.md#L2163) | FR-PAN-02 | Native harness and runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.2 | [L2164](../CONFORMANCE.md#L2164) | FR-PAN-03 | Runtime and image | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.2 | [L2165](../CONFORMANCE.md#L2165) | FR-PAN-04 | Link and optimisation | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.2 | [L2166](../CONFORMANCE.md#L2166) | FR-ERR-01 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.2 | [L2167](../CONFORMANCE.md#L2167) | FR-ERR-02 | Compile / linked ABI | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.2 | [L2168](../CONFORMANCE.md#L2168) | FR-ERR-03 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.3 | [L2174](../CONFORMANCE.md#L2174) | FR-STATIC-01 | Image and platform startup | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.3 | [L2175](../CONFORMANCE.md#L2175) | FR-STATIC-02 | Image and platform classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.3 | [L2176](../CONFORMANCE.md#L2176) | FR-RELOC-01 | Compile / link | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.3 | [L2177](../CONFORMANCE.md#L2177) | FR-RELOC-02 | Compile negative | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.3 | [L2178](../CONFORMANCE.md#L2178) | FR-RELOC-03 | Compile / link | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.3 | [L2179](../CONFORMANCE.md#L2179) | FR-ALLOC-01 | Compile negative / classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.3 | [L2180](../CONFORMANCE.md#L2180) | FR-ALLOC-02 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.3 | [L2181](../CONFORMANCE.md#L2181) | FR-ALLOC-03 | Classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.3 | [L2182](../CONFORMANCE.md#L2182) | FR-ALLOC-04 | Runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.4 | [L2188](../CONFORMANCE.md#L2188) | FR-ASM-01 | Runtime / IR | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.4 | [L2189](../CONFORMANCE.md#L2189) | FR-ASM-02 | Runtime / machine code | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.4 | [L2190](../CONFORMANCE.md#L2190) | FR-ASM-03 | Compile and machine code | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.4 | [L2191](../CONFORMANCE.md#L2191) | FR-ASM-04 | Compile / runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.4 | [L2192](../CONFORMANCE.md#L2192) | FR-VOL-01 | Compiler output and target, classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.4 | [L2193](../CONFORMANCE.md#L2193) | FR-ABI-01 | Compile / image | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.4 | [L2194](../CONFORMANCE.md#L2194) | FR-ABI-02 | Separate component/link | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.5 | [L2200](../CONFORMANCE.md#L2200) | FR-GRAM-01 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.5 | [L2201](../CONFORMANCE.md#L2201) | FR-GRAM-02 | Compile / evaluation | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.5 | [L2202](../CONFORMANCE.md#L2202) | FR-GRAM-03 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.5 | [L2203](../CONFORMANCE.md#L2203) | FR-GRAM-04 | Compile / runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.5 | [L2204](../CONFORMANCE.md#L2204) | FR-GRAM-05 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.5 | [L2205](../CONFORMANCE.md#L2205) | FR-GRAM-06 | Compile / runtime | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.5 | [L2206](../CONFORMANCE.md#L2206) | FR-GRAM-07 | Compile | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2212](../CONFORMANCE.md#L2212) | FR-MMIO-01 | Target-conditional / image | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2213](../CONFORMANCE.md#L2213) | FR-MMIO-02 | Classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2214](../CONFORMANCE.md#L2214) | FR-MMIO-03 | Classification / compiler output | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2215](../CONFORMANCE.md#L2215) | FR-STACK-01 | Classification | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2216](../CONFORMANCE.md#L2216) | FR-FP-01 | Runtime / physical target | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2217](../CONFORMANCE.md#L2217) | FR-FP-02 | Conditional implementation review | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2218](../CONFORMANCE.md#L2218) | FR-VERIFY-01 | Compiler, link and physical target review | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2222](../CONFORMANCE.md#L2222) | Accepted amendment | Primary coverage | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2224](../CONFORMANCE.md#L2224) | DC-01 — Native atomics | CV-59 AT-01–AT-24; FR-VERIFY-01 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2225](../CONFORMANCE.md#L2225) | DC-02 — PanicInfo and diagnostic availability | HW-PAN-01–04; FR-PAN-01–04 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2226](../CONFORMANCE.md#L2226) | DC-03 — Descriptor layout implementation-defined | IF-R04; ABI-D01–D11; FR-ABI-01 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2227](../CONFORMANCE.md#L2227) | DC-04 — Formal grammar reconciliation | CV-14; AUD-01, AUD-08, REV-01 vectors; FR-GRAM-01–07 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2228](../CONFORMANCE.md#L2228) | DC-05 — Observable assembly execution | HW-ASM-01–05; FR-ASM-01–04 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2229](../CONFORMANCE.md#L2229) | DC-06 — Allocator validity and failure | ERR-19–25; FR-ALLOC-01–04 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2230](../CONFORMANCE.md#L2230) | DC-07 — Compatible internal ABI | ABI-D11; FR-ABI-02 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2231](../CONFORMANCE.md#L2231) | DC-08 — Target verification obligations | CV-52; AT-21–24; FR-VERIFY-01 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2232](../CONFORMANCE.md#L2232) | DC-09 — Generics excluded from V1 | CV-47 GEX-01–09; AT-01 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2233](../CONFORMANCE.md#L2233) | VYR-01 — Uninitialised static storage | HW-BOOT-01; FR-STATIC-01–02 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2234](../CONFORMANCE.md#L2234) | VYR-02 — Voidable error representation | FR-ERR-01–03 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2235](../CONFORMANCE.md#L2235) | VYR-03 — Inline assembly operands | FR-ASM-02–04 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2236](../CONFORMANCE.md#L2236) | VYR-04 — Relocatable static address dependencies | FR-RELOC-01–02 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2237](../CONFORMANCE.md#L2237) | VYR-05 — Acquisition disambiguation | FR-GRAM-01–02 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2238](../CONFORMANCE.md#L2238) | VY-01 — Strong typed storage and aliasing | CV-16, AUD-08.074, REV-01.6; FR-TYPE-01–07, 10 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2239](../CONFORMANCE.md#L2239) | VY-02 — Shared MMIO register contract | HW-MEM-01; FR-MMIO-01–03 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2240](../CONFORMANCE.md#L2240) | VY-08 — Direct grouped mappings | FR-TYPE-08 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2241](../CONFORMANCE.md#L2241) | VY-10 — Volatile lowering alignment | HW-VOL-05; FR-VOL-01 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2242](../CONFORMANCE.md#L2242) | VY-11 — Raw address zero | ABI-R03–05; FR-TYPE-09 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2243](../CONFORMANCE.md#L2243) | VY-12 — Explicit access arguments | FR-GRAM-03–04 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2244](../CONFORMANCE.md#L2244) | VY-14 — Stack exhaustion | FR-STACK-01 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2245](../CONFORMANCE.md#L2245) | VY-18 — Editorial inconsistencies | FR-GRAM-05–06; FR-RELOC-03 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-60.6 | [L2246](../CONFORMANCE.md#L2246) | VY-19 — Platform-neutral FP environment | FR-FP-01–02 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
+| CV-51 | [L1812](../CONFORMANCE.md#L1812) | CT-01 | .1–3, .16 | Verified | Probe q1_ct01.vyr rejects inline static method result as array extent (VYR2301). |
+| CV-51 | [L1813](../CONFORMANCE.md#L1813) | CT-02 | .2–8 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1814](../CONFORMANCE.md#L1814) | CT-03 | .4, .9–11 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1815](../CONFORMANCE.md#L1815) | CT-04 | .12 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1816](../CONFORMANCE.md#L1816) | CT-05 | .12–13, .27 | Verified | Probe q2_ct05.vyr accepts f32.fma, separate mul+add and u32.reinterpret(1.0) static assertions. |
+| CV-51 | [L1817](../CONFORMANCE.md#L1817) | CT-06 | .14–16 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1818](../CONFORMANCE.md#L1818) | CT-07 | .17–18 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1819](../CONFORMANCE.md#L1819) | CT-08 | .18–20, .30 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1820](../CONFORMANCE.md#L1820) | CT-09 | .19–20 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1821](../CONFORMANCE.md#L1821) | CT-10 | .21 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1822](../CONFORMANCE.md#L1822) | CT-11 | .22, .57 | Verified | FailureTests.ErrorIdentifiersAndValuesUseNominalRepresentation and probe p8_err_sparse_gap.vyr. |
+| CV-51 | [L1823](../CONFORMANCE.md#L1823) | CT-12 | .23 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1824](../CONFORMANCE.md#L1824) | CT-13 | .24–25 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1825](../CONFORMANCE.md#L1825) | CT-14 | .25, .38 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1826](../CONFORMANCE.md#L1826) | CT-15 | .26 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1827](../CONFORMANCE.md#L1827) | CT-16 | .27, .43 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1828](../CONFORMANCE.md#L1828) | CT-17 | .28–30 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1829](../CONFORMANCE.md#L1829) | CT-18 | .28–30, .35 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1830](../CONFORMANCE.md#L1830) | CT-19 | .31–32, .36 | Verified | ModuleTests.LaterConstantInSameModuleRemainsInvalidEvenWithTopologicalOrdering and ImportAndRootRegistrationOrderDoNotChangeBindingOrIr. |
+| CV-51 | [L1831](../CONFORMANCE.md#L1831) | CT-20 | .33–35 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1832](../CONFORMANCE.md#L1832) | CT-21 | .32–36 | Verified | ModuleTests.CircularImportsPermitMethodsButRejectConstantCyclesInSkippedBranches. |
+| CV-51 | [L1833](../CONFORMANCE.md#L1833) | CT-22 | .37–39 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1834](../CONFORMANCE.md#L1834) | CT-23 | .39–40 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1835](../CONFORMANCE.md#L1835) | CT-24 | .37, .41–43 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1836](../CONFORMANCE.md#L1836) | CT-25 | .39, .43 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1837](../CONFORMANCE.md#L1837) | CT-26 | .44–48 | Implemented but insufficiently tested | Probe q3_ct26.vyr rejects omitted [static] mode; other malformed forms need independent cases. |
+| CV-51 | [L1838](../CONFORMANCE.md#L1838) | CT-27 | .47–50 | Implemented but insufficiently tested | Probe q4_ct27.vyr includes 'bad offset' diagnostic; integer/runtime/string variants open. |
+| CV-51 | [L1839](../CONFORMANCE.md#L1839) | CT-28 | .49–51, .53 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1840](../CONFORMANCE.md#L1840) | CT-29 | .51–52 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1841](../CONFORMANCE.md#L1841) | CT-30 | .53–55 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1842](../CONFORMANCE.md#L1842) | CT-31 | .54 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1843](../CONFORMANCE.md#L1843) | CT-32 | .56 | Implemented but insufficiently tested | Cross-references A-01 for independently invalid statements in mixed unapplied aspect hooks. |
+| CV-51 | [L1844](../CONFORMANCE.md#L1844) | CT-33 | .16, .57 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-51 | [L1845](../CONFORMANCE.md#L1845) | CT-34 | .51, .58 | Verified | Probe q5_ct34.vyr rejects missing return after assert[static](true); Lowerer drops compile-time statements. |
+| CV-51 | [L1846](../CONFORMANCE.md#L1846) | CT-35 | .3, .36, .42, .59 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
+| CV-52 | [L1857](../CONFORMANCE.md#L1857) | HW-VOL-01 | IR and machine code | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1858](../CONFORMANCE.md#L1858) | HW-VOL-02 | Machine code | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1859](../CONFORMANCE.md#L1859) | HW-VOL-03 | Compile and inspect | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1860](../CONFORMANCE.md#L1860) | HW-VOL-04 · AUD-07.089 | Compile | Verified | Probe q6_hw_vol04.vyr accepts unused volatile u64 uninitialized; q14_hw_vol04_read.vyr rejects read (VYR2301). |
+| CV-52 | [L1861](../CONFORMANCE.md#L1861) | HW-VOL-05 · AUD-07.086 | Compile and link | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1862](../CONFORMANCE.md#L1862) | HW-VOL-06 | Compile and runtime | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1863](../CONFORMANCE.md#L1863) | HW-VOL-07 | Runtime and classification | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1864](../CONFORMANCE.md#L1864) | HW-MEM-01 | Classification | Verified | UB classification row for conflicting unordered ordinary RAM access. |
+| CV-52 | [L1865](../CONFORMANCE.md#L1865) | HW-MEM-02 | IR and runtime | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1866](../CONFORMANCE.md#L1866) | HW-MEM-03 | IR and machine code | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1867](../CONFORMANCE.md#L1867) | HW-MEM-04 | IR | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1868](../CONFORMANCE.md#L1868) | HW-MEM-05 | Classification | Verified | UB classification row for concurrent lifetime expiry conflict. |
+| CV-52 | [L1869](../CONFORMANCE.md#L1869) | HW-IRQ-01 | Board | Target verification required | Board qualification required for nested critical sections from masked state (A-05). |
+| CV-52 | [L1870](../CONFORMANCE.md#L1870) | HW-IRQ-02 | Runtime | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1871](../CONFORMANCE.md#L1871) | HW-IRQ-03 | Board and image | Target verification required | Board qualification required for vector handler and task-switch FPU context preservation (A-05). |
+| CV-52 | [L1872](../CONFORMANCE.md#L1872) | HW-IRQ-04 | Classification | Verified | UB classification row for priority threshold preemption race. |
+| CV-52 | [L1873](../CONFORMANCE.md#L1873) | HW-DMA-01 | Optimised IR and board | Target verification required | Board qualification required for DMA buffer exposure and incoming transfer (A-05). |
+| CV-52 | [L1874](../CONFORMANCE.md#L1874) | HW-DMA-02 | Board | Target verification required | Board qualification required for cacheable/non-cacheable DMA maintenance (A-05). |
+| CV-52 | [L1875](../CONFORMANCE.md#L1875) | HW-DMA-03 | Board | Target verification required | Board qualification required for ping-pong DMA half isolation (A-05). |
+| CV-52 | [L1876](../CONFORMANCE.md#L1876) | HW-DMA-04 | Classification | Verified | UB classification row for premature DMA buffer reuse before quiescence. |
+| CV-52 | [L1877](../CONFORMANCE.md#L1877) | HW-ABI-01 · AUD-07.097 | Compile and image | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1878](../CONFORMANCE.md#L1878) | HW-ABI-02 | Native harness | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1879](../CONFORMANCE.md#L1879) | HW-ABI-03 | Link and board | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1880](../CONFORMANCE.md#L1880) | HW-ABI-04 | Compile | Verified | HardwareTests.InvalidNativeBoundariesAreRejected rejects non-scalar native boundaries. |
+| CV-52 | [L1881](../CONFORMANCE.md#L1881) | HW-ABI-05 | Link and inspect | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1882](../CONFORMANCE.md#L1882) | HW-FP-01 | Runtime and constant evaluation | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1883](../CONFORMANCE.md#L1883) | HW-FP-02 | IR and runtime | Verified | HardwareTests.FloatingPointOptionsAreIndependent verifies independent FTZ/contract/reassociate flags. |
+| CV-52 | [L1884](../CONFORMANCE.md#L1884) | HW-ASM-01 | Compile | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1885](../CONFORMANCE.md#L1885) | HW-ASM-02 | Compile and inspect | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1886](../CONFORMANCE.md#L1886) | HW-ASM-03 | Runtime | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1887](../CONFORMANCE.md#L1887) | HW-ASM-04 | Compile | Verified | HardwareTests.InvalidAssemblyFormsAreRejected rejects sp clobber, u64 operand and duplicate names. |
+| CV-52 | [L1888](../CONFORMANCE.md#L1888) | HW-ASM-05 | Machine code | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1889](../CONFORMANCE.md#L1889) | HW-LNK-01 | Compile and link | Implemented but insufficiently tested | Tracks A-02/A-09 and C-016C linker/section fixture coverage. |
+| CV-52 | [L1890](../CONFORMANCE.md#L1890) | HW-LNK-02 | Compile | Implemented but insufficiently tested | Tracks A-02/A-09 and C-016C linker/section fixture coverage. |
+| CV-52 | [L1891](../CONFORMANCE.md#L1891) | HW-LNK-03 | Object and image | Implemented but insufficiently tested | Tracks A-02/A-09 and C-016C linker/section fixture coverage. |
+| CV-52 | [L1892](../CONFORMANCE.md#L1892) | HW-LNK-04 | Compile and link | Implemented but insufficiently tested | Tracks A-02/A-09 and C-016C linker/section fixture coverage. |
+| CV-52 | [L1893](../CONFORMANCE.md#L1893) | HW-LNK-05 | Optimised link | Implemented but insufficiently tested | Tracks A-02/A-09 and C-016C linker/section fixture coverage. |
+| CV-52 | [L1894](../CONFORMANCE.md#L1894) | HW-BOOT-01 | Image and board | Target verification required | Board/startup qualification required for uninitialised/custom sections; tracks A-02 and A-05. |
+| CV-52 | [L1895](../CONFORMANCE.md#L1895) | HW-BOOT-02 | Native harness | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1896](../CONFORMANCE.md#L1896) | HW-BOOT-03 | Image | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1897](../CONFORMANCE.md#L1897) | HW-PAN-01 | Compile and native harness | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1898](../CONFORMANCE.md#L1898) | HW-PAN-02 | Runtime | Implemented but insufficiently tested | Implemented for Teensy 4.1; needs independent case-level verification (A-03/A-06). |
+| CV-52 | [L1899](../CONFORMANCE.md#L1899) | HW-PAN-03 | Metadata inspection and handler observation | Verified | SourceNativeTests.Failure.cs panic.vyr asserts embedded-zero UTF-8 bytes and exact length 4. |
+| CV-52 | [L1900](../CONFORMANCE.md#L1900) | HW-PAN-04 | Link | Verified | ModuleTests.EntryAndPanicAreCountedPerCanonicalDeclaration; compatible separate library link tracks A-09. |
+| CV-53 | [L1911](../CONFORMANCE.md#L1911) | AUD-07.008–009 | Iterate stored callbacks by value and call one accepting a qualified slice. Repeat with a native signature and with signal registration of the stored value. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1912](../CONFORMANCE.md#L1912) | AUD-07.011–017 | Place an assertion between module declarations after imports. Try exporting it, importing a type under a protected type name or declaring a binding named `failed`. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1913](../CONFORMANCE.md#L1913) | AUD-07.018–022 | Use an empty optional method parameter list, a signal list without capacity and an empty enum. | Verified | Empty method list accepted; signal without capacity (p5_signal_missing_cap.vyr) and empty enum (FailureTests) rejected. |
+| CV-53 | [L1914](../CONFORMANCE.md#L1914) | AUD-07.023–027 | Cover all declared members of a sparse error ID in a switch. Pass a typed `usize` as the `u32` identifier conversion operand. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1915](../CONFORMANCE.md#L1915) | AUD-07.035 | Check absence independently on a getter and setter with identical underlying type. Change only one underlying extent. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1916](../CONFORMANCE.md#L1916) | AUD-07.038–041 | Handle absence then failure on one grouped source. Repeat with split suffixes or yield a replacement valid only for the destination. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1917](../CONFORMANCE.md#L1917) | AUD-07.042–043 | Defer an eligible standalone assembly call. Place mutually recursive statically selected calls in methods requiring inline. | Verified | ModuleTests.CrossModuleInlineRecursionIsAnError covers cross-module inline cycle rejection. |
+| CV-53 | [L1918](../CONFORMANCE.md#L1918) | AUD-07.050 | Derive a range with a representable count but unrepresentable exclusive end. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1919](../CONFORMANCE.md#L1919) | AUD-07.052 | Decode `"\u{41}"` and `"\u{000041}"`. Try empty braces, seven digits, a surrogate and `\u{110000}`. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1920](../CONFORMANCE.md#L1920) | AUD-07.055 | Index a runtime `String[8]` at constant 8. Use endpoint 8 separately. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1921](../CONFORMANCE.md#L1921) | AUD-07.056–057 | Fill an empty eligible destination with a character slice requiring checked string conversion. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1922](../CONFORMANCE.md#L1922) | AUD-07.061 | Reach a derived list through virtual dispatch during a base defer. Separately query only its fixed capacity. | Verified | UB classification for unestablished derived list read; Lowerer.Signals.cs evaluates receiver for capacity. |
+| CV-53 | [L1923](../CONFORMANCE.md#L1923) | AUD-07.064–065 | Fail a writable replacement mapping check. Separately interrupt an argument after successful static reacquisition. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1924](../CONFORMANCE.md#L1924) | AUD-07.068 | Capture deferred release and inspect client lifetime at the deallocator entry hook. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1925](../CONFORMANCE.md#L1925) | AUD-07.075 | Call an inherited virtual contract on a final class and separately call an eligible explicit super implementation. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1926](../CONFORMANCE.md#L1926) | AUD-07.076 | Select between two directly prohibited release origins. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1927](../CONFORMANCE.md#L1927) | AUD-07.085 | Compare empty emission with nonempty delivery under conflict analysis. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1928](../CONFORMANCE.md#L1928) | AUD-07.087–088 | Publish an uninitialised buffer with visible effects at both boundaries. A device writes only a prefix before cancellation and confirmed quiescence. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1929](../CONFORMANCE.md#L1929) | AUD-07.090 | Compare required evaluation, helper arithmetic and pure representation moves with flushing enabled. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1930](../CONFORMANCE.md#L1930) | AUD-07.091–092 | Call an opaque assembly routine through an optimised wrapper. Separately use an inline template containing a native call. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1931](../CONFORMANCE.md#L1931) | AUD-07.094–095 | Declare one symbol with conflicting signatures in unused code. Separately leave a compatible declaration unused without a definition. | Verified | HardwareTests.InvalidNativeBoundariesAreRejected covers conflicting native signatures. |
+| CV-53 | [L1932](../CONFORMANCE.md#L1932) | AUD-07.096 | Export a separately named entry implementation and inspect the uniform startup entry. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1933](../CONFORMANCE.md#L1933) | AUD-07.098 | Use `section: ".dma"` and `section: "\u{2E}dma"`. Try a named constant, grouped literal, escaped whitespace and embedded zero. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-53 | [L1934](../CONFORMANCE.md#L1934) | AUD-07.102 | Declare `var null: u32 = 0;` then `var fill: u32 = null;` in a clean scope. | Implemented but insufficiently tested | Integrated check spans multiple features; needs independent case-level assertions (A-03/A-04). |
+| CV-55 | [L1950](../CONFORMANCE.md#L1950) | X01 | Match the nominal error contract before dispatch. A selected override runs its own entries A then B. Capture success, absence or failure before cleanup. Inner then outer defers precede exits B then A. Only then may the caller handle the outcome. A changed error type fails validation even if no path actually fails. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-55 | [L1951](../CONFORMANCE.md#L1951) | X02 | Resolve the getter once per occurrence. A live alias retains object identity. An absent result selects the applicable absence path. Cleanup invalidating a captured reference makes later semantic consumption UB, including a presence test. An explicit cast requires prior resolution. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-55 | [L1952](../CONFORMANCE.md#L1952) | X03 | A constructor handles its own separate failed request locally. An established child is not rolled back. Reject propagation from the constructor. A caller-side argument transfer after successful allocation instead abandons the pending construction and releases the incomplete allocation once. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-55 | [L1953](../CONFORMANCE.md#L1953) | X05 | First reject prohibited reference fields in passive composites. A readonly interface slot protects the slot while permitting eligible referent mutation. A declaring constructor may initialise eligible inline readonly constituents directly. Crossing an object reference, binding, slice or accessor grants no extra authority. Replacing a mutable error as a whole leaves its projections read-only. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-55 | [L1954](../CONFORMANCE.md#L1954) | X08 | A deferred release captures base and provider once. Reassigning their slots changes neither capture. A later registered cleanup runs first. A dead provider makes invocation UB. Client lifetime ends immediately before deallocation entry hooks. Raw request facts can remain available without reviving contents. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-55 | [L1955](../CONFORMANCE.md#L1955) | X14 | Validate each import, then reuse the canonical declaration. Two aliases of one exported error agree. A same-shaped distinct error fails matching. Public exposure cannot leak a private type. Repeated aliases cannot bypass the duplicate-aspect rule. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-55 | [L1956](../CONFORMANCE.md#L1956) | X15 | Actual-class dispatch is possible in the base constructor and its defers. Reading an unestablished child or derived signal list indirectly is UB. The derived signal initialises once after base completion. A capacity query still evaluates its receiver. An inherited list is not reset. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-55 | [L1957](../CONFORMANCE.md#L1957) | X16 | Static absence, ordinary error data and failure stay distinct. A complete error can be ordinary stored data but cannot enter configuration or retained aspect state through a wrapper. Its ID remains eligible. No independent voidable error elements. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-55 | [L1958](../CONFORMANCE.md#L1958) | X17 | Evaluate a live string receiver once and explicit operands left to right. Use occupied length after operands. An old slice retains its metadata. Shrinkage permanently invalidates affected character accesses even after regrowth. A fresh slice can see the regrown characters. Iteration does not expand its original extent. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-55 | [L1959](../CONFORMANCE.md#L1959) | X18 | A skipped known-invalid operation is still rejected. With only an ordinary runtime local there is no mandatory value propagation. A skipped operand contributes no reachable transfer. Only a fully evaluable whole condition prunes its statement branches by truth. Exhaustive cases exclude default from reachability while retaining validation. Permit import cycles with resolvable dependencies and reject direct self-import or size cycles. | Implemented but insufficiently tested | Cross-feature scenario; needs combined O0/O2 trace test (A-04). |
+| CV-56 | [L1968](../CONFORMANCE.md#L1968) | X04 | Directly designate an eligible non-failable subscriber. A nested emit resumes at the interrupted statement. Local failure handling, defer and exit hooks complete before advancement. Mutation operands run before the active check. A protected active mutation panics before a membership search. An unordered conflicting IRQ is a separate race case. | Implemented but insufficiently tested | Cross-feature platform/storage scenario; needs combined O0/O2 trace test (A-04/A-05). |
+| CV-56 | [L1969](../CONFORMANCE.md#L1969) | X06 | Preserve qualification through nested ranges. Capturing a location alone performs no element read. Value iteration reads each visited eligible scalar. Reject volatile row copying, bulk filling and unsupported width. An address expression can still read a volatile reference slot to designate an object. | Implemented but insufficiently tested | Cross-feature platform/storage scenario; needs combined O0/O2 trace test (A-04/A-05). |
+| CV-56 | [L1970](../CONFORMANCE.md#L1970) | X07 | A known count in a relocatable record supplies an extent. An unresolved address cast to usize does not. Same-symbol address arithmetic retains its own rules. The callable address is encoded once. Taking the address of a stored callable designates its storage. Check retained vector dependencies separately. | Implemented but insufficiently tested | Cross-feature platform/storage scenario; needs combined O0/O2 trace test (A-04/A-05). |
+| CV-56 | [L1971](../CONFORMANCE.md#L1971) | X09 | Calls prepare arguments before the pending entry hook. Each nested mask-saving aspect keeps independent state. Defers precede restoration in reverse order on early return or failure. A source still able to preempt requires independent protection. Panic starts no pending restoration. | Implemented but insufficiently tested | Cross-feature platform/storage scenario; needs combined O0/O2 trace test (A-04/A-05). |
+| CV-56 | [L1972](../CONFORMANCE.md#L1972) | X10 | A panic during a defer suppresses remaining cleanup and exits. A panic in B exit occurs after method cleanup and prevents A exit and result delivery. A recursive panic re-enters the designated handler. Mere divergence does not implicitly panic. | Implemented but insufficiently tested | Cross-feature platform/storage scenario; needs combined O0/O2 trace test (A-04/A-05). |
+| CV-56 | [L1973](../CONFORMANCE.md#L1973) | X11 | Establish boot dependencies, relevant metadata and the panic route before first use. A static reference initial state constructs no object. Persistent object reacquisition retires the earlier identity before arguments. Abandonment never revives it. Passive re-entry preserves compatible designations and raw redeclaration alone preserves contents. | Implemented but insufficiently tested | Cross-feature platform/storage scenario; needs combined O0/O2 trace test (A-04/A-05). |
+| CV-56 | [L1974](../CONFORMANCE.md#L1974) | X12 | Isolate both halves and affected neighbours. Publish to DMA, retain protection until quiescence, make writes visible to the CPU, then publish readiness to the task. Cancellation alone is insufficient. A short transfer establishes only valid written contents. Reuse follows the last reader. A compiler memory effect alone does not guarantee device visibility. | Target verification required | DMA isolation, quiescence and cache maintenance require board qualification (A-05). |
+| CV-56 | [L1975](../CONFORMANCE.md#L1975) | X13 | An eligible direct call inlines its composed implementation. A named independent body retains its section. Each route runs hooks once. A named void entry export keeps its source signature while the separate uniform adapter returns zero after normal exits. Resolve retained dependencies. Preserve assembly clobbers and distinguish compiler emission from platform retention. | Implemented but insufficiently tested | Cross-feature platform/storage scenario; needs combined O0/O2 trace test (A-04/A-05). |
+| CV-57 | [L1986](../CONFORMANCE.md#L1986) | AUD-08.001 | Accept one leading BOM. Reject consecutive leading BOMs. | Verified | SourceTextTests.cs identifier occurrence covers BOM acceptance and double-BOM rejection. |
+| CV-57 | [L1987](../CONFORMANCE.md#L1987) | AUD-08.002 | Reject malformed UTF-8 inside a comment. | Verified | SourceTextTests.cs identifier occurrence covers malformed UTF-8 inside comment. |
+| CV-57 | [L1988](../CONFORMANCE.md#L1988) | AUD-08.003 | Reject `1as u32`, `0b102`, `0xFFu8`. Accept `1/*x*/as u32`. | Verified | LexerTests.cs identifier occurrence covers numeric literal boundaries. |
+| CV-57 | [L1989](../CONFORMANCE.md#L1989) | AUD-08.004 | Tokenise `returnValue` as one identifier. | Verified | LexerTests.cs identifier occurrence covers returnValue single identifier. |
+| CV-57 | [L1990](../CONFORMANCE.md#L1990) | AUD-08.005 | Lex `1.2_5e+1_0` as a floating literal and lexically reject `1e_2`. Tokenise `1._5` as `1`, `.`, and `_5`, then parse member access on the integer literal. Reject that member access during semantic analysis. | Verified | LexerTests.cs and SemanticTests.cs identifier occurrences cover 1.2_5e+1_0, 1e_2 and 1._5. |
+| CV-57 | [L1991](../CONFORMANCE.md#L1991) | AUD-08.006 | Accept an empty class list. Reject empty signal and assertion lists. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L1992](../CONFORMANCE.md#L1992) | AUD-08.007 | Reject a repeated name even with different values. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L1993](../CONFORMANCE.md#L1993) | AUD-08.008 | Accept an instance getter. Reject a property in place of `allocate`. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L1994](../CONFORMANCE.md#L1994) | AUD-08.009 | Accept `value: voidable Task` for an eligible reference parameter. Reject a named parameter in a callable type. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L1995](../CONFORMANCE.md#L1995) | AUD-08.010 | In `i8` context accept `-(128)`. Reject `-(128 as i8)`. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L1996](../CONFORMANCE.md#L1996) | AUD-08.011 | Allow empty braces with all required fields defaulted. Reject a missing required field. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L1997](../CONFORMANCE.md#L1997) | AUD-08.012 | Accept `.forEach((i, writable x) { });` on eligible writable elements. Reject an arrow or missing semicolon. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L1998](../CONFORMANCE.md#L1998) | AUD-08.013 | Accept `new Task() on Memory.static.run()` for an eligible instance method. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L1999](../CONFORMANCE.md#L1999) | AUD-08.014 | Accept `(derived as Base).run()`. Reject `derived as Base.run()`. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2000](../CONFORMANCE.md#L2000) | AUD-08.015 | Two valid aliases of one canonical path share one static field. Two hard-link paths do not. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2001](../CONFORMANCE.md#L2001) | AUD-08.016 | Reject a link chain leaving and returning to the selected root. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2002](../CONFORMANCE.md#L2002) | AUD-08.017 | Accept logical root `class`. Reject `9root`. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2003](../CONFORMANCE.md#L2003) | AUD-08.018 | Reject a private configuration type on an exported aspect. Allow private hook state. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2004](../CONFORMANCE.md#L2004) | AUD-08.019 | Reject a local named `Panic`. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2005](../CONFORMANCE.md#L2005) | AUD-08.020 | A same-named parameter cannot redirect an aspect application. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2006](../CONFORMANCE.md#L2006) | AUD-08.021 | Reject a constant depending on a later enum value even when its type is visible. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2007](../CONFORMANCE.md#L2007) | AUD-08.022 | Allow `input(value = value)` with a visible Vyr value. Reject a second operand named `value`. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2008](../CONFORMANCE.md#L2008) | AUD-08.023 | Reject a field sharing a signal name. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2009](../CONFORMANCE.md#L2009) | AUD-08.024 | Reject a field and associated constant both named `rate`. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2010](../CONFORMANCE.md#L2010) | AUD-08.025 | Reject trailing padding sized by the enclosing layout’s own earlier field offset. Accept a post-layout assertion checking that offset. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2011](../CONFORMANCE.md#L2011) | AUD-08.026 | Require `(250 + 10) as u8` to give 4 and `(1 / 2) as f32` to give 0.5. Reject `1.5 as u32`. Typed u8 addition wraps before widening. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2012](../CONFORMANCE.md#L2012) | AUD-08.027 | Preserve floating bits on identity conversion. Reject same-width truncation. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2013](../CONFORMANCE.md#L2013) | AUD-08.028 | Require negative zero for `-0` and `-(0)` in floating context. Converting typed integer zero gives positive zero. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2014](../CONFORMANCE.md#L2014) | AUD-08.029 | Reject a typed f64 operand in f32.fma. Preserve argument order. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2015](../CONFORMANCE.md#L2015) | AUD-08.030 | With address B, infer an address for `B - 1` without result context. In isize context compute address difference. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2016](../CONFORMANCE.md#L2016) | AUD-08.031 | Accept a typed arm paired with a compatible literal. Reject two untyped literals without context. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2017](../CONFORMANCE.md#L2017) | AUD-08.032 | Reject an oversized sibling literal even if the outer destination is larger. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2018](../CONFORMANCE.md#L2018) | AUD-08.033 | Accept comparison of a typed character with `"A"` in either order. Reject `"A" == "B"`. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2019](../CONFORMANCE.md#L2019) | AUD-08.034 | Allow upcasts per literal element. Reject conversion of a whole derived-reference array to a base-reference array. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2020](../CONFORMANCE.md#L2020) | AUD-08.035 | Reject an untyped bracket literal as a string source. Accept an eligible typed character array. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2021](../CONFORMANCE.md#L2021) | AUD-08.036 | Reject `view volatile status` as an ordinary binding expression. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2022](../CONFORMANCE.md#L2022) | AUD-08.037 | Reject whole literal assignment following an uninitialised declaration. Permit eligible field writes. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2023](../CONFORMANCE.md#L2023) | AUD-08.038 | Reject binding a volatile u32 layout member at offset one from a four-byte-aligned base. Address extraction alone remains eligible. Apply REV-01 even at aligned offsets. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2024](../CONFORMANCE.md#L2024) | AUD-08.039 | Reject an unsupported value read in an unreachable branch. Allow an otherwise eligible location-only iteration. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2025](../CONFORMANCE.md#L2025) | AUD-08.040 | Accept a resolved reference cast to its import alias. Reject a cast used to bypass absence handling. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2026](../CONFORMANCE.md#L2026) | AUD-08.041 | Accept two implementing classes in a conditional explicitly cast to their common interface. Reject an unresolved absent arm. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2027](../CONFORMANCE.md#L2027) | AUD-08.042 | Without external context reject sibling classes requiring an inferred ancestor. Allow compatible nested arms under an established base arm. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2028](../CONFORMANCE.md#L2028) | AUD-08.043 | Reject an unused outer signature containing a failable never signature. Accept a valid signature without a matching method. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2029](../CONFORMANCE.md#L2029) | AUD-08.044 | Reject a bare slice descriptor yield. Accept a compatible explicitly qualified yield. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2030](../CONFORMANCE.md#L2030) | AUD-08.045 | Reject addressing the original slot after testing presence. Permit addressing an eligible resolved local copy. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2031](../CONFORMANCE.md#L2031) | AUD-08.046 | Check present and absent success independently. Failure uses the resolved replacement. Reject `yield void`. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2032](../CONFORMANCE.md#L2032) | AUD-08.047 | If index evaluation changes the selected element from 10 to 99, read 99 from the captured storage. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2033](../CONFORMANCE.md#L2033) | AUD-08.048 | Rebind the source during indexing and mutate the original element. Access the updated original element. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2034](../CONFORMANCE.md#L2034) | AUD-08.049 | An invalid runtime start alone cannot suppress end effects. An end expression that transfers control prevents the pending range check. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2035](../CONFORMANCE.md#L2035) | AUD-08.050 | Observe one operand effect in both empty and default-only switches. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2036](../CONFORMANCE.md#L2036) | AUD-08.051 | Place default first. A later matching case executes alone. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2037](../CONFORMANCE.md#L2037) | AUD-08.052 | A source with no normal completion introduces no fallthrough. After normal source completion retain possible fallthrough even for a diverging block. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2038](../CONFORMANCE.md#L2038) | AUD-08.053 | Under `if (false)` reject an empty value handler. An otherwise compatible outward return satisfies local coverage but cannot supply a reachable method return. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2039](../CONFORMANCE.md#L2039) | AUD-08.054 | Accept a static assertion of `B <= B`. Reject one relying on `B < B + 128` for unresolved B. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2040](../CONFORMANCE.md#L2040) | AUD-08.055 | For unrelated symbols A and B allow `true ? A : B`. Reject `true ? 16 : A - B` in an isize constant. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2041](../CONFORMANCE.md#L2041) | AUD-08.056 | A field extent depending on the enclosing layout’s own offset query is cyclic. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2042](../CONFORMANCE.md#L2042) | AUD-08.057 | Round-trip `0x7FC01234` through f32 reinterpretation unchanged. Check arithmetic NaN bits against the documented policy across hosts. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2043](../CONFORMANCE.md#L2043) | AUD-08.058 | On the initial target reject a u64 index of 4294967295 and a u64 endpoint of 4294967296 for an unknown-length slice. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2044](../CONFORMANCE.md#L2044) | AUD-08.059 | Reject `samples[samples.LENGTH]` for a fixed array. A required runtime receiver remains ineligible for a static assertion. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2045](../CONFORMANCE.md#L2045) | AUD-08.060 | Allow an in-scope defer to inspect the error through a view. Reject writable access to the binding. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2046](../CONFORMANCE.md#L2046) | AUD-08.061 | Inspect both stored boolean values for 0x00 and 0x01 respectively. Consuming 0x02 as a boolean is UB. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2047](../CONFORMANCE.md#L2047) | AUD-08.062 | Reinterpret the two built-in constants as u32 and u64. Require 0x7FC00000 and 0x7FF8000000000000 in constant evaluation and at runtime. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2048](../CONFORMANCE.md#L2048) | AUD-08.063 | For u8, u32, u8 require ordinary offsets 0, 4, 8 and size/alignment 12/4. The corresponding exact layout without explicit padding gives 0, 1, 5 and 6/1. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2049](../CONFORMANCE.md#L2049) | AUD-08.064 | Record requests for three raw bytes aligned to 16, a u32 aligned to 16 and an object. Expect (3,16), (4,16) and the concrete object size/alignment pair. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2050](../CONFORMANCE.md#L2050) | AUD-08.065 | Replace elements 4–7 of eight u32 elements with f32. Original accesses to 0–3 remain valid. Access to 4–7 through the old slice is UB. Its LENGTH remains eight. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2051](../CONFORMANCE.md#L2051) | AUD-08.066 | Replace a u32 with another u32 and initialise it. Use the new binding successfully. Reading through the original binding is UB. An ordinary assignment alone preserves valid aliases. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2052](../CONFORMANCE.md#L2052) | AUD-08.067 | Reject local construction inside a failed handler in a loop condition and a void handler in an update. Accept otherwise eligible construction in a for initialiser and loop body. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2053](../CONFORMANCE.md#L2053) | AUD-08.068 | Release an uninitialised buffer, a partially written array and an absent allocated error slot without content reads. Repeat with deferred release. Reject an unresolved voidable object reference. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2054](../CONFORMANCE.md#L2054) | AUD-08.069 | Trace a derived embedded child and an array of two such children. For each child the base body completes before derived initialisers run. Array arguments are captured once. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2055](../CONFORMANCE.md#L2055) | AUD-08.070 | Compare addr this.children with addr this.children[0] after construction. Require equality. Reject direct extraction before construction in the declaring constructor. LENGTH remains available with a valid receiver. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2056](../CONFORMANCE.md#L2056) | AUD-08.071 | Check empty headerless final root and instance allocator at 1/1 and empty extensible root at 4/4. For a header-bearing base with one u8 and a derived u8 require offsets 4 and 8 and derived size 12. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2057](../CONFORMANCE.md#L2057) | AUD-08.072 | Check signed minimum divided by −1 and its remainder at each width. Expect minimum and zero. Dynamic zero divisors panic. Inspect optimised paths for execution of invalid operations. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2058](../CONFORMANCE.md#L2058) | AUD-08.073 | Multiply f32 values (1 + 2⁻²³) and (1 − 2⁻²³) into a variable, then subtract one in another statement. Require zero even with contraction enabled. Explicit FMA with addend −1 gives −2⁻⁴⁶. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2059](../CONFORMANCE.md#L2059) | AUD-08.074 | Round-trip a live buffer address through usize and remap a compatible aligned subregion; separately attempt an incompatible mapping. Preserve alias visibility for compatible accesses. Incompatible typed mappings are rejected when established statically, otherwise UB at formation. Numerical coincidence alone gives no access authority. Valid independent MMIO mappings remain eligible. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2060](../CONFORMANCE.md#L2060) | AUD-08.075 | Reject an unused external method naming native data in another participating module. Accept separate external address constants naming a method and a data symbol. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2061](../CONFORMANCE.md#L2061) | AUD-08.076 | With a four-byte-aligned layout base, reject forwarding a volatile u32 array member at either offset 1 or 4. Repeat with typed slices and nested arrays. For direct element access reject offset 1 and accept offset 4 under ordinary volatile rules. Preserve empty mapped slices. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2062](../CONFORMANCE.md#L2062) | AUD-08.077 | Assemble multiple copies of an inline template containing numeric local labels. Each branch must resolve within its own copy. Verify distinct operand registers even for equal inputs. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2063](../CONFORMANCE.md#L2063) | AUD-08.078 | Reject an unclosed outer block comment, a nested comment with an unclosed inner level and a documentation comment with unmatched nested delimiters. Accept a line comment ending at EOF. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2064](../CONFORMANCE.md#L2064) | AUD-08.079 | Use explicitly typed f32 operands. Converting −0.9 and 255.9 to u8 gives 0 and 255 respectively. Converting −128.9 to i8 gives −128. For 256.0 to u8, −129.0 to i8 and either infinity to an integer, reject known invalid casts and panic on dynamic invalid casts. In separate tests require `canCast` to return true for the valid cases and false for the invalid cases without panic. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2065](../CONFORMANCE.md#L2065) | AUD-08.080 | Let an effectful method `Probe.read()` return `Array<u8>[32]`. Reject `samples[Probe.read().LENGTH]` for a 32-element array. A valid runtime assignment of that length to a usize evaluates the receiver once. Reject `assert[static](Probe.read().LENGTH == 32);` because the receiver requires runtime evaluation. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2066](../CONFORMANCE.md#L2066) | AUD-08.081 | Apply the corrected L-011.24e and AUD-02.07a–b cases above. Accept otherwise eligible replacement of an entire inline aggregate containing readonly fields through direct `this` in the declaring constructor. Reject the same replacement through an alias. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-57 | [L2067](../CONFORMANCE.md#L2067) | AUD-08.082 | Reject malformed inline substitutions such as `${}`, unterminated assembly blocks and unbalanced register-list braces. Preserve substitution-like text in assembler comments and quoted literals. Verify that standalone assembly receives no Vyr operand substitution before target assembler validation. | Implemented but insufficiently tested | Needs independent case-level assertion matching AUD-08 variant (A-03). |
+| CV-58 | [L2078](../CONFORMANCE.md#L2078) | REV-01.1 | Bind an entire nonvolatile Packet by view and by writable. Read words[0] through either and write through the latter. Extract its address. | Implemented but insufficiently tested | Binder.Storage.cs / Binder.Composites.cs implement §5.3; needs independent case-level test. |
+| CV-58 | [L2079](../CONFORMANCE.md#L2079) | REV-01.2 | Bind the tag, words, or words[0] through a named packet or whole-layout binding. Repeat through grouping, rebinding and qualified argument passing. | Verified | Probe q11_rev01_2.vyr rejects direct layout-member binding (VYR2301). |
+| CV-58 | [L2080](../CONFORMANCE.md#L2080) | REV-01.3 | Select a nested layout field, a member array row and an element of that row. Attempt whole-array slicing, full and empty ranges and a qualified slice return. | Implemented but insufficiently tested | Binder.Storage.cs / Binder.Composites.cs implement §5.3; needs independent case-level test. |
+| CV-58 | [L2081](../CONFORMANCE.md#L2081) | REV-01.4 | Iterate words by value, then with view and writable element bindings. Repeat with explicit indices. | Implemented but insufficiently tested | Binder.Storage.cs / Binder.Composites.cs implement §5.3; needs independent case-level test. |
+| CV-58 | [L2082](../CONFORMANCE.md#L2082) | REV-01.5 | Bind an element of an ordinary array of Packet and slice that array. Select a member through the resulting element and attempt to bind it. | Implemented but insufficiently tested | Binder.Storage.cs / Binder.Composites.cs implement §5.3; needs independent case-level test. |
+| CV-58 | [L2083](../CONFORMANCE.md#L2083) | REV-01.6 | Copy an eligible member value into a mutable local, then bind the local. Separately explicitly map a suitably aligned member address with compatible type, exact volatility and valid permissions. | Implemented but insufficiently tested | Binder.Storage.cs / Binder.Composites.cs implement §5.3; needs independent case-level test. |
+| CV-58 | [L2084](../CONFORMANCE.md#L2084) | REV-01.7 | Directly read an aligned volatile u32 array element in a layout. Pass the same member array as qualified access. Repeat with a naturally aligned standalone volatile array. | Implemented but insufficiently tested | Binder.Storage.cs / Binder.Composites.cs implement §5.3; needs independent case-level test. |
+| CV-59 | [L2095](../CONFORMANCE.md#L2095) | AT-01 | Compile | Verified | Probe q7_at01.vyr rejects Atomic<u32> as a variable type. |
+| CV-59 | [L2096](../CONFORMANCE.md#L2096) | AT-02 | Compile | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2097](../CONFORMANCE.md#L2097) | AT-03 | Runtime | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2098](../CONFORMANCE.md#L2098) | AT-04 | Compile | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2099](../CONFORMANCE.md#L2099) | AT-05 | Runtime | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2100](../CONFORMANCE.md#L2100) | AT-06 | Runtime | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2101](../CONFORMANCE.md#L2101) | AT-07 | Runtime | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2102](../CONFORMANCE.md#L2102) | AT-08 | Compile | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2103](../CONFORMANCE.md#L2103) | AT-09 | Compile | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2104](../CONFORMANCE.md#L2104) | AT-10 | Runtime | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2105](../CONFORMANCE.md#L2105) | AT-11 | Classification | Verified | UB classification row for uninitialised atomic read and stale location. |
+| CV-59 | [L2106](../CONFORMANCE.md#L2106) | AT-12 | Compile | Verified | HardwareTests.RepresentationAndAtomicOrderingsAreVisibleInIr, InvalidAtomicFormsAreRejected and probe q8_at12.vyr. |
+| CV-59 | [L2107](../CONFORMANCE.md#L2107) | AT-13 | Compile | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2108](../CONFORMANCE.md#L2108) | AT-14 | Classification | Verified | UB classification row for unordered conflicting ordinary or overlapping atomic accesses. |
+| CV-59 | [L2109](../CONFORMANCE.md#L2109) | AT-15 | Concurrent | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2110](../CONFORMANCE.md#L2110) | AT-16 | Concurrent | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2111](../CONFORMANCE.md#L2111) | AT-17 | Concurrent | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2112](../CONFORMANCE.md#L2112) | AT-18 | Concurrent | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2113](../CONFORMANCE.md#L2113) | AT-19 | Concurrent | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2114](../CONFORMANCE.md#L2114) | AT-20 | Optimisation | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2115](../CONFORMANCE.md#L2115) | AT-21 | Compile/classification | Implemented but insufficiently tested | Binder.Atomics.cs / Lowerer.Atomics.cs implement §14.3; needs independent case-level test. |
+| CV-59 | [L2116](../CONFORMANCE.md#L2116) | AT-22 | Physical | Target verification required | Nested interrupt FPU context / physical performance comparison requires board test (A-05/A-08). |
+| CV-59 | [L2117](../CONFORMANCE.md#L2117) | AT-23 | Physical | Verified | SourceNativeTests.Hardware.cs atomics witness and docs/ATOMICS.md physical DTCM/OCRAM O0/O2 qualification. |
+| CV-59 | [L2118](../CONFORMANCE.md#L2118) | AT-24 | Physical/performance | Target verification required | Nested interrupt FPU context / physical performance comparison requires board test (A-05/A-08). |
+| CV-60.1 | [L2147](../CONFORMANCE.md#L2147) | FR-TYPE-01 | Compile negative | Verified | Probe q9_fr_type01.vyr rejects statically established incompatible f32-to-u32 mapping (VYR2301). |
+| CV-60.1 | [L2148](../CONFORMANCE.md#L2148) | FR-TYPE-02 | Compile negative | Implemented but insufficiently tested | Implemented per §§4.1, 7.8–7.9; needs independent case-level test. |
+| CV-60.1 | [L2149](../CONFORMANCE.md#L2149) | FR-TYPE-03 | Classification only | Verified | UB classification row for dynamically incompatible typed mapping. |
+| CV-60.1 | [L2150](../CONFORMANCE.md#L2150) | FR-TYPE-04 | Runtime | Implemented but insufficiently tested | Implemented per §§4.1, 7.8–7.9; needs independent case-level test. |
+| CV-60.1 | [L2151](../CONFORMANCE.md#L2151) | FR-TYPE-05 | Runtime | Implemented but insufficiently tested | Implemented per §§4.1, 7.8–7.9; needs independent case-level test. |
+| CV-60.1 | [L2152](../CONFORMANCE.md#L2152) | FR-TYPE-06 | Runtime and classification | Implemented but insufficiently tested | Implemented per §§4.1, 7.8–7.9; needs independent case-level test. |
+| CV-60.1 | [L2153](../CONFORMANCE.md#L2153) | FR-TYPE-07 | Compile negative and runtime | Implemented but insufficiently tested | Implemented per §§4.1, 7.8–7.9; needs independent case-level test. |
+| CV-60.1 | [L2154](../CONFORMANCE.md#L2154) | FR-TYPE-08 | Compile and runtime | Verified | Probe q10_fr_type08.vyr accepts grouped writable register mapping assignment. |
+| CV-60.1 | [L2155](../CONFORMANCE.md#L2155) | FR-TYPE-09 | Compile and target-conditional runtime | Implemented but insufficiently tested | Implemented per §§4.1, 7.8–7.9; needs independent case-level test. |
+| CV-60.1 | [L2156](../CONFORMANCE.md#L2156) | FR-TYPE-10 | Compile and classification | Implemented but insufficiently tested | Implemented per §§4.1, 7.8–7.9; needs independent case-level test. |
+| CV-60.2 | [L2162](../CONFORMANCE.md#L2162) | FR-PAN-01 | Compile and target image | Verified | Probe q13_fr_pan01.vyr rejects write to readonly PanicInfo.location (VYR2301). |
+| CV-60.2 | [L2163](../CONFORMANCE.md#L2163) | FR-PAN-02 | Native harness and runtime | Implemented but insufficiently tested | Needs independent native harness / linked ABI verification (C-016C/D). |
+| CV-60.2 | [L2164](../CONFORMANCE.md#L2164) | FR-PAN-03 | Runtime and image | Verified | SourceNativeTests.Failure.cs panic.vyr verifies UTF-8 bytes and exact length 4. |
+| CV-60.2 | [L2165](../CONFORMANCE.md#L2165) | FR-PAN-04 | Link and optimisation | Implementation discrepancy | Reuses A-09: independently generated Vyr libraries collide on strong hidden __vyr_source_graph. |
+| CV-60.2 | [L2166](../CONFORMANCE.md#L2166) | FR-ERR-01 | Runtime | Implemented but insufficiently tested | Needs independent native harness / linked ABI verification (C-016C/D). |
+| CV-60.2 | [L2167](../CONFORMANCE.md#L2167) | FR-ERR-02 | Compile / linked ABI | Implemented but insufficiently tested | Needs independent native harness / linked ABI verification (C-016C/D). |
+| CV-60.2 | [L2168](../CONFORMANCE.md#L2168) | FR-ERR-03 | Compile | Verified | Probe q12_fr_err03.vyr rejects Array<voidable E>[1] (VYR2301). |
+| CV-60.3 | [L2174](../CONFORMANCE.md#L2174) | FR-STATIC-01 | Image and platform startup | Implemented but insufficiently tested | Needs independent relocation / allocator failure / startup fixture (C-016C/D). |
+| CV-60.3 | [L2175](../CONFORMANCE.md#L2175) | FR-STATIC-02 | Image and platform classification | Partially implemented | Reuses A-02: static placement restricted to fixed .vyr.noinit.* families. |
+| CV-60.3 | [L2176](../CONFORMANCE.md#L2176) | FR-RELOC-01 | Compile / link | Implemented but insufficiently tested | Needs independent relocation / allocator failure / startup fixture (C-016C/D). |
+| CV-60.3 | [L2177](../CONFORMANCE.md#L2177) | FR-RELOC-02 | Compile negative | Implemented but insufficiently tested | Needs independent relocation / allocator failure / startup fixture (C-016C/D). |
+| CV-60.3 | [L2178](../CONFORMANCE.md#L2178) | FR-RELOC-03 | Compile / link | Implemented but insufficiently tested | Needs independent relocation / allocator failure / startup fixture (C-016C/D). |
+| CV-60.3 | [L2179](../CONFORMANCE.md#L2179) | FR-ALLOC-01 | Compile negative / classification | Implemented but insufficiently tested | Needs independent relocation / allocator failure / startup fixture (C-016C/D). |
+| CV-60.3 | [L2180](../CONFORMANCE.md#L2180) | FR-ALLOC-02 | Runtime | Implemented but insufficiently tested | Needs independent relocation / allocator failure / startup fixture (C-016C/D). |
+| CV-60.3 | [L2181](../CONFORMANCE.md#L2181) | FR-ALLOC-03 | Classification | Verified | UB classification row for allocator contract violation. |
+| CV-60.3 | [L2182](../CONFORMANCE.md#L2182) | FR-ALLOC-04 | Runtime | Implemented but insufficiently tested | Needs independent relocation / allocator failure / startup fixture (C-016C/D). |
+| CV-60.4 | [L2188](../CONFORMANCE.md#L2188) | FR-ASM-01 | Runtime / IR | Implemented but insufficiently tested | Needs independent assembly/volatile/ABI verification fixture (C-016C/D). |
+| CV-60.4 | [L2189](../CONFORMANCE.md#L2189) | FR-ASM-02 | Runtime / machine code | Implemented but insufficiently tested | Needs independent assembly/volatile/ABI verification fixture (C-016C/D). |
+| CV-60.4 | [L2190](../CONFORMANCE.md#L2190) | FR-ASM-03 | Compile and machine code | Implemented but insufficiently tested | Needs independent assembly/volatile/ABI verification fixture (C-016C/D). |
+| CV-60.4 | [L2191](../CONFORMANCE.md#L2191) | FR-ASM-04 | Compile / runtime | Implemented but insufficiently tested | Needs independent assembly/volatile/ABI verification fixture (C-016C/D). |
+| CV-60.4 | [L2192](../CONFORMANCE.md#L2192) | FR-VOL-01 | Compiler output and target, classification | Implemented but insufficiently tested | Needs independent assembly/volatile/ABI verification fixture (C-016C/D). |
+| CV-60.4 | [L2193](../CONFORMANCE.md#L2193) | FR-ABI-01 | Compile / image | Implemented but insufficiently tested | Needs independent assembly/volatile/ABI verification fixture (C-016C/D). |
+| CV-60.4 | [L2194](../CONFORMANCE.md#L2194) | FR-ABI-02 | Separate component/link | Implementation discrepancy | Reuses A-09: separate compatible Vyr components cannot link due to __vyr_source_graph collision. |
+| CV-60.5 | [L2200](../CONFORMANCE.md#L2200) | FR-GRAM-01 | Compile | Implemented but insufficiently tested | Parser.Declarations.cs / Binder implement Appendix A grammar; needs independent positive/negative matrix. |
+| CV-60.5 | [L2201](../CONFORMANCE.md#L2201) | FR-GRAM-02 | Compile / evaluation | Implemented but insufficiently tested | Parser.Declarations.cs / Binder implement Appendix A grammar; needs independent positive/negative matrix. |
+| CV-60.5 | [L2202](../CONFORMANCE.md#L2202) | FR-GRAM-03 | Compile | Implemented but insufficiently tested | Parser.Declarations.cs / Binder implement Appendix A grammar; needs independent positive/negative matrix. |
+| CV-60.5 | [L2203](../CONFORMANCE.md#L2203) | FR-GRAM-04 | Compile / runtime | Implemented but insufficiently tested | Parser.Declarations.cs / Binder implement Appendix A grammar; needs independent positive/negative matrix. |
+| CV-60.5 | [L2204](../CONFORMANCE.md#L2204) | FR-GRAM-05 | Compile | Implemented but insufficiently tested | Parser.Declarations.cs / Binder implement Appendix A grammar; needs independent positive/negative matrix. |
+| CV-60.5 | [L2205](../CONFORMANCE.md#L2205) | FR-GRAM-06 | Compile / runtime | Implemented but insufficiently tested | Parser.Declarations.cs / Binder implement Appendix A grammar; needs independent positive/negative matrix. |
+| CV-60.5 | [L2206](../CONFORMANCE.md#L2206) | FR-GRAM-07 | Compile | Implemented but insufficiently tested | Parser.Declarations.cs / Binder implement Appendix A grammar; needs independent positive/negative matrix. |
+| CV-60.6 | [L2212](../CONFORMANCE.md#L2212) | FR-MMIO-01 | Target-conditional / image | Target verification required | Documented concurrent MMIO write-one-to-set requires target hardware verification (A-05). |
+| CV-60.6 | [L2213](../CONFORMANCE.md#L2213) | FR-MMIO-02 | Classification | Verified | UB/contract classification row; no mandatory runtime detector or outcome. |
+| CV-60.6 | [L2214](../CONFORMANCE.md#L2214) | FR-MMIO-03 | Classification / compiler output | Verified | UB/contract classification row; no mandatory runtime detector or outcome. |
+| CV-60.6 | [L2215](../CONFORMANCE.md#L2215) | FR-STACK-01 | Classification | Verified | UB/contract classification row; no mandatory runtime detector or outcome. |
+| CV-60.6 | [L2216](../CONFORMANCE.md#L2216) | FR-FP-01 | Runtime / physical target | Implemented but insufficiently tested | Needs target FPU context preservation and strict FP environment witness (A-05/A-06). |
+| CV-60.6 | [L2217](../CONFORMANCE.md#L2217) | FR-FP-02 | Conditional implementation review | Not applicable | Conditional future no-FPU target requirement; not required in V1. |
+| CV-60.6 | [L2218](../CONFORMANCE.md#L2218) | FR-VERIFY-01 | Compiler, link and physical target review | Not applicable | Process/verification closure summary row; tracked by C-016B–F. |
+| CV-60.6 | [L2222](../CONFORMANCE.md#L2222) | Accepted amendment | Primary coverage | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2224](../CONFORMANCE.md#L2224) | DC-01 — Native atomics | CV-59 AT-01–AT-24; FR-VERIFY-01 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2225](../CONFORMANCE.md#L2225) | DC-02 — PanicInfo and diagnostic availability | HW-PAN-01–04; FR-PAN-01–04 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2226](../CONFORMANCE.md#L2226) | DC-03 — Descriptor layout implementation-defined | IF-R04; ABI-D01–D11; FR-ABI-01 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2227](../CONFORMANCE.md#L2227) | DC-04 — Formal grammar reconciliation | CV-14; AUD-01, AUD-08, REV-01 vectors; FR-GRAM-01–07 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2228](../CONFORMANCE.md#L2228) | DC-05 — Observable assembly execution | HW-ASM-01–05; FR-ASM-01–04 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2229](../CONFORMANCE.md#L2229) | DC-06 — Allocator validity and failure | ERR-19–25; FR-ALLOC-01–04 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2230](../CONFORMANCE.md#L2230) | DC-07 — Compatible internal ABI | ABI-D11; FR-ABI-02 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2231](../CONFORMANCE.md#L2231) | DC-08 — Target verification obligations | CV-52; AT-21–24; FR-VERIFY-01 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2232](../CONFORMANCE.md#L2232) | DC-09 — Generics excluded from V1 | CV-47 GEX-01–09; AT-01 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2233](../CONFORMANCE.md#L2233) | VYR-01 — Uninitialised static storage | HW-BOOT-01; FR-STATIC-01–02 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2234](../CONFORMANCE.md#L2234) | VYR-02 — Voidable error representation | FR-ERR-01–03 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2235](../CONFORMANCE.md#L2235) | VYR-03 — Inline assembly operands | FR-ASM-02–04 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2236](../CONFORMANCE.md#L2236) | VYR-04 — Relocatable static address dependencies | FR-RELOC-01–02 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2237](../CONFORMANCE.md#L2237) | VYR-05 — Acquisition disambiguation | FR-GRAM-01–02 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2238](../CONFORMANCE.md#L2238) | VY-01 — Strong typed storage and aliasing | CV-16, AUD-08.074, REV-01.6; FR-TYPE-01–07, 10 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2239](../CONFORMANCE.md#L2239) | VY-02 — Shared MMIO register contract | HW-MEM-01; FR-MMIO-01–03 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2240](../CONFORMANCE.md#L2240) | VY-08 — Direct grouped mappings | FR-TYPE-08 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2241](../CONFORMANCE.md#L2241) | VY-10 — Volatile lowering alignment | HW-VOL-05; FR-VOL-01 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2242](../CONFORMANCE.md#L2242) | VY-11 — Raw address zero | ABI-R03–05; FR-TYPE-09 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2243](../CONFORMANCE.md#L2243) | VY-12 — Explicit access arguments | FR-GRAM-03–04 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2244](../CONFORMANCE.md#L2244) | VY-14 — Stack exhaustion | FR-STACK-01 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2245](../CONFORMANCE.md#L2245) | VY-18 — Editorial inconsistencies | FR-GRAM-05–06; FR-RELOC-03 | Not applicable | Informative amendment coverage index cross-reference. |
+| CV-60.6 | [L2246](../CONFORMANCE.md#L2246) | VY-19 — Platform-neutral FP environment | FR-FP-01–02 | Not applicable | Informative amendment coverage index cross-reference. |
 
-The original inventory contains 1,558 table rows, including informative material and indexes. It is not a count of independent executable conformance cases. CV-01–CV-10 contain 383 reviewed inventory rows, CV-11–CV-20 add 272, CV-21–CV-30 add 150, CV-31–CV-40 add 282 and CV-41–CV-50 add 166. Reviewed classifications and entry kinds distinguish behavior, UB and informative rows. Later implementation entries retain Unreviewed status.
+The original inventory contains 1,558 table rows, including informative material and indexes. It is not a count of independent executable conformance cases. CV-01–CV-10 contain 383 reviewed inventory rows, CV-11–CV-20 add 272, CV-21–CV-30 add 150, CV-31–CV-40 add 282, CV-41–CV-50 add 166 and CV-51–CV-60 add 305, totalling 1,558 classified rows with zero Unreviewed entries.
 
 ## Remediation assignments and acceptance
 
@@ -2732,4 +2821,4 @@ The original inventory contains 1,558 table rows, including informative material
 | C-016E | Hardware, interrupts, memory and platform qualification | Recorded physical configuration, observed bounded results and remaining platform limits |
 | C-016F | Integrated conformance closure, practical performance and beta readiness | Closed findings, updated vector classifications, workload measurements and full regressions |
 
-No remediation was implemented during C-016A. CV-01–CV-50 source and test-body inspection is complete for the accepted and current batches. Later candidate traces require the same review before classification. The full C-016A audit remains open.
+No remediation was implemented during C-016A. Whole-language audit review of CV-01–CV-60 and the specification coverage matrix is complete. **C-016A is complete as an audit baseline; V1.0 language conformance verification remains open until C-016B–C-016F close all findings and verification gaps.**
