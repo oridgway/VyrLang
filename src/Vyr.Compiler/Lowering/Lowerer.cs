@@ -318,6 +318,9 @@ public static partial class SemanticLowering
                     return LowerStringOperation(operation);
                 case BoundSlice slice:
                     return LowerSlice(slice);
+                case BoundFixedProperty property:
+                    _ = Expression(property.Receiver);
+                    return Integer(property.Type, property.Value);
                 case BoundSliceProperty property:
                     var (_, count) = CaptureCollection(property.Location, property.Receiver);
                     return property.ByteSize ? BinaryValue(property.Location, TokenKind.Star, count,

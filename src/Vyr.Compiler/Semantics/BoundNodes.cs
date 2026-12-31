@@ -105,6 +105,8 @@ public sealed record BoundSlice(SourceLocation Location, PrimitiveType Type, Bou
     BoundExpression? Start, BoundExpression? End) : BoundExpression(Location, Type);
 public sealed record BoundSliceProperty(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver,
     bool ByteSize) : BoundExpression(Location, Type);
+public sealed record BoundFixedProperty(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver,
+    ulong Value) : BoundExpression(Location, Type);
 public sealed record BoundSliceAddress(SourceLocation Location, PrimitiveType Type, BoundExpression Receiver)
     : BoundExpression(Location, Type);
 

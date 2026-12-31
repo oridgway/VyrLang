@@ -113,9 +113,9 @@ slot/getter tests and CompletionAndCleanupProduceTheSpecifiedHostEventTrace
 already establish related valid paths. Add the missing negative boundary
 without duplicating their positive trace coverage.
 
-### A-11 — Fixed array properties drop effectful receiver evaluation
+### A-11 — Fixed array properties drop effectful receiver evaluation (**Closed in C-016D**)
 
-Severity high. Classification Implementation discrepancy. Assignment C-016D.
+Severity high. Classification Closed (was Implementation discrepancy). Assignment C-016D. Fixed via `BoundFixedProperty` in `BoundNodes.cs`, `Binder.Collections.cs`, `Binder.Expressions.cs` and `Lowerer.cs`: effectful receivers execute exactly once while pure constant/uninitialized named array receivers emit no storage read. Verified by `RuntimeInteractionsTests.FixedArrayPropertiesEvaluateEffectfulReceiverExactlyOnce` (O0/O2 host execution) and `FixedArrayPropertiesRejectEffectfulStaticAssertAndDoNotReadUninitializedStorage`.
 CV-17 AUD-03.28 and CV-20 AUD-06.16 require an effectful array-returning
 receiver to execute once before its fixed property is produced.
 LANGUAGE §§8.1 and 6.1.1 define evaluation and fixed array properties.
@@ -264,8 +264,8 @@ Each numbered subsection is inventoried below. Section-level entries remain Unre
 | §5.5 | Copying, Comparisons and `offsetOf` | Semantics/Binder.Composites.cs | Implemented but insufficiently tested | A-03 |
 | §5.6 | Enumerations | Semantics/Binder.Composites.cs | Implemented but insufficiently tested | A-03 |
 | §6 | Native Collections and Text | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
-| §6.1 | Native Arrays (`Array<T>[N]`) and Slices (`Slice<T>`) | Semantics/Binder.Collections.cs | Implementation discrepancy | A-11 |
-| §6.1.1 | Array Types and Representation | Semantics/Binder.Collections.cs | Implementation discrepancy | A-11 |
+| §6.1 | Native Arrays (`Array<T>[N]`) and Slices (`Slice<T>`) | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-11 closed (C-016D), A-03 |
+| §6.1.1 | Array Types and Representation | Semantics/Binder.Collections.cs | Verified | A-11 closed (C-016D) |
 | §6.1.2 | Initialisation, Assignment and Indexing | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
 | §6.1.3 | Slice Types, Creation, Ranges and Access | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
 | §6.1.4 | Iteration (`.forEach`) and Bulk Filling (`.fill`) | Semantics/Binder.Collections.cs | Implemented but insufficiently tested | A-03 |
@@ -283,8 +283,8 @@ Each numbered subsection is inventoried below. Section-level entries remain Unre
 | §7.7 | Raw Addresses (`address`) and Address Arithmetic | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
 | §7.8 | Storage Access Bindings (`view T` and `writable T`) | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
 | §7.9 | Address Extraction (`addr`) and Explicit Memory Mapping (`at`) | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
-| §8 | Expressions, Evaluation and Control Flow | Semantics/Binder.Expressions.cs | Implementation discrepancy | A-11 (A-12 closed) |
-| §8.1 | Evaluation Order and Capture | Semantics/Binder.Expressions.cs | Implementation discrepancy | A-11 |
+| §8 | Expressions, Evaluation and Control Flow | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-11, A-12 closed |
+| §8.1 | Evaluation Order and Capture | Semantics/Binder.Expressions.cs | Verified | A-11 closed (C-016D) |
 | §8.2 | Precedence and Associativity | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
 | §8.3 | Contextual Inference and Logical Operators | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
 | §8.4 | Assignment Destinations | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
@@ -1794,7 +1794,7 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-17 | [L717](../CONFORMANCE.md#L717) | AUD-03.25 | `defer samples.fill(0.0);` | Implemented but insufficiently tested | Required outcome — Compilation error. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. Binder defer accepts only BoundCall/ObjectCall/IndirectCall to eligible methods; BoundFill is rejected. ParserTests rejects defer Atomic.fence, but no exact deferred .fill negative input is identified. |
 | CV-17 | [L718](../CONFORMANCE.md#L718) | AUD-03.26 (amended) / L-005A.15an | Instrument operand and provider of release | Implemented but insufficiently tested | Required outcome — Operand then provider once; deallocate method invoked. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. Lowerer.Allocators.CaptureRelease captures target before Capture(provider). AllocatorWitnessExercisesRequestsFailuresAndCleanup checks provider evaluated once on release and deallocate address. Operand-side effect order versus provider-side effect requires an explicit joint trace. |
 | CV-17 | [L719](../CONFORMANCE.md#L719) | AUD-03.27 | Assembly output to setter property | Implemented but insufficiently tested | Required outcome — Compilation error. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. Binder.Assembly validates output path Addressable and property call has no writable location. Existing InvalidAssemblyFormsAreRejected covers arithmetic temporary output. Property-setter-specific output negative not identified. |
-| CV-17 | [L720](../CONFORMANCE.md#L720) | AUD-03.28 | Effectful array-returning method followed by .LENGTH | Implementation discrepancy | Required outcome — Method executes once; fixed length returned. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. A-11. BindCollectionProperty returns a literal for fixed array LENGTH and drops the bound receiver. Audit probe make() increments C.count and returns an array; run() returns C.make().LENGTH. Emitted run contains only ret i32 2 and no call to make. This loses required evaluation before optimization. |
+| CV-17 | [L720](../CONFORMANCE.md#L720) | AUD-03.28 | Effectful array-returning method followed by .LENGTH | Verified | Fixed in C-016D (A-11 closed): `BoundFixedProperty` evaluates effectful receiver once without reading uninitialized storage; verified by `RuntimeInteractionsTests.FixedArrayPropertiesEvaluateEffectfulReceiverExactlyOnce` (O0/O2). |
 | CV-17 | [L721](../CONFORMANCE.md#L721) | AUD-03.29a | `Device.getBuffer().fill(0);` returning ordinary array | Implemented but insufficiently tested | Required outcome — Compilation error. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. BindFill requires addressable array storage and returned ordinary array is a temporary. No exact returned-array fill rejection test is present. |
 | CV-17 | [L722](../CONFORMANCE.md#L722) | AUD-03.29b | Value-only iteration of returned ordinary array; qualified element binding on same temporary | Implemented but insufficiently tested | Required outcome — Accepted; compilation error respectively. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. BindIteration allows copied values from temporary arrays while binding mode requires addressable path. Collection witness uses returned array assigned first. Temporary iteration-positive/qualified-binding-negative assertion pair is not located. |
 | CV-17 | [L723](../CONFORMANCE.md#L723) | AUD-03.30 | Assign to ordinary copied element inside forEach | Implemented but insufficiently tested | Required outcome — Local copy changes; source unchanged. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. LowerIteration stores copied element into independent local slot unless explicit binding mode. Collection fixture iterates values but does not mutate copied scalar and assert original unchanged. |
@@ -1884,7 +1884,7 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-20 | [L836](../CONFORMANCE.md#L836) | AUD-06.12 | Expired descriptor with invalid runtime range | Implemented but insufficiently tested | Required outcome — PANIC under normal range rules. LANGUAGE §§4.1,5.2,6.1–6.2,7.3–7.9,8.1,9.3,10.8,11.4,13.3–13.4,14.6–14.8. Binder.Voidability/Collections/Storage/Classes, Lowerer, representation service. Runtime range guard remains mandatory even when target lifetime has ended because descriptor values remain valid. CheckedCollectionOperationsPanicBeforeInvalidMemoryAccess checks reversed runtime range on live storage. The expired-target descriptor/invalid-range combination has no direct panic assertion. |
 | CV-20 | [L837](../CONFORMANCE.md#L837) | AUD-06.13 | Shrink string then derive nonempty subslice of invalidated range; access element; fresh slice from string | Implemented but insufficiently tested | Required outcome — UB for inherited invalidation; ACCEPT/VALUE for fresh access. LANGUAGE §§4.1,5.2,6.1–6.2,7.3–7.9,8.1,9.3,10.8,11.4,13.3–13.4,14.6–14.8. Binder.Voidability/Collections/Storage/Classes, Lowerer, representation service. Descriptor-derived ranges inherit prior string-range invalidation. Lowerer adds no checks or revival metadata, while new slice formation reads current live String length. CheckedCollectionOperationsPanicBeforeInvalidMemoryAccess asserts fresh liveRange panic after shrinking but does not test valid fresh slice after regrowth alongside old invalid range classification. |
 | CV-20 | [L838](../CONFORMANCE.md#L838) | AUD-06.15 | Index uninitialised descriptor | Verified | Required outcome — UB, not required panic. LANGUAGE §§4.1,5.2,6.1–6.2,7.3–7.9,8.1,9.3,10.8,11.4,13.3–13.4,14.6–14.8. Binder.Voidability/Collections/Storage/Classes, Lowerer, representation service. UB classification only. Evaluating uninitialized descriptor to find pointer/count violates valid-value prerequisite before bounds validation. Binder does not turn all possible UB into a mandatory panic, consistent with §§6.1.3,10.8. |
-| CV-20 | [L839](../CONFORMANCE.md#L839) | AUD-06.16 | Temporary array property/index/value iteration; writable binding or mutation | Implementation discrepancy | Required outcome — ACCEPT/EFFECT for first; REJECT for latter. LANGUAGE §§4.1,5.2,6.1–6.2,7.3–7.9,8.1,9.3,10.8,11.4,13.3–13.4,14.6–14.8. Binder.Voidability/Collections/Storage/Classes, Lowerer, representation service. A-11. Querying fixed LENGTH on returned ordinary array loses the receiver call, violating this row's ACCEPT/EFFECT property category. Indexing/value-only iteration use CollectionPlace(Value(expression)) and preserve call. Existing CollectionTests forbid some temporary bindings, but the specific property effect probe demonstrates a concrete discrepancy. |
+| CV-20 | [L839](../CONFORMANCE.md#L839) | AUD-06.16 | Temporary array property/index/value iteration; writable binding or mutation | Verified | Fixed in C-016D (A-11 closed): `BoundFixedProperty` evaluates effectful receiver once without reading uninitialized storage; verified by `RuntimeInteractionsTests.FixedArrayPropertiesEvaluateEffectfulReceiverExactlyOnce` (O0/O2). |
 | CV-20 | [L840](../CONFORMANCE.md#L840) | AUD-06.17 | Forward named type declaration; indirect recursive value containment; forward constant operand | Implemented but insufficiently tested | Required outcome — ACCEPT; REJECT; REJECT. LANGUAGE §§4.1,5.2,6.1–6.2,7.3–7.9,8.1,9.3,10.8,11.4,13.3–13.4,14.6–14.8. Binder.Voidability/Collections/Storage/Classes, Lowerer, representation service. Declaration collection resolves later types before fields; recursive value representation uses EnterDependency cycle detection; constants use declaration order. ClassTests imports positive cycles, CollectionTests rejects recursive Array<T>[1], SemanticTests rejects later constants. A same-scope forward-type field test isn't directly asserted, so the combined row remains incomplete. |
 | CV-20 | [L841](../CONFORMANCE.md#L841) | AUD-06.19 | Static symbolic mapped slice with relocation-dependent representation check | Implemented but insufficiently tested | Required outcome — CONDITIONAL on permitted relocation and target/link integration; final static representation must satisfy §6.1.3, §7.4, §13.1 and §14.8 without implicit application initialisation.. LANGUAGE §§4.1,5.2,6.1–6.2,7.3–7.9,8.1,9.3,10.8,11.4,13.3–13.4,14.6–14.8. Binder.Voidability/Collections/Storage/Classes, Lowerer, representation service. Static slice mapping can form SliceRelocation when numeric or known statically aligned target is representable. Storage fixture covers addr static-array mapping; no final-link test establishes every permitted symbolic address/count combination and custom-link placement obligation. This conditional vector needs explicit linker prerequisite and final ELF alignment/extent evidence, rather than unconditional acceptance or application-time initialization. |
 | CV-20 | [L842](../CONFORMANCE.md#L842) | AUD-06.20 | Copy absent reference state; separately consume stale present state | Implemented but insufficiently tested | Required outcome — VALUE: absence; UB. LANGUAGE §§4.1,5.2,6.1–6.2,7.3–7.9,8.1,9.3,10.8,11.4,13.3–13.4,14.6–14.8. Binder.Voidability/Collections/Storage/Classes, Lowerer, representation service. Optional reference assignment copies one absence word and does not consume target on absence. FailureTests accepts optional slot/parameter copying. Actual absent-copy effect is covered by physical failure witness mixed states, but no host assertion isolates copy of absent state to another slot. Stale present source consumption is UB. |
@@ -2877,6 +2877,44 @@ independent Clang C and custom linker/ELF fixtures in
 
 Remaining open assignments:
 - **C-016D**: `A-11` (fixed array property receiver evaluation), `A-03` (runtime), `A-04` (cross-feature O0/O2 traces), `A-06` (runtime FP interactions).
+- **C-016E**: `A-05` (physical Teensy qualification).
+- **C-016F**: `A-08` (integrated closure, practical measurements, beta readiness).
+
+## C-016D — Runtime interactions and optimisation
+
+Completed on 31 December 2026. Finding **A-11** is **closed** with O0/O2 host
+runtime regressions. **A-03/A-04** (combined dispatch, aspects, failure,
+signals, defer, panic bypass, permitted nontermination / volatile polling,
+and valid A-10/A-12 runtime paths) and **A-06** (strict vs FTZ floating-point
+runtime verification, signed zero, subnormals, NaNs, conversion boundaries,
+explicit FMA, and independent `contract`/`reassociate` flags) are expanded in
+[RuntimeInteractionsTests.cs](../tests/Vyr.Tests/RuntimeInteractionsTests.cs).
+**A-09's remaining multi-graph separate-compilation limitation** (full Vyr
+object graphs sharing private layouts/dispatch/completion representations)
+remains explicitly outstanding.
+
+### Post-C-016D regression results
+
+| Check | Passed | Failed | Skipped | Warnings / errors |
+|---|---:|---:|---:|---|
+| Release build (`dotnet build Vyr.slnx -c Release --no-restore`) | Successful | 0 | — | 0 / 0 |
+| Default suite (`XDG_DATA_HOME=build/runtime-c012r dotnet test --solution Vyr.slnx -c Release --no-build`) | 606 | 0 | 80 | — |
+| Full LLVM/toolchain suite (`VYR_TEST_TOOLCHAIN=1 XDG_DATA_HOME=build/runtime-c012r dotnet test --solution Vyr.slnx -c Release --no-build`) | 686 | 0 | 0 | — |
+
+### Reconciled cumulative ledger counts (directly from Conformance vector ledger)
+
+| Status | Count |
+|---|---:|
+| Verified | 420 |
+| Implemented but insufficiently tested | 1072 |
+| Partially implemented | 0 |
+| Implementation discrepancy | 2 |
+| Target verification required | 12 |
+| Not applicable | 52 |
+| **Total** | **1558** |
+
+Remaining open assignments:
+- **C-016C (residual)**: `A-09` multi-graph separate-compilation limitation for full Vyr object graphs.
 - **C-016E**: `A-05` (physical Teensy qualification).
 - **C-016F**: `A-08` (integrated closure, practical measurements, beta readiness).
 

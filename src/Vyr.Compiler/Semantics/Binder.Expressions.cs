@@ -450,11 +450,14 @@ internal sealed partial class Binder
             member is "LENGTH" or "SIZE" or "ALIGNMENT")
         {
             var element = array.Type.Element!.Class!.ObjectRepresentation!.Value;
-            return Literal(syntax.Location, new(_types["usize"], member switch
+            ulong value = member switch
             {
                 "LENGTH" => array.Type.Extent, "SIZE" => (ulong)(element.Size * array.Type.Extent),
                 _ => (ulong)element.Alignment,
-            }));
+            };
+            if (RequiresReceiverEvaluation(boundReceiver))
+                return new BoundFixedProperty(syntax.Location, _types["usize"], boundReceiver, value);
+            return Literal(syntax.Location, new(_types["usize"], value));
         }
         if (BindCollectionProperty(syntax, boundReceiver.Type, member, boundReceiver) is { } propertyValue)
             return propertyValue;

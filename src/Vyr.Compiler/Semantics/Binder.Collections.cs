@@ -353,7 +353,11 @@ internal sealed partial class Binder
             _ => null,
         };
         if (fixedValue is { } number)
+        {
+            if (receiver is not null && RequiresReceiverEvaluation(receiver))
+                return new BoundFixedProperty(syntax.Location, _types["usize"], receiver, number);
             return Literal(syntax.Location, new(_types["usize"], number));
+        }
         if (type.Kind == PrimitiveKind.Slice && receiver is not null && member is "LENGTH" or "SIZE")
             return new BoundSliceProperty(syntax.Location, _types["usize"], receiver, member == "SIZE");
         if (type.Kind == PrimitiveKind.String && member == "LENGTH" && receiver is not null)
@@ -388,6 +392,16 @@ internal sealed partial class Binder
         }
         return new BoundCollectionIndex(syntax.Location, receiver.Type.Element!, receiver, index) { Constant = constant };
     }
+
+    private static bool RequiresReceiverEvaluation(BoundExpression expression) => expression.Constant is null && expression switch
+    {
+        BoundRead or BoundLiteral or BoundError => false,
+        BoundCompositeField field => RequiresReceiverEvaluation(field.Receiver),
+        BoundObjectField field => RequiresReceiverEvaluation(field.Receiver),
+        BoundCollectionIndex index => RequiresReceiverEvaluation(index.Receiver) || RequiresReceiverEvaluation(index.Index),
+        BoundDereference access => RequiresReceiverEvaluation(access.Reference),
+        _ => true,
+    };
 
     private static (bool Addressable, bool Readonly, bool Layout, bool Volatile) GetStoragePath(BoundExpression value) => value switch
     {
