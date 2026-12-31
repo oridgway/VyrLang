@@ -64,10 +64,12 @@ internal sealed partial class Binder
                 if (present.Kind == PrimitiveKind.ObjectReference && bound.Type.PresentType is { } underlying &&
                     IsReferenceConversion(underlying, present))
                     return LiftPresent(bound, expected);
-                if (bound.Type == expected && present.Nominal?.ErrorIdentifier is not null &&
-                    (returning || bound is not (BoundRead or BoundObjectField)))
+                if (bound.Type == expected && syntax is not MarkerSyntax)
                 {
-                    if (syntax is not MarkerSyntax)
+                    if (returning && present.Kind != PrimitiveKind.ObjectReference)
+                        return Fail(syntax, "A potentially absent value requires explicit resolution here.");
+                    if (present.Nominal?.ErrorIdentifier is not null &&
+                        (returning || bound is not (BoundRead or BoundObjectField)))
                         return Fail(syntax, "A potentially absent error requires explicit resolution here.");
                 }
             }

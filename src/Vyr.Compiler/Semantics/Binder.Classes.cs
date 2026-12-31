@@ -37,9 +37,15 @@ internal sealed partial class Binder
     private T WithoutLocalConstruction<T>(Func<T> bind)
     {
         bool previous = _localConstructionForbidden;
+        int previousLoops = _loops;
         _localConstructionForbidden = true;
+        _loops = 0;
         try { return bind(); }
-        finally { _localConstructionForbidden = previous; }
+        finally
+        {
+            _localConstructionForbidden = previous;
+            _loops = previousLoops;
+        }
     }
 
     private void DeclareClass(AggregateSyntax declaration, bool exported)

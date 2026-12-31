@@ -76,16 +76,21 @@ passing automated tests across all features, reproducible native
 artifacts and Cortex-M7 emulation. No fresh automated run, instrumented
 trace or latency measurement was reported.
 
-## Outstanding diagnostic coverage
+## C-016B diagnostic remediation
 
-C-016 must audit mixed configuration-dependent unapplied aspect bodies
-against LANGUAGE §12.1.2, ensuring that independently resolvable rules
-are diagnosed without a concrete application. Rules genuinely dependent
-on configuration remain checked at each application. This diagnostic
-coverage boundary is not closed by the physical witness results.
+C-016B resolved **A-01** in
+[Binder.Aspects.cs](../src/Vyr.Compiler/Semantics/Binder.Aspects.cs) by
+replacing the flat descendant scan for deferred configuration-dependent hooks
+with scoped recursive checking (`CheckDeferredBlock` /
+`CheckDeferredStatement`). Locals, constants, conditions, nested blocks,
+loops and switches that do not depend on configuration parameters or
+unavailable locals are bound and diagnosed normally without inventing
+configuration values. Genuinely dependent constructs remain deferred until
+concrete application. Regressions live in
+[FrontendRemediationTests.cs](../tests/Vyr.Tests/FrontendRemediationTests.cs).
 
-The implementation has no symbolic constant evaluator for unapplied
-bodies; the conformance review need not prescribe one if another approach
-meets the normative diagnostic requirements. Native export composition
-was subsequently implemented in C-015 and exercised by the native
-witness at O0 and O2. See [NATIVE.md](NATIVE.md#witnesses).
+The implementation still has no symbolic constant evaluator for unapplied
+bodies; rules that genuinely depend on configuration remain checked at each
+application. Native export composition was subsequently implemented in C-015
+and exercised by the native witness at O0 and O2. See
+[NATIVE.md](NATIVE.md#witnesses).

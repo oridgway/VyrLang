@@ -733,7 +733,7 @@ conformance.
 | Package | Scope | Status |
 |---|---|---|
 | C-016A | Whole-language audit and evidence inventory | Complete (CV-01–CV-60, 1,558 rows classified; zero Unreviewed). Language conformance verification remains open in C-016B–F. |
-| C-016B | Frontend diagnostics, mixed configuration-dependent aspects, recovery and vector traceability | Planned |
+| C-016B | Frontend diagnostics, mixed configuration-dependent aspects, recovery and vector traceability | Complete (A-01, A-10, A-12 closed; A-07 and frontend A-03 expanded; 651/651 toolchain suite pass) |
 | C-016C | Representation, native ABI, section placement and linker contracts | Planned |
 | C-016D | Runtime interactions, cleanup, floating point and optimization | Planned |
 | C-016E | Physical memory, interrupt, ABI and platform qualification | Planned |

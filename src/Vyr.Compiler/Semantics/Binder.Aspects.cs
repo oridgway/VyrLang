@@ -284,35 +284,22 @@ internal sealed partial class Binder
             if (!deferredHooks.IsDefaultOrEmpty)
                 foreach (var deferred in deferredHooks)
                 {
-                    var descendants = Descendants(deferred.Body).ToArray();
                     var unavailable = new HashSet<string>(dependentNames!, StringComparer.Ordinal);
-                    if (deferred.State?.Name is { } stateName)
-                        unavailable.Add(Text(stateName));
-                    foreach (var node in descendants)
-                    {
-                        switch (node)
-                        {
-                            case VariableSyntax local: unavailable.Add(Text(local.Name)); break;
-                            case ConstantSyntax local: unavailable.Add(Text(local.Name)); break;
-                            case HandlerSyntax { Binding: { } binding }: unavailable.Add(Text(binding)); break;
-                            case IterationSyntax iteration:
-                                unavailable.Add(Text(iteration.Element));
-                                if (iteration.Index is { } index)
-                                    unavailable.Add(Text(index));
-                                break;
-                        }
-                    }
+                    _scope = new(configuration);
                     _method = new MethodSymbol(Text(deferred.Keyword), deferred.Location, owner, Void, [],
                         false, false, false, false, false, null);
-                    foreach (var node in descendants)
+                    if (deferred.State is { } stateParameter && stateParameter.Name is { } stateName)
                     {
-                        if (node is not (ExpressionStatementSyntax or AssertionSyntax) ||
-                            Descendants(node).Any(child => child is HandlerSyntax or NameSyntax { Name.Kind: TokenKind.ThisKeyword } ||
-                                child is NameSyntax name && unavailable.Contains(Text(name.Name))))
-                            continue;
-                        _scope = new(configuration);
-                        BindStatement(node);
+                        if (Descendants(stateParameter.Type).OfType<NameSyntax>()
+                            .Any(name => unavailable.Contains(Text(name.Name))))
+                            unavailable.Add(Text(stateName));
+                        else
+                        {
+                            var stateType = ResolveType(stateParameter.Type);
+                            DeclareLocal(new VariableSymbol(Text(stateName), stateParameter.Location, stateType, false));
+                        }
                     }
+                    CheckDeferredBlock(deferred.Body, unavailable);
                 }
             return composition;
         }
@@ -320,6 +307,119 @@ internal sealed partial class Binder
         {
             (_current, _owner, _method, _scope, _constantPosition, _inAspectHook, _aspectLexicalNames) = saved;
             _probed.Clear();
+        }
+    }
+
+    private void CheckDeferredBlock(BlockSyntax block, HashSet<string> unavailable)
+    {
+        var previousScope = _scope;
+        _scope = new(previousScope);
+        try
+        {
+            foreach (var statement in block.Statements)
+                CheckDeferredStatement(statement, unavailable);
+        }
+        finally { _scope = previousScope; }
+    }
+
+    private void CheckDeferredStatement(SyntaxNode statement, HashSet<string> unavailable)
+    {
+        bool UsesUnavailable(SyntaxNode node) =>
+            Descendants(node).OfType<NameSyntax>().Any(name => unavailable.Contains(Text(name.Name))) ||
+            node is NameSyntax single && unavailable.Contains(Text(single.Name)) ||
+            Descendants(node).OfType<NameSyntax>().Any(name => name.Name.Kind == TokenKind.ThisKeyword) ||
+            node is NameSyntax { Name.Kind: TokenKind.ThisKeyword };
+
+        bool HasHandler(SyntaxNode node) =>
+            node is HandlerSyntax || Descendants(node).OfType<HandlerSyntax>().Any();
+
+        switch (statement)
+        {
+            case BlockSyntax nested:
+                CheckDeferredBlock(nested, new HashSet<string>(unavailable, StringComparer.Ordinal));
+                break;
+            case VariableSyntax variable:
+                bool typeDepends = variable.Type is { } declared && UsesUnavailable(declared);
+                bool valueDepends = variable.Initializer is { } initial && UsesUnavailable(initial);
+                if (typeDepends || valueDepends || (variable.Initializer is { } initExpr && HasHandler(initExpr)) || variable.Acquisition is not null)
+                {
+                    // Do not invent configuration values; mark the local unavailable so
+                    // downstream independent statements are still checked without noise.
+                    if (variable.Type is { } indepType && !typeDepends)
+                        ResolveType(indepType);
+                    unavailable.Add(Text(variable.Name));
+                }
+                else
+                    BindStatement(variable);
+                break;
+            case ConstantSyntax constant:
+                bool cTypeDepends = constant.Type is { } cDeclared && UsesUnavailable(cDeclared);
+                bool cValueDepends = constant.Value is { } cInitial && UsesUnavailable(cInitial);
+                if (cTypeDepends || cValueDepends || (constant.Value is { } cInitExpr && HasHandler(cInitExpr)))
+                    unavailable.Add(Text(constant.Name));
+                else
+                    BindStatement(constant);
+                break;
+            case IfSyntax conditional:
+                if (!UsesUnavailable(conditional.Condition) && !HasHandler(conditional.Condition))
+                    BindExpression(conditional.Condition, Boolean);
+                CheckDeferredBlock(conditional.Then, new HashSet<string>(unavailable, StringComparer.Ordinal));
+                if (conditional.Else is { } alternative)
+                    CheckDeferredStatement(alternative, new HashSet<string>(unavailable, StringComparer.Ordinal));
+                break;
+            case WhileSyntax loop:
+                if (!UsesUnavailable(loop.Condition) && !HasHandler(loop.Condition))
+                    WithoutLocalConstruction(() => BindExpression(loop.Condition, Boolean));
+                _loops++;
+                try { CheckDeferredBlock(loop.Body, new HashSet<string>(unavailable, StringComparer.Ordinal)); }
+                finally { _loops--; }
+                break;
+            case ForSyntax loop:
+                var savedScope = _scope;
+                var loopUnavailable = new HashSet<string>(unavailable, StringComparer.Ordinal);
+                _scope = new(savedScope);
+                try
+                {
+                    CheckDeferredStatement(loop.Initializer, loopUnavailable);
+                    if (!UsesUnavailable(loop.Condition) && !HasHandler(loop.Condition))
+                        WithoutLocalConstruction(() => BindExpression(loop.Condition, Boolean));
+                    WithoutLocalConstruction(() => { CheckDeferredStatement(loop.Update, loopUnavailable); return 0; });
+                    _loops++;
+                    try { CheckDeferredBlock(loop.Body, new HashSet<string>(loopUnavailable, StringComparer.Ordinal)); }
+                    finally { _loops--; }
+                }
+                finally { _scope = savedScope; }
+                break;
+            case SwitchSyntax selection:
+                if (!UsesUnavailable(selection.Value) && !HasHandler(selection.Value))
+                    BindExpression(selection.Value);
+                foreach (var section in selection.Arms)
+                    CheckDeferredBlock(section.Body, new HashSet<string>(unavailable, StringComparer.Ordinal));
+                break;
+            case IterationSyntax iteration:
+                var iterUnavailable = new HashSet<string>(unavailable, StringComparer.Ordinal);
+                iterUnavailable.Add(Text(iteration.Element));
+                if (iteration.Index is { } idx)
+                    iterUnavailable.Add(Text(idx));
+                if (!UsesUnavailable(iteration.Receiver) && !HasHandler(iteration.Receiver))
+                    BindExpression(iteration.Receiver);
+                CheckDeferredBlock(iteration.Body, iterUnavailable);
+                break;
+            case TransferSyntax { Keyword.Kind: TokenKind.BreakKeyword or TokenKind.ContinueKeyword } transfer:
+                if (_loops == 0)
+                    Report(transfer.Location, "Break and continue require an enclosing loop body.");
+                break;
+            case TransferSyntax { Keyword.Kind: TokenKind.ReturnKeyword or TokenKind.FailKeyword }:
+                // Already reported by ValidateUnappliedHook.
+                break;
+            case ExpressionStatementSyntax or AssertionSyntax or TransferSyntax:
+                if (!UsesUnavailable(statement) && !HasHandler(statement))
+                    BindStatement(statement);
+                break;
+            default:
+                if (!UsesUnavailable(statement) && !HasHandler(statement))
+                    BindStatement(statement);
+                break;
         }
     }
 }

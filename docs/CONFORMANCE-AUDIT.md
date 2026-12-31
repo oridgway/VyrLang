@@ -26,9 +26,9 @@ The first sandboxed build stopped before compilation without compiler diagnostic
 
 ## Numbered findings
 
-### A-01 — Independently invalid declarations can escape unapplied aspect checking
+### A-01 — Independently invalid declarations can escape unapplied aspect checking (**Closed in C-016B**)
 
-Severity high. Classification Implementation discrepancy. Assignment C-016B. LANGUAGE §12.1.2 requires independently resolvable diagnostics before application. In src/Vyr.Compiler/Semantics/Binder.Aspects.cs, PrepareAspects filters dependent members, then SpecializeAspect scans deferred hooks. Its deferred-body loop only binds ExpressionStatementSyntax or AssertionSyntax. Every local name is marked unavailable, so independent local initializers and conditions using those locals can evade semantic checks when the hook also references configuration. Existing InvalidAspectContractsAreDiagnosed in AspectSignalTests.cs does not establish exhaustive mixed-body coverage. Add unapplied mixed-hook probes with independent invalid initializers, conditions, casts and nested scopes, alongside valid dependent constructs. Check actual diagnostics before choosing a repair. Do not invent configuration values.
+Severity high. Classification Closed (was Implementation discrepancy). Assignment C-016B. Fixed in `src/Vyr.Compiler/Semantics/Binder.Aspects.cs` via scoped recursive `CheckDeferredBlock`/`CheckDeferredStatement`. Verified by `FrontendRemediationTests.UnappliedMixedAspectHookDiagnosesIndependentErrors` and `UnappliedMixedAspectHookPreservesValidDependentConstructs`. LANGUAGE §12.1.2 requires independently resolvable diagnostics before application. In src/Vyr.Compiler/Semantics/Binder.Aspects.cs, PrepareAspects filters dependent members, then SpecializeAspect scans deferred hooks. Its deferred-body loop only binds ExpressionStatementSyntax or AssertionSyntax. Every local name is marked unavailable, so independent local initializers and conditions using those locals can evade semantic checks when the hook also references configuration. Existing InvalidAspectContractsAreDiagnosed in AspectSignalTests.cs does not establish exhaustive mixed-body coverage. Add unapplied mixed-hook probes with independent invalid initializers, conditions, casts and nested scopes, alongside valid dependent constructs. Check actual diagnostics before choosing a repair. Do not invent configuration values.
 
 ### A-02 — Static section policy restricts platform-supplied initialization contracts
 
@@ -85,9 +85,9 @@ linking independently generated Vyr components. In C-016C, establish a
 compatible-library fixture and preserve required incompatibility checks
 while addressing this unconditional collision. No repair was made here.
 
-### A-10 — Unresolved voidable primitive returns are forwarded
+### A-10 — Unresolved voidable primitive returns are forwarded (**Closed in C-016B**)
 
-Severity high. Classification Implementation discrepancy. Assignment C-016B,
+Severity high. Classification Closed (was Implementation discrepancy). Assignment C-016B (validity fixed; C-016D retains lowering/encoding checks).
 with C-016D checking outcome encodings and cleanup after the validity repair.
 CV-18 AUD-04.02 requires direct unresolved voidable usize return to be rejected.
 LANGUAGE §11.4 grants direct unresolved return forwarding to compatible
@@ -148,9 +148,9 @@ uninitialized variable contents for static representation queries. Existing
 collection copy, array bounds and static property tests remain reusable.
 A focused effectful-receiver assertion should establish the missing boundary.
 
-### A-12 — Loop-header transfers can silently target an outer loop
+### A-12 — Loop-header transfers can silently target an outer loop (**Closed in C-016B**)
 
-Severity high. Classification Implementation discrepancy. Assignment C-016B,
+Severity high. Classification Closed (was Implementation discrepancy). Assignment C-016B (validity fixed; C-016D retains lowering checks).
 with C-016D checking lowering of permitted body transfers.
 CV-17 AUD-03.21 and LANGUAGE §8.8 require rejection of break/continue in loop
 headers, including preventing silent retargeting to an outer loop.
@@ -283,7 +283,7 @@ Each numbered subsection is inventoried below. Section-level entries remain Unre
 | §7.7 | Raw Addresses (`address`) and Address Arithmetic | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
 | §7.8 | Storage Access Bindings (`view T` and `writable T`) | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
 | §7.9 | Address Extraction (`addr`) and Explicit Memory Mapping (`at`) | Semantics/Binder.Storage.cs | Implemented but insufficiently tested | A-03 |
-| §8 | Expressions, Evaluation and Control Flow | Semantics/Binder.Expressions.cs | Implementation discrepancy | A-11, A-12 |
+| §8 | Expressions, Evaluation and Control Flow | Semantics/Binder.Expressions.cs | Implementation discrepancy | A-11 (A-12 closed) |
 | §8.1 | Evaluation Order and Capture | Semantics/Binder.Expressions.cs | Implementation discrepancy | A-11 |
 | §8.2 | Precedence and Associativity | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
 | §8.3 | Contextual Inference and Logical Operators | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
@@ -291,7 +291,7 @@ Each numbered subsection is inventoried below. Section-level entries remain Unre
 | §8.5 | Expression Statements and `discard` | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
 | §8.6 | Conditionals (`if` and `? :`) | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
 | §8.7 | `switch` Statements | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
-| §8.8 | Loops, `break`, `continue` and Scope Exit | Semantics/Binder.Expressions.cs | Implementation discrepancy | A-12 |
+| §8.8 | Loops, `break`, `continue` and Scope Exit | Semantics/Binder.Expressions.cs | Verified | A-12 closed (C-016B) |
 | §8.9 | Structural Reachability and Control-Flow Analysis | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
 | §8.10 | Inline Assembly Operand Sequencing | Semantics/Binder.Expressions.cs | Implemented but insufficiently tested | A-03 |
 | §9 | Classes, Interfaces and Object Model | Semantics/Binder.Dispatch.cs | Implementation discrepancy | A-13 |
@@ -313,19 +313,19 @@ Each numbered subsection is inventoried below. Section-level entries remain Unre
 | §10.6 | Acquisition Grammar, Sequencing and Incomplete Cleanup | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-04 |
 | §10.7 | Explicit Release (`release`) and Deferred Operations (`defer`) | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-04 |
 | §10.8 | Memory Safety and Responsibilities | Semantics/Binder.Allocators.cs | Implemented but insufficiently tested | A-07 |
-| §11 | Callables, Voidability, Errors and Panic | Semantics/Binder.Voidability.cs | Implementation discrepancy | A-09, A-10 |
+| §11 | Callables, Voidability, Errors and Panic | Semantics/Binder.Voidability.cs | Implementation discrepancy | A-09 (A-10 closed) |
 | §11.1 | Method Declarations, Signatures and Parameter Matrix | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-03 |
 | §11.2 | Static Method References, Inlining, Native ABI and Entry | Semantics/Binder.Voidability.cs | Implementation discrepancy | A-06, A-09 |
 | §11.3 | Return Semantics | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-03 |
-| §11.4 | Voidability (`voidable`) and Absence Handling | Semantics/Binder.Voidability.cs | Implementation discrepancy | A-10 |
+| §11.4 | Voidability (`voidable`) and Absence Handling | Semantics/Binder.Voidability.cs | Verified | A-10 closed (C-016B) |
 | §11.5 | Recoverable Failures (`error`, `failable`, `fail`, `failed`) | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-04 |
 | §11.5.1 | Error Declarations and Values | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-03 |
 | §11.5.2 | Failable Contracts, `fail` and `failed` | Semantics/Binder.Voidability.cs | Implemented but insufficiently tested | A-04 |
 | §11.6 | Panic and Fatal Failure | Semantics/Binder.Voidability.cs | Implementation discrepancy | A-09 |
-| §12 | Compile-Time Aspects and Signals | Semantics/Binder.Aspects.cs | Implementation discrepancy | A-01 |
-| §12.1 | Compile-Time Aspects (`aspect`) | Semantics/Binder.Aspects.cs | Implementation discrepancy | A-01 |
+| §12 | Compile-Time Aspects and Signals | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-01 closed (C-016B), A-03 |
+| §12.1 | Compile-Time Aspects (`aspect`) | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-01 closed (C-016B), A-03 |
 | §12.1.1 | Declarations, Hooks and State Transfer | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-03 |
-| §12.1.2 | Compile-Time Configuration Parameters | Semantics/Binder.Aspects.cs | Implementation discrepancy | A-01 |
+| §12.1.2 | Compile-Time Configuration Parameters | Semantics/Binder.Aspects.cs | Verified | A-01 closed (C-016B) |
 | §12.1.3 | Application, Eligibility and Execution Order | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-04 |
 | §12.2 | Signals and Subscriptions (`signal`) | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-03 |
 | §12.2.1 | Declarations, Storage and Authority | Semantics/Binder.Aspects.cs | Implemented but insufficiently tested | A-03 |
@@ -1787,7 +1787,7 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-17 | [L710](../CONFORMANCE.md#L710) | AUD-03.18b | `discard pendingTask void { Logger.reportMissing(); };` | Implemented but insufficiently tested | Required outcome — Valid; absent handler runs without replacement. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. Same direct-discard rule permits void handler fallthrough for optional slot. FailureTests accepts slots and unresolved ordinary error negative, without an observed absent slot discard-handler call. |
 | CV-17 | [L711](../CONFORMANCE.md#L711) | AUD-03.19 | Yield from forEach to enclosing void handler | Implemented but insufficiently tested | Required outcome — Compilation error. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. BindIteration resets _failureYieldType to null and _loops=0. CollectionTests rejects forEach return value and escaping break. Cross-boundary yield into enclosing handler lacks direct rejection assertion. |
 | CV-17 | [L712](../CONFORMANCE.md#L712) | AUD-03.20 | Never method ends with forEach whose block always panics | Implemented but insufficiently tested | Required outcome — Compilation error for possible normal fallthrough. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. AnalyzeFlow BoundIteration always permits completion after receiver evaluation independently of body. Existing tests accept forEach return void, without never method using always-panicking element block negative input. |
-| CV-17 | [L713](../CONFORMANCE.md#L713) | AUD-03.21 | Break in while-condition handler; continue in for-update handler | Implementation discrepancy | Required outcome — Compilation error each. LANGUAGE §8.8, loop-header transfer restriction. Binder.Flow.BindFor and Binder while-condition binding use WithoutLocalConstruction, which preserves outer _loops. A-12 audit probe places break in inner while-condition void handler inside an outer while. The compiler accepts it and emits a jump to outer-loop target. This violates required rejection and demonstrates silent retargeting. The for-update sibling remains an additional variant to check during remediation. |
+| CV-17 | [L713](../CONFORMANCE.md#L713) | AUD-03.21 | Break in while-condition handler; continue in for-update handler | Verified | Fixed in C-016B (A-12 closed): `WithoutLocalConstruction` resets `_loops = 0` during loop headers (`while` condition, `for` condition/update). Verified by `FrontendRemediationTests.LoopHeaderTransfersDoNotRetargetOuterLoop` and `LegalLoopBodyAndNestedHeaderLoopTransfersRemainValid`. |
 | CV-17 | [L714](../CONFORMANCE.md#L714) | AUD-03.22 | Cases 10 and 0x0A; bare integer case for enum | Implemented but insufficiently tested | Required outcome — Compilation error each. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. BindSwitch folds labels and enforces expected enum type. ProceduralTests rejects duplicate 1/1+0. Bare integer enum case negative needs explicit assertion, separate from duplicate numeric notation. |
 | CV-17 | [L715](../CONFORMANCE.md#L715) | AUD-03.23 | Enum with all members covered and no default | Verified | Required outcome — Exhaustive for return analysis. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. CompositeTests.EnumCastsAndExhaustiveSwitchesUseTheDeclaredDomain accepts exhaustive enum map without trailing return and asserts enum guard IR. Binder.Flow counts declared enum domain before considering default reachability. |
 | CV-17 | [L716](../CONFORMANCE.md#L716) | AUD-03.24 | Defer argument handler returns from enclosing method | Implemented but insufficiently tested | Required outcome — Incomplete defer not registered; earlier registrations execute normally. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. CaptureDeferred appends registration only if current path remains live after argument evaluation. Existing completion trace exercises nested cleanup on fail. Return from defer argument and earlier-only cleanup trace lacks direct evidence. |
@@ -1800,7 +1800,7 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-17 | [L723](../CONFORMANCE.md#L723) | AUD-03.30 | Assign to ordinary copied element inside forEach | Implemented but insufficiently tested | Required outcome — Local copy changes; source unchanged. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. LowerIteration stores copied element into independent local slot unless explicit binding mode. Collection fixture iterates values but does not mutate copied scalar and assert original unchanged. |
 | CV-17 | [L724](../CONFORMANCE.md#L724) | AUD-03.31 | Outer yield operand contains inner handler returning from method | Implemented but insufficiently tested | Required outcome — Outer yield does not complete; actual exited scopes cleaned up. LANGUAGE §§8.1–8.10,6.1–6.2,10.7,13.4. Parser.Expressions, Binder.Collections/Flow, Lowerer.Collections/Cleanup/Allocators. LowerYield captures Value before cleanup and Add/End respect an existing exit from inner handler. No actual nested-return-from-yield-operand trace confirms outer yield/store skipped and exact cleanup suffix. |
 | CV-18 | [L735](../CONFORMANCE.md#L735) | AUD-04.01 | Test each eligible context for class and non-reference results; reject unresolved ordinary consumption. | Implemented but insufficiently tested | Required outcome — Test each eligible context for class and non-reference results; reject unresolved ordinary consumption.. LANGUAGE §§6.1–6.2,7.8–7.9,8.1,8.4,8.9,10.7–10.8,11.4,11.6. Binder.Voidability/Storage/Allocators, Lowerer.Voidability/Collections/Cleanup. BindHandledCall lists eligible source node forms and BindExpression requires resolved type for ordinary consumption. FailureTests tests object slots/getters/indexed sources, host completion trace tests primitive calls. Parameter/grouping and every result family lack a complete equivalent assertion set. This is an aggregate coverage request, with no separate implementation semantics. |
-| CV-18 | [L736](../CONFORMANCE.md#L736) | AUD-04.02 | Direct return of voidable Task accepted; direct return of voidable usize rejected; explicit handler returning void accepted. | Implementation discrepancy | Required outcome — Direct return of voidable Task accepted; direct return of voidable usize rejected; explicit handler returning void accepted.. LANGUAGE §§6.1–6.2,7.8–7.9,8.1,8.4,8.9,10.7–10.8,11.4,11.6. Binder.Voidability/Storage/Allocators, Lowerer.Voidability/Collections/Cleanup. A-10. Binder.BindExpression accepts bound.Type==expected for tagged primitive optional result in a return, although §11.4 grants unresolved forwarding to compatible optional object references. Audit probe optional source():usize returning void and optional forward():usize returning source() emits successful IR copying tagged payload. CV-18 AUD-04.02 requires rejection for direct unresolved usize return. Optional object forwarding and explicit handler return remain permitted. |
+| CV-18 | [L736](../CONFORMANCE.md#L736) | AUD-04.02 | Direct return of voidable Task accepted; direct return of voidable usize rejected; explicit handler returning void accepted. | Verified | Fixed in C-016B (A-10 closed): `Binder.Expressions.cs` rejects unresolved voidable non-reference return forwarding. Verified by `FrontendRemediationTests.UnresolvedVoidablePrimitiveReturnForwardingIsRejected` and `EligibleVoidableObjectForwardingAndExplicitPrimitiveResolutionAreAccepted`. |
 | CV-18 | [L737](../CONFORMANCE.md#L737) | AUD-04.03 | Ternary with two voidable slots or direct void branch: compilation error. | Implemented but insufficiently tested | Required outcome — Ternary with two voidable slots or direct void branch: compilation error.. LANGUAGE §§6.1–6.2,7.8–7.9,8.1,8.4,8.9,10.7–10.8,11.4,11.6. Binder.Voidability/Storage/Allocators, Lowerer.Voidability/Collections/Cleanup. BindConditional rejects unresolved optional operands and direct void arm has no eligible ordinary context. ParserTests.RejectsInvalidGrammarAndKeepsText rejects ternary void branch. Optional-slot ternary rejection needs an equivalent semantic assertion. |
 | CV-18 | [L738](../CONFORMANCE.md#L738) | AUD-04.04 | Presence test followed by unresolved member access: compilation error. | Implemented but insufficiently tested | Required outcome — Presence test followed by unresolved member access: compilation error.. LANGUAGE §§6.1–6.2,7.8–7.9,8.1,8.4,8.9,10.7–10.8,11.4,11.6. Binder.Voidability/Storage/Allocators, Lowerer.Voidability/Collections/Cleanup. Presence tests return boolean without refining slot type and BindInstanceMember rejects unresolved optional receiver. FailureTests tests optional value assignment rejection, but no exact post-presence-test member negative is asserted. |
 | CV-18 | [L739](../CONFORMANCE.md#L739) | AUD-04.05 | Presence test of reference returned stale after cleanup: UB. | Verified | Required outcome — Presence test of reference returned stale after cleanup: UB.. LANGUAGE §§6.1–6.2,7.8–7.9,8.1,8.4,8.9,10.7–10.8,11.4,11.6. Binder.Voidability/Storage/Allocators, Lowerer.Voidability/Collections/Cleanup. UB classification only. §9.1 requires reference validity at presence testing after cleanup. Lowerer return capture is non-owning and TestPresence does not extend lifetime. No execution of stale reference or mandatory diagnostic is required. |
@@ -2401,7 +2401,7 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-45 | [L1647](../CONFORMANCE.md#L1647) | ASP-N13 | .20 | Verified | Probe p7_aspect_reloc.vyr rejects relocatable addr C.slot configuration argument (VYR2301). |
 | CV-45 | [L1648](../CONFORMANCE.md#L1648) | ASP-N14 | .22 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
 | CV-45 | [L1649](../CONFORMANCE.md#L1649) | ASP-N15 | .23–24, .40c | Verified | AspectSignalTests.InvalidAspectContractsAreDiagnosed rejects config-dependent zero extent A(0). |
-| CV-45 | [L1650](../CONFORMANCE.md#L1650) | ASP-N16 | .24a | Implementation discrepancy | Reuses A-01: mixed configuration-dependent deferred hooks in Binder.Aspects.cs skip independently invalid locals/initializers. |
+| CV-45 | [L1650](../CONFORMANCE.md#L1650) | ASP-N16 | .24a | Verified | Fixed in C-016B (A-01 closed): scoped `CheckDeferredBlock`/`CheckDeferredStatement` in `Binder.Aspects.cs`. Verified by `FrontendRemediationTests.UnappliedMixedAspectHookDiagnosesIndependentErrors` and `UnappliedMixedAspectHookPreservesValidDependentConstructs`. |
 | CV-45 | [L1651](../CONFORMANCE.md#L1651) | ASP-N17 | .25–26 | Implemented but insufficiently tested | Probe p4_aspect_list.vyr rejects trailing comma in aspect list; remaining subvariants need independent tests. |
 | CV-45 | [L1652](../CONFORMANCE.md#L1652) | ASP-N18 | .27 | Verified | AspectSignalTests rejects [A, A] and probe p15_aspect_dup_alias.vyr rejects [A(1), A(2)]. |
 | CV-45 | [L1653](../CONFORMANCE.md#L1653) | ASP-N19 | .29c | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
@@ -2534,7 +2534,7 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-51 | [L1840](../CONFORMANCE.md#L1840) | CT-29 | .51–52 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
 | CV-51 | [L1841](../CONFORMANCE.md#L1841) | CT-30 | .53–55 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
 | CV-51 | [L1842](../CONFORMANCE.md#L1842) | CT-31 | .54 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
-| CV-51 | [L1843](../CONFORMANCE.md#L1843) | CT-32 | .56 | Implemented but insufficiently tested | Cross-references A-01 for independently invalid statements in mixed unapplied aspect hooks. |
+| CV-51 | [L1843](../CONFORMANCE.md#L1843) | CT-32 | .56 | Verified | A-01 closed in C-016B; independent assertions/declarations in mixed unapplied hooks are diagnosed by `FrontendRemediationTests.UnappliedMixedAspectHookDiagnosesIndependentErrors`. |
 | CV-51 | [L1844](../CONFORMANCE.md#L1844) | CT-33 | .16, .57 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
 | CV-51 | [L1845](../CONFORMANCE.md#L1845) | CT-34 | .51, .58 | Verified | Probe q5_ct34.vyr rejects missing return after assert[static](true); Lowerer drops compile-time statements. |
 | CV-51 | [L1846](../CONFORMANCE.md#L1846) | CT-35 | .3, .36, .42, .59 | Implemented but insufficiently tested | ConstantEvaluator.cs implements §13; needs independent case-level test. |
@@ -2810,6 +2810,41 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-60.6 | [L2246](../CONFORMANCE.md#L2246) | VY-19 — Platform-neutral FP environment | FR-FP-01–02 | Not applicable | Informative amendment coverage index cross-reference. |
 
 The original inventory contains 1,558 table rows, including informative material and indexes. It is not a count of independent executable conformance cases. CV-01–CV-10 contain 383 reviewed inventory rows, CV-11–CV-20 add 272, CV-21–CV-30 add 150, CV-31–CV-40 add 282, CV-41–CV-50 add 166 and CV-51–CV-60 add 305, totalling 1,558 classified rows with zero Unreviewed entries.
+
+## C-016B — Frontend remediation and diagnostics
+
+Completed on 31 December 2026. Findings **A-01**, **A-10**, and **A-12** are
+**closed** with focused regressions in
+[FrontendRemediationTests.cs](../tests/Vyr.Tests/FrontendRemediationTests.cs).
+**A-07** malformed-input recovery and `VYR2310`/`VYR2311` UB warning boundaries
+and **A-03** frontend theory-grouped semantic boundaries are expanded in the same
+test class.
+
+### Post-C-016B regression results
+
+| Check | Passed | Failed | Skipped | Warnings / errors |
+|---|---:|---:|---:|---|
+| Release build (`dotnet build Vyr.slnx -c Release --no-restore`) | Successful | 0 | — | 0 / 0 |
+| Default suite (`XDG_DATA_HOME=build/runtime-c012r dotnet test --solution Vyr.slnx -c Release --no-build`) | 586 | 0 | 65 | — |
+| Full LLVM/toolchain suite (`VYR_TEST_TOOLCHAIN=1 XDG_DATA_HOME=build/runtime-c012r dotnet test --solution Vyr.slnx -c Release --no-build`) | 651 | 0 | 0 | — |
+
+### Reconciled cumulative ledger counts (directly from Conformance vector ledger)
+
+| Status | Count |
+|---|---:|
+| Verified | 413 |
+| Implemented but insufficiently tested | 1072 |
+| Partially implemented | 2 |
+| Implementation discrepancy | 7 |
+| Target verification required | 12 |
+| Not applicable | 52 |
+| **Total** | **1558** |
+
+Remaining open numbered findings:
+- **C-016C**: `A-02` (static section policy), `A-09` (separate Vyr library linkage / `__vyr_source_graph`), `A-13` (embedded array intermediate reference-size limit), `A-06` (ABI/FP boundary).
+- **C-016D**: `A-03` (runtime), `A-04` (cross-feature O0/O2 traces), `A-06` (FP/native runtime), `A-11` (fixed array property receiver evaluation).
+- **C-016E**: `A-05` (physical target qualification: nested IRQs, FPU context, DMA/cache, custom startup).
+- **C-016F**: `A-08` (integrated closure, practical measurements, beta readiness).
 
 ## Remediation assignments and acceptance
 
