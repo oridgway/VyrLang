@@ -732,7 +732,7 @@ conformance.
 
 | Package | Scope | Status |
 |---|---|---|
-| C-016A | Whole-language audit and evidence inventory | CV-01–CV-30 independently reviewed. Resume at CV-31. Whole-language review remains open. |
+| C-016A | Whole-language audit and evidence inventory | CV-01–CV-40 independently reviewed. Resume at CV-41. Whole-language review remains open. |
 | C-016B | Frontend diagnostics, mixed configuration-dependent aspects, recovery and vector traceability | Planned |
 | C-016C | Representation, native ABI, section placement and linker contracts | Planned |
 | C-016D | Runtime interactions, cleanup, floating point and optimization | Planned |
@@ -771,6 +771,20 @@ The checked positive example passed host O0/O2 execution. Boundary probes
 queried representations without allocating or executing large objects.
 Earlier tests and physical records retain their scope. Resume at CV-31,
 CONFORMANCE.md line 1154.
+
+The CV-31–CV-40 continuation reviewed 282 additional rows. Cumulative
+status is 1,087 inventory entries with 292 Verified, 763 Implemented but
+insufficiently tested, one Partially implemented, seven Implementation
+discrepancy rows, two Target verification required and 22 Not applicable.
+CV-38 is an umbrella heading with no independent table vector.
+No new numbered finding or specification ambiguity was established.
+Additional vectors trace accepted A-09 compatible-component linkage and
+A-02 persistent section restrictions. Three focused positive compiler
+probes passed LLVM verification and host O0/O2 execution. Eight focused
+negative inputs were correctly rejected. C-016B/C retain contract and
+representation evidence gaps, C-016D retains interrupted/volatile/deferred
+interaction coverage and C-016E retains physical metadata-placement
+qualification. Resume at CV-41, CONFORMANCE.md line 1546.
 
 C-016 completion establishes v0.5.0 beta readiness. C-017 adds a VS Code
 extension and basic developer tooling. C-018 ports Raenix to Vyr. C-019
