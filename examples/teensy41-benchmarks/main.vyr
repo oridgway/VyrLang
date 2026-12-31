@@ -53,6 +53,12 @@ class[static] Bench {
 
     private var samplesC: Array<u32>[9] = uninitialized;
     private var samplesVyr: Array<u32>[9] = uninitialized;
+    // Volatile sinks and live inputs prevent DCE and cross-iteration LICM/CSE
+    // without modifying the timed workload bodies themselves.
+    private volatile var sinkU32: u32 = 0;
+    private volatile var sinkF32: f32 = 0.0;
+    private volatile var liveSeed: u32 = 0;
+    private volatile var liveFSeed: f32 = 0.0;
 
     private function[extern: "c_bench_int"] cInt(seed: u32): u32;
     private function[extern: "c_bench_fp"] cFp(seed: f32): f32;
@@ -74,12 +80,25 @@ class[static] Bench {
     }
 
     private function readCycles(): u32 {
+        asm clobber("memory") { isb sy }
         var cyccnt: view volatile u32 = view volatile u32 at ((0xE0001004 as usize) as address);
-        return cyccnt;
+        var cycles: u32 = cyccnt;
+        asm clobber("memory") { isb sy }
+        return cycles;
+    }
+
+    private function consumeU32(value: u32): void {
+        Bench.sinkU32 = value;
+        asm clobber("memory") {}
+    }
+
+    private function consumeF32(value: f32): void {
+        Bench.sinkF32 = value;
+        asm clobber("memory") {}
     }
 
     // Benchmark 1: Integer arithmetic
-    private function vyrInt(seed: u32): u32 {
+    private function[noinline] vyrInt(seed: u32): u32 {
         var x: u32 = seed;
         var acc: u32 = 0;
         var i: u32 = 0;
@@ -92,7 +111,7 @@ class[static] Bench {
     }
 
     // Benchmark 2: Floating-point arithmetic (strict IEEE, no contraction)
-    private function vyrFp(seed: f32): f32 {
+    private function[noinline] vyrFp(seed: f32): f32 {
         var x: f32 = seed;
         var acc: f32 = 0.0;
         var i: u32 = 0;
@@ -106,7 +125,7 @@ class[static] Bench {
     }
 
     // Benchmark 3: 16-tap FIR filter
-    private function vyrFir(): f32 {
+    private function[noinline] vyrFir(): f32 {
         var sum: f32 = 0.0;
         var n: usize = 0;
         while (n < 64) {
@@ -125,7 +144,7 @@ class[static] Bench {
     }
 
     // Benchmark 4: 4-channel audio mix into stereo
-    private function vyrMix(g0: f32, g1: f32, g2: f32, g3: f32): f32 {
+    private function[noinline] vyrMix(g0: f32, g1: f32, g2: f32, g3: f32): f32 {
         var checksum: f32 = 0.0;
         var i: usize = 0;
         while (i < 64) {
@@ -140,7 +159,7 @@ class[static] Bench {
     }
 
     // Benchmark 5: Array / slice traversal
-    private function vyrSlice(data: view Slice<u32>, seed: u32): u32 {
+    private function[noinline] vyrSlice(data: view Slice<u32>, seed: u32): u32 {
         var acc: u32 = seed;
         var i: usize = 0;
         var len: usize = data.LENGTH;
@@ -152,7 +171,7 @@ class[static] Bench {
     }
 
     // Benchmark 6: Interface dispatch
-    private function vyrDispatch(op0: Op, op1: Op, seed: u32, selector: u32): u32 {
+    private function[noinline] vyrDispatch(op0: Op, op1: Op, seed: u32, selector: u32): u32 {
         var state: u32 = seed;
         var i: u32 = 0;
         while (i < 64) {
@@ -167,7 +186,7 @@ class[static] Bench {
     }
 
     // Benchmark 7: Native atomics
-    private function vyrAtomic(count: u32): u32 {
+    private function[noinline] vyrAtomic(count: u32): u32 {
         var i: u32 = 0;
         while (i < count) {
             var prev: u32 = Atomic<u32>.fetchAdd(Bench.atomicCellVyr, 1, MemoryOrder.relaxed);
@@ -374,6 +393,8 @@ class[static] Bench {
         // Runtime-dependent seed derived from DWT CYCCNT prevents folding.
         var seed: u32 = Bench.readCycles() | 1;
         var fseed: f32 = ((seed & 0xFF) as f32) * 0.00390625 + 0.125;
+        Bench.liveSeed = seed;
+        Bench.liveFSeed = fseed;
 
         // ID 0: DWT empty measurement overhead calibration
         var t0: u32 = 0;
@@ -394,12 +415,14 @@ class[static] Bench {
         var status: u8 = sinkC == sinkV ? 0 : 1;
         iter = 0;
         while (iter < 9) {
+            var sV: u32 = Bench.liveSeed;
+            var sC: u32 = Bench.liveSeed;
             if ((iter & 1) == 0) {
-                t0 = Bench.readCycles(); sinkV = Bench.vyrInt(seed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
-                t0 = Bench.readCycles(); sinkC = Bench.cInt(seed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrInt(sV); t1 = Bench.readCycles(); Bench.consumeU32(sinkV); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cInt(sC); t1 = Bench.readCycles(); Bench.consumeU32(sinkC); Bench.samplesC[iter] = t1 - t0;
             } else {
-                t0 = Bench.readCycles(); sinkC = Bench.cInt(seed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
-                t0 = Bench.readCycles(); sinkV = Bench.vyrInt(seed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cInt(sC); t1 = Bench.readCycles(); Bench.consumeU32(sinkC); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrInt(sV); t1 = Bench.readCycles(); Bench.consumeU32(sinkV); Bench.samplesVyr[iter] = t1 - t0;
             }
             iter = iter + 1;
         }
@@ -411,12 +434,14 @@ class[static] Bench {
         status = u32.reinterpret(fC) == u32.reinterpret(fV) ? 0 : 2;
         iter = 0;
         while (iter < 9) {
+            var fsV: f32 = Bench.liveFSeed;
+            var fsC: f32 = Bench.liveFSeed;
             if ((iter & 1) == 0) {
-                t0 = Bench.readCycles(); fV = Bench.vyrFp(fseed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
-                t0 = Bench.readCycles(); fC = Bench.cFp(fseed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fV = Bench.vyrFp(fsV); t1 = Bench.readCycles(); Bench.consumeF32(fV); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fC = Bench.cFp(fsC); t1 = Bench.readCycles(); Bench.consumeF32(fC); Bench.samplesC[iter] = t1 - t0;
             } else {
-                t0 = Bench.readCycles(); fC = Bench.cFp(fseed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
-                t0 = Bench.readCycles(); fV = Bench.vyrFp(fseed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fC = Bench.cFp(fsC); t1 = Bench.readCycles(); Bench.consumeF32(fC); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fV = Bench.vyrFp(fsV); t1 = Bench.readCycles(); Bench.consumeF32(fV); Bench.samplesVyr[iter] = t1 - t0;
             }
             iter = iter + 1;
         }
@@ -429,11 +454,11 @@ class[static] Bench {
         iter = 0;
         while (iter < 9) {
             if ((iter & 1) == 0) {
-                t0 = Bench.readCycles(); fV = Bench.vyrFir(); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
-                t0 = Bench.readCycles(); fC = Bench.cFir(addr Bench.firIn, addr Bench.firCoeff, addr Bench.firOutC); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fV = Bench.vyrFir(); t1 = Bench.readCycles(); Bench.consumeF32(fV); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fC = Bench.cFir(addr Bench.firIn, addr Bench.firCoeff, addr Bench.firOutC); t1 = Bench.readCycles(); Bench.consumeF32(fC); Bench.samplesC[iter] = t1 - t0;
             } else {
-                t0 = Bench.readCycles(); fC = Bench.cFir(addr Bench.firIn, addr Bench.firCoeff, addr Bench.firOutC); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
-                t0 = Bench.readCycles(); fV = Bench.vyrFir(); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fC = Bench.cFir(addr Bench.firIn, addr Bench.firCoeff, addr Bench.firOutC); t1 = Bench.readCycles(); Bench.consumeF32(fC); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fV = Bench.vyrFir(); t1 = Bench.readCycles(); Bench.consumeF32(fV); Bench.samplesVyr[iter] = t1 - t0;
             }
             iter = iter + 1;
         }
@@ -446,11 +471,11 @@ class[static] Bench {
         iter = 0;
         while (iter < 9) {
             if ((iter & 1) == 0) {
-                t0 = Bench.readCycles(); fV = Bench.vyrMix(0.5, 0.25, 0.75, 0.125); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
-                t0 = Bench.readCycles(); fC = Bench.cMix(addr Bench.mixC0, addr Bench.mixC1, addr Bench.mixC2, addr Bench.mixC3, 0.5, 0.25, 0.75, 0.125, addr Bench.mixLC, addr Bench.mixRC); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fV = Bench.vyrMix(0.5, 0.25, 0.75, 0.125); t1 = Bench.readCycles(); Bench.consumeF32(fV); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fC = Bench.cMix(addr Bench.mixC0, addr Bench.mixC1, addr Bench.mixC2, addr Bench.mixC3, 0.5, 0.25, 0.75, 0.125, addr Bench.mixLC, addr Bench.mixRC); t1 = Bench.readCycles(); Bench.consumeF32(fC); Bench.samplesC[iter] = t1 - t0;
             } else {
-                t0 = Bench.readCycles(); fC = Bench.cMix(addr Bench.mixC0, addr Bench.mixC1, addr Bench.mixC2, addr Bench.mixC3, 0.5, 0.25, 0.75, 0.125, addr Bench.mixLC, addr Bench.mixRC); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
-                t0 = Bench.readCycles(); fV = Bench.vyrMix(0.5, 0.25, 0.75, 0.125); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fC = Bench.cMix(addr Bench.mixC0, addr Bench.mixC1, addr Bench.mixC2, addr Bench.mixC3, 0.5, 0.25, 0.75, 0.125, addr Bench.mixLC, addr Bench.mixRC); t1 = Bench.readCycles(); Bench.consumeF32(fC); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); fV = Bench.vyrMix(0.5, 0.25, 0.75, 0.125); t1 = Bench.readCycles(); Bench.consumeF32(fV); Bench.samplesVyr[iter] = t1 - t0;
             }
             iter = iter + 1;
         }
@@ -463,11 +488,11 @@ class[static] Bench {
         iter = 0;
         while (iter < 9) {
             if ((iter & 1) == 0) {
-                t0 = Bench.readCycles(); sinkV = Bench.vyrSlice(view Bench.sliceData[0..128], seed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
-                t0 = Bench.readCycles(); sinkC = Bench.cSlice(addr Bench.sliceData, 128, seed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrSlice(view Bench.sliceData[0..128], seed); t1 = Bench.readCycles(); Bench.consumeU32(sinkV); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cSlice(addr Bench.sliceData, 128, seed); t1 = Bench.readCycles(); Bench.consumeU32(sinkC); Bench.samplesC[iter] = t1 - t0;
             } else {
-                t0 = Bench.readCycles(); sinkC = Bench.cSlice(addr Bench.sliceData, 128, seed); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
-                t0 = Bench.readCycles(); sinkV = Bench.vyrSlice(view Bench.sliceData[0..128], seed); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cSlice(addr Bench.sliceData, 128, seed); t1 = Bench.readCycles(); Bench.consumeU32(sinkC); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrSlice(view Bench.sliceData[0..128], seed); t1 = Bench.readCycles(); Bench.consumeU32(sinkV); Bench.samplesVyr[iter] = t1 - t0;
             }
             iter = iter + 1;
         }
@@ -482,11 +507,11 @@ class[static] Bench {
         iter = 0;
         while (iter < 9) {
             if ((iter & 1) == 0) {
-                t0 = Bench.readCycles(); sinkV = Bench.vyrDispatch(impl0, impl1, seed, seed & 1); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
-                t0 = Bench.readCycles(); sinkC = Bench.cDispatch(seed, seed & 1); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrDispatch(impl0, impl1, seed, seed & 1); t1 = Bench.readCycles(); Bench.consumeU32(sinkV); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cDispatch(seed, seed & 1); t1 = Bench.readCycles(); Bench.consumeU32(sinkC); Bench.samplesC[iter] = t1 - t0;
             } else {
-                t0 = Bench.readCycles(); sinkC = Bench.cDispatch(seed, seed & 1); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
-                t0 = Bench.readCycles(); sinkV = Bench.vyrDispatch(impl0, impl1, seed, seed & 1); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cDispatch(seed, seed & 1); t1 = Bench.readCycles(); Bench.consumeU32(sinkC); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrDispatch(impl0, impl1, seed, seed & 1); t1 = Bench.readCycles(); Bench.consumeU32(sinkV); Bench.samplesVyr[iter] = t1 - t0;
             }
             iter = iter + 1;
         }
@@ -502,14 +527,14 @@ class[static] Bench {
         while (iter < 9) {
             if ((iter & 1) == 0) {
                 Atomic<u32>.store(Bench.atomicCellVyr, 0, MemoryOrder.relaxed);
-                t0 = Bench.readCycles(); sinkV = Bench.vyrAtomic(64); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrAtomic(64); t1 = Bench.readCycles(); Bench.consumeU32(sinkV); Bench.samplesVyr[iter] = t1 - t0;
                 Atomic<u32>.store(Bench.atomicCellC, 0, MemoryOrder.relaxed);
-                t0 = Bench.readCycles(); sinkC = Bench.cAtomic(addr Bench.atomicCellC, 64); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cAtomic(addr Bench.atomicCellC, 64); t1 = Bench.readCycles(); Bench.consumeU32(sinkC); Bench.samplesC[iter] = t1 - t0;
             } else {
                 Atomic<u32>.store(Bench.atomicCellC, 0, MemoryOrder.relaxed);
-                t0 = Bench.readCycles(); sinkC = Bench.cAtomic(addr Bench.atomicCellC, 64); t1 = Bench.readCycles(); Bench.samplesC[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkC = Bench.cAtomic(addr Bench.atomicCellC, 64); t1 = Bench.readCycles(); Bench.consumeU32(sinkC); Bench.samplesC[iter] = t1 - t0;
                 Atomic<u32>.store(Bench.atomicCellVyr, 0, MemoryOrder.relaxed);
-                t0 = Bench.readCycles(); sinkV = Bench.vyrAtomic(64); t1 = Bench.readCycles(); Bench.samplesVyr[iter] = t1 - t0;
+                t0 = Bench.readCycles(); sinkV = Bench.vyrAtomic(64); t1 = Bench.readCycles(); Bench.consumeU32(sinkV); Bench.samplesVyr[iter] = t1 - t0;
             }
             iter = iter + 1;
         }

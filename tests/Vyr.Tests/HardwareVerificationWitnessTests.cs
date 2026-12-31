@@ -161,6 +161,25 @@ public sealed class HardwareVerificationWitnessTests : IDisposable
             Assert.Contains(sym, symbols);
         var disassembly = await Run(toolchain, "llvm-objdump", "-d", "--mcpu=cortex-m7", "--mattr=+fp-armv8d16", elf);
         Assert.DoesNotContain("\twfi\n", disassembly, StringComparison.OrdinalIgnoreCase);
+        // Verify every timed workload (both Vyr and C) actually executes via bl
+        // in the final ARM disassembly (warm-up + even + odd = >= 3 calls each).
+        foreach (var sym in new[]
+        {
+            "vyr.Bench.vyrInt", "c_bench_int",
+            "vyr.Bench.vyrFp", "c_bench_fp",
+            "vyr.Bench.vyrFir", "c_bench_fir",
+            "vyr.Bench.vyrMix", "c_bench_mix",
+            "vyr.Bench.vyrSlice", "c_bench_slice",
+            "vyr.Bench.vyrDispatch", "c_bench_dispatch",
+            "vyr.Bench.vyrAtomic", "c_bench_atomic",
+        })
+        {
+            int calls = System.Text.RegularExpressions.Regex.Matches(disassembly,
+                $@"\bbl\s+0x[0-9a-f]+\s+<{System.Text.RegularExpressions.Regex.Escape(sym)}>").Count;
+            Assert.True(calls >= 3, $"Expected >= 3 bl calls to {sym} in {optimization} disassembly, found {calls}.");
+        }
+        // Verify symmetric ISB barrier around DWT->CYCCNT reads.
+        Assert.Contains("isb\tsy", disassembly);
     }
 
     [Fact]

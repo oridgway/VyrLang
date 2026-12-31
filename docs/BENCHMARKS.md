@@ -18,7 +18,16 @@ firmware and reports observed LED frames.**
 - **Interrupts and caches**: Interrupts are masked (`cpsid i`) for the entire
   timed region. ROM default cache configuration applies; no custom MPU or
   cache changes are made.
-- **Anti-folding & ordering**: Runtime seed derived from `DWT->CYCCNT | 1`.
+- **Anti-folding, DCE/LICM prevention & ordering**: Runtime seed derived from
+  `DWT->CYCCNT | 1`. All 7 Vyr methods carry `noinline` and all 7 Clang C
+  functions carry `__attribute__((noinline))` for symmetric call boundaries.
+  Timed inputs for pure integer/FP workloads are read from `volatile` fields
+  (`liveSeed`/`liveFSeed`) immediately before each window to prevent
+  cross-iteration CSE/LICM. Every timed return value is stored into a
+  `volatile` sink (`sinkU32`/`sinkF32`) with `asm clobber("memory") {}`.
+  `readCycles()` wraps each `DWT->CYCCNT` read with symmetric `isb sy`
+  barriers. `HardwareVerificationWitnessTests` asserts `>= 3` actual `bl`
+  calls for all 14 benchmark symbols in final O2 and O0 ARM disassembly.
   Each benchmark checks exact Vyr == C equality (bitwise for `f32`) before
   timing. Both implementations are warmed up once, then measured across **9
   alternating iterations** (Vyr→C on even, C→Vyr on odd). The reported value
