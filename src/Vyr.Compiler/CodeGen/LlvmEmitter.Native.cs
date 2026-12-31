@@ -29,14 +29,25 @@ internal sealed partial class LlvmEmitter
     private string CallArgument(Vyr.Compiler.Lowering.Operand value) =>
         $"{Type(value.Type)} {Extension(value.Type)}{Value(value)}";
 
+    private bool IsPureNativeLibrary() =>
+        program.Entry is null && program.Panic is null && program.Classes.IsEmpty &&
+        program.NativeMethods.Any(method => !method.IsExternal) &&
+        program.Methods.All(method => method.Symbol.IsNativeBoundary || method.Symbol.Owner.ReferenceType is null);
+
     private void EmitNativeDeclarations()
     {
         // Private Vyr layouts and dispatch indices belong to one source graph.
-        // A strong retained definition prevents separately generated graphs
-        // from being silently merged by the native linker.
-        Line("@__vyr_source_graph = hidden constant i8 1, section \".rodata.vyr.abi\"");
+        // Retain a strong __vyr_source_graph marker for graphs that may hold
+        // private representations, while allowing pure handlerless native-ABI
+        // libraries (no classes/entry/panic) to link with a Vyr executable
+        // through the uniform native panic boundary (LANGUAGE §§11.2, 11.6, 14.8).
+        bool emitGraphMarker = !IsPureNativeLibrary();
+        if (emitGraphMarker)
+        {
+            Line("@__vyr_source_graph = hidden constant i8 1, section \".rodata.vyr.abi\"");
+            _definedNativeSymbols.Add("__vyr_source_graph");
+        }
         var defined = program.Methods.Select(method => method.Symbol.LinkName).ToHashSet(StringComparer.Ordinal);
-        _definedNativeSymbols.Add("__vyr_source_graph");
         _definedNativeSymbols.UnionWith(defined);
         _definedNativeSymbols.UnionWith(program.Fields.Select(field => field.LinkName));
         _definedNativeSymbols.UnionWith(program.Methods.SelectMany(method => method.PersistentReservations)
@@ -76,7 +87,7 @@ internal sealed partial class LlvmEmitter
                 .Where(reservation => reservation.NativeName is not null || reservation.Section is not null)
                 .Select(reservation => reservation.PersistentName!))
             .Concat(Enumerable.Range(0, _messages.Count).Select(index => $".vyr.message.{index}"))
-            .Append("__vyr_source_graph")
+            .Concat(!IsPureNativeLibrary() ? ["__vyr_source_graph"] : Array.Empty<string>())
             .Concat(program.Entry is not null ? ["__vyr_entry"] : Array.Empty<string>())
             .Concat(program.Panic is not null ? ["__vyr_panic"] : Array.Empty<string>())
             .Distinct(StringComparer.Ordinal)

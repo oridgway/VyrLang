@@ -19,14 +19,21 @@ ABI as direct calls.
 The compiler retains required native and explicitly placed symbols through
 LLVM optimisation, including the entry and panic boundaries. The smoke
 harness routes initialized statics through `.data` and readonly data
-through `.rodata`. Its no-init sections are outside startup clearing and
-copying. Static placement currently uses checked `.data.*`,
-`.rodata.*` and `.vyr.noinit.*` families. An arbitrary linker/startup
-layout needs its own verification. A retained link marker rejects combining
-objects generated from separate Vyr source graphs. Linked Vyr modules
-should be compiled together because private layouts, dispatch slots and
-completion conventions are assigned across the graph. Independent C and
-assembly inputs use the native ABI.
+through `.rodata`, and its no-init sections are outside startup clearing and
+copying. Static placement accepts custom section names (with platform linker
+scripts and startup owning preservation of initialization/no-initialization),
+while rejecting detectable conflicts with standard ELF sections (such as
+uninitialized storage in `.data`/`.rodata`/`.bss`/`.text`, mutable
+initialized storage in `.rodata`/`.vyr.noinit`/`.bss`/`.text`, or readonly
+initialized storage in `.vyr.noinit`/`.bss`/`.text`). Pure handlerless
+native-boundary libraries (no classes, entry or panic handler) omit the
+strong `__vyr_source_graph` marker so they can link against a Vyr
+executable through the uniform native `__vyr_panic` boundary. Full Vyr
+source graphs with private class layouts, dispatch slots or completion
+encodings retain the strong `__vyr_source_graph` marker to prevent silent
+merging of incompatible internal representations. No stable cross-version
+private binary ABI is promised. Independent C and assembly inputs use the
+native ABI.
 
 ## Floating-point policy and LTO
 

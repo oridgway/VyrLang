@@ -219,10 +219,22 @@ internal sealed partial class Binder
     private static bool IsNoInitSection(string section) =>
         section == ".vyr.noinit" || section.StartsWith(".vyr.noinit.", StringComparison.Ordinal);
 
+    private static bool IsSectionFamily(string section, string family) =>
+        section == family || section.StartsWith(family + ".", StringComparison.Ordinal);
+
+    private static bool IsConflictingNoInitSection(string section) =>
+        IsSectionFamily(section, ".data") || IsSectionFamily(section, ".rodata") ||
+        IsSectionFamily(section, ".bss") || IsSectionFamily(section, ".text");
+
+    private static bool IsConflictingInitializedSection(string section, bool isMutable) =>
+        IsNoInitSection(section) || IsSectionFamily(section, ".bss") ||
+        IsSectionFamily(section, ".text") || (isMutable && IsSectionFamily(section, ".rodata"));
+
     private void ValidatePersistentSection(VariableSymbol variable)
     {
-        if (variable.Section is { } section && (!IsNoInitSection(section) ||
-            variable is not StaticFieldSymbol && variable.Duration != StorageDuration.Persistent))
+        if (variable.Section is { } section &&
+            (IsConflictingNoInitSection(section) ||
+             variable is not StaticFieldSymbol && variable.Duration != StorageDuration.Persistent))
             Report(variable.Location, "This reservation requires a persistent no-initialisation section.");
     }
 

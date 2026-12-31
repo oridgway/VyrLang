@@ -86,8 +86,12 @@ internal sealed partial class Binder
             Report(syntax.Location, "An instance field requires an explicit type.");
             return;
         }
-        var type = ResolveSlotType(syntax.Type, HasFlag(syntax.Parameters, "voidable"));
         bool embedded = HasFlag(syntax.Parameters, "embedded");
+        bool previousEmbedded = _embeddedFieldType;
+        _embeddedFieldType = embedded;
+        PrimitiveType type;
+        try { type = ResolveSlotType(syntax.Type, HasFlag(syntax.Parameters, "voidable")); }
+        finally { _embeddedFieldType = previousEmbedded; }
         bool readOnly = syntax.Qualifiers.Any(token => token.Kind == TokenKind.ReadonlyKeyword);
         bool volatility = syntax.Qualifiers.Any(token => token.Kind == TokenKind.VolatileKeyword);
         if (embedded && (owner.IsAllocator || syntax.Value is not null || readOnly || volatility ||
@@ -143,9 +147,7 @@ internal sealed partial class Binder
                     var field = member.Field;
                     var fieldSyntax = _instanceDeclarations.GetValueOrDefault(member);
                     _constantPosition = fieldSyntax?.Span.Start ?? field.Location.Span.Start;
-                    if (!EnsureStoredRepresentation(field.Type, field.Location))
-                        return;
-                    var representation = _types.Representation(field.Type);
+                    TypeRepresentation representation;
                     if (member.Embedded)
                     {
                         var child = EmbeddedClass(field.Type);
@@ -161,6 +163,12 @@ internal sealed partial class Binder
                             }
                             representation = representation with { Size = representation.Size * field.Type.Extent };
                         }
+                    }
+                    else
+                    {
+                        if (!EnsureStoredRepresentation(field.Type, field.Location))
+                            return;
+                        representation = _types.Representation(field.Type);
                     }
                     int placedAlignment = representation.Alignment;
                     foreach (var parameter in fieldSyntax?.Parameters?.Items ?? [])

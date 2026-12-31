@@ -126,8 +126,10 @@ internal sealed partial class Binder
                 return Error;
             element = _types.Collection(PrimitiveKind.Array, element, length);
         }
-        return !_collectionRepresentationsReady || EnsureStoredRepresentation(element, syntax.Location) ? element : Error;
+        return !_collectionRepresentationsReady || _embeddedFieldType || EnsureStoredRepresentation(element, syntax.Location) ? element : Error;
     }
+
+    private bool _embeddedFieldType;
 
     private void RequireExplicitSliceAccess(ExpressionSyntax syntax, PrimitiveType? type)
     {

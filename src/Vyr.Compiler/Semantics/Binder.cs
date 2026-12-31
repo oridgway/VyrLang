@@ -162,9 +162,8 @@ internal sealed partial class Binder
                 if (!field.IsMutable || field.Type.ContainsReadonly)
                     Report(declaration.Location, "Uninitialized storage requires mutable storage without readonly constituents.");
                 field.Uninitialized = true;
-                if (field.Section is { } uninitialisedSection && uninitialisedSection != ".vyr.noinit" &&
-                    !uninitialisedSection.StartsWith(".vyr.noinit.", StringComparison.Ordinal))
-                    Report(declaration.Location, "The target requires a .vyr.noinit section for uninitialised static storage.");
+                if (field.Section is { } uninitialisedSection && IsConflictingNoInitSection(uninitialisedSection))
+                    Report(declaration.Location, "Uninitialized static storage cannot be placed in a standard initialized, zeroed or code section.");
                 continue;
             }
             if (declaration.Value is not { } initializer || initializer is MarkerSyntax { Token.Kind: not TokenKind.VoidKeyword })
@@ -174,9 +173,8 @@ internal sealed partial class Binder
             }
             if (field.Type == Error)
                 continue;
-            if (field.Section is { } section && section != ".data" && !section.StartsWith(".data.", StringComparison.Ordinal) &&
-                (field.IsMutable || section != ".rodata" && !section.StartsWith(".rodata.", StringComparison.Ordinal)))
-                Report(declaration.Location, "The target cannot initialise static storage in this section.");
+            if (field.Section is { } section && IsConflictingInitializedSection(section, field.IsMutable))
+                Report(declaration.Location, "Static storage placement conflicts with its initialization or mutability contract.");
             _bindingStaticInitializer = true;
             var value = BindExpression(initializer, field.Type);
             _bindingStaticInitializer = false;
