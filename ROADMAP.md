@@ -732,7 +732,7 @@ conformance.
 
 | Package | Scope | Status |
 |---|---|---|
-| C-016A | Whole-language audit and evidence inventory | CV-01–CV-20 independently reviewed. Resume at CV-21. Whole-language review remains open. |
+| C-016A | Whole-language audit and evidence inventory | CV-01–CV-30 independently reviewed. Resume at CV-31. Whole-language review remains open. |
 | C-016B | Frontend diagnostics, mixed configuration-dependent aspects, recovery and vector traceability | Planned |
 | C-016C | Representation, native ABI, section placement and linker contracts | Planned |
 | C-016D | Runtime interactions, cleanup, floating point and optimization | Planned |
@@ -759,6 +759,18 @@ fixed array receiver properties and loop-header transfers accepted through
 outer-loop targets. Four audit compiler probes and an O0/O2 host execution
 check provide the new evidence. Earlier regression and physical records
 retain their scope. Resume at CV-21, CONFORMANCE.md line 861.
+
+The CV-21–CV-30 continuation reviewed 150 additional table-inventory
+entries and the separate CV-27 positive source example. Cumulative totals
+are 805 inventory entries with 182 Verified, 596 Implemented but
+insufficiently tested, six Implementation discrepancy rows and 21 entries
+marked Not applicable. CV-22 is a coverage index and CV-26 is an umbrella
+heading. New medium-severity A-13 assigns false rejection of representable
+embedded arrays at the ordinary reference-array size boundary to C-016C.
+The checked positive example passed host O0/O2 execution. Boundary probes
+queried representations without allocating or executing large objects.
+Earlier tests and physical records retain their scope. Resume at CV-31,
+CONFORMANCE.md line 1154.
 
 C-016 completion establishes v0.5.0 beta readiness. C-017 adds a VS Code
 extension and basic developer tooling. C-018 ports Raenix to Vyr. C-019
