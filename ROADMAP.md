@@ -732,7 +732,7 @@ conformance.
 
 | Package | Scope | Status |
 |---|---|---|
-| C-016A | Whole-language audit and evidence inventory | CV-01–CV-10 independently reviewed. Resume at CV-11. Whole-language review remains open. |
+| C-016A | Whole-language audit and evidence inventory | CV-01–CV-20 independently reviewed. Resume at CV-21. Whole-language review remains open. |
 | C-016B | Frontend diagnostics, mixed configuration-dependent aspects, recovery and vector traceability | Planned |
 | C-016C | Representation, native ABI, section placement and linker contracts | Planned |
 | C-016D | Runtime interactions, cleanup, floating point and optimization | Planned |
@@ -748,7 +748,17 @@ only. Later implementation claims remain Unreviewed. Existing findings
 A-01–A-08 are preserved. New A-09 assigns the unconditional separate Vyr
 source-graph link collision to C-016C. Its existing targeted regression
 passed, confirming current rejection. No compiler remediation was made.
-Resume with CV-11 at CONFORMANCE.md line 491.
+The second bounded continuation began with CV-11 at CONFORMANCE.md line 491.
+
+The CV-11–CV-20 continuation reviewed 272 additional inventory entries.
+Cumulative CV-01–CV-20 status is 139 Verified, 499 Implemented but
+insufficiently tested, five Implementation discrepancy rows and 12
+informative/header/aggregate entries marked Not applicable. New findings
+A-10–A-12 cover invalid primitive voidable forwarding, dropped effects from
+fixed array receiver properties and loop-header transfers accepted through
+outer-loop targets. Four audit compiler probes and an O0/O2 host execution
+check provide the new evidence. Earlier regression and physical records
+retain their scope. Resume at CV-21, CONFORMANCE.md line 861.
 
 C-016 completion establishes v0.5.0 beta readiness. C-017 adds a VS Code
 extension and basic developer tooling. C-018 ports Raenix to Vyr. C-019
