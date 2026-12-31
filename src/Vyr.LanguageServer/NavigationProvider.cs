@@ -182,18 +182,21 @@ public static class NavigationProvider
             .ThenBy(t => t.Length)
             .ToList();
 
-        // Filter overlaps (keep earliest/first non-overlapping token) and delta-encode.
-        var data = new List<int>(candidates.Count * 5);
+        // Sort and keep narrowest non-overlapping tokens so a declaration span never swallows inner type tokens.
+        var accepted = new List<(int Line, int Column, int Length, int TypeIndex, int Modifiers)>();
+        foreach (var tok in candidates.OrderBy(t => t.Length).ThenBy(t => t.Line).ThenBy(t => t.Column))
+        {
+            bool overlaps = accepted.Any(a => a.Line == tok.Line && tok.Column < a.Column + a.Length && a.Column < tok.Column + tok.Length);
+            if (!overlaps)
+                accepted.Add(tok);
+        }
+        accepted.Sort((a, b) => a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column));
+
+        var data = new List<int>(accepted.Count * 5);
         int prevLine = 0;
         int prevCol = 0;
-        int lastEndLine = -1;
-        int lastEndCol = -1;
-
-        foreach (var tok in candidates)
+        foreach (var tok in accepted)
         {
-            if (tok.Line < lastEndLine || (tok.Line == lastEndLine && tok.Column < lastEndCol))
-                continue;
-
             int deltaLine = tok.Line - prevLine;
             int deltaCol = deltaLine == 0 ? tok.Column - prevCol : tok.Column;
             data.Add(deltaLine);
@@ -204,8 +207,6 @@ public static class NavigationProvider
 
             prevLine = tok.Line;
             prevCol = tok.Column;
-            lastEndLine = tok.Line;
-            lastEndCol = tok.Column + tok.Length;
         }
 
         return new SemanticTokens(data);

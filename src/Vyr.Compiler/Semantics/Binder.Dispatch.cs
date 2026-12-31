@@ -22,7 +22,11 @@ internal sealed partial class Binder
                     owner.ReferenceType is null || owner.IsInterface || owner.IsAllocator)
                     Report(baseType.Location, "A base must be an accessible ordinary or abstract class.");
                 else
+                {
                     owner.Base = parent;
+                    if (baseType is NamedTypeSyntax namedBase && !namedBase.Name.IsMissing)
+                        _model.RecordReference(parent, new SourceLocation(_tree.Source, namedBase.Name.Span));
+                }
             }
             foreach (var item in syntax.Interfaces)
             {
@@ -32,7 +36,11 @@ internal sealed partial class Binder
                 else if (owner.DirectInterfaces.Contains(contract))
                     Report(item.Location, "Duplicate interface participation.");
                 else
+                {
                     owner.DirectInterfaces.Add(contract);
+                    if (item is NamedTypeSyntax namedIface && !namedIface.Name.IsMissing)
+                        _model.RecordReference(contract, new SourceLocation(_tree.Source, namedIface.Name.Span));
+                }
             }
         }
 

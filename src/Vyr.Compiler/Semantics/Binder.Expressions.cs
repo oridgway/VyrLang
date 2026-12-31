@@ -399,14 +399,24 @@ internal sealed partial class Binder
             if (qualifier == "MemoryOrder")
                 return BindNominalMember(syntax, _memoryOrder.Nominal!);
             if (ErrorType(qualifier) is { } error)
+            {
+                if (!name.Name.IsMissing)
+                    _model.RecordReference(error, new SourceLocation(_tree.Source, name.Name.Span));
                 return BindNominalMember(syntax, member is "SIZE" or "ALIGNMENT" ? error : error.ErrorIdentifier!);
+            }
             if (_module.GetValueOrDefault(qualifier) is NominalTypeSymbol nominal)
+            {
+                if (!name.Name.IsMissing)
+                    _model.RecordReference(nominal, new SourceLocation(_tree.Source, name.Name.Span));
                 return BindNominalMember(syntax, nominal);
+            }
             var type = _types.Find(qualifier);
             if (type is not null && TryPrimitiveMember(type, member) is { } value)
                 return Literal(syntax.Location, value);
             if (_module.GetValueOrDefault(qualifier) is ClassSymbol owner)
             {
+                if (!name.Name.IsMissing)
+                    _model.RecordReference(owner, new SourceLocation(_tree.Source, name.Name.Span));
                 if (member is "SIZE" or "ALIGNMENT" or "OBJECT_SIZE" or "OBJECT_ALIGNMENT")
                     return BindClassQuery(syntax, owner, member);
                 return FindMember(owner, member, syntax.Location, report: true) switch
@@ -544,6 +554,8 @@ internal sealed partial class Binder
                 return BindIntrinsic(syntax, operation, _memoryOrder);
             if (_module.GetValueOrDefault(ownerName) is NominalTypeSymbol nominal)
             {
+                if (!qualifier.Name.IsMissing)
+                    _model.RecordReference(nominal, new SourceLocation(_tree.Source, qualifier.Name.Span));
                 if (nominal.Type.IsComposite && operation == "offsetOf")
                     return BindOffsetOf(syntax, nominal);
                 if (nominal.Type.Kind == PrimitiveKind.Enum && operation == "canCast")
@@ -555,6 +567,8 @@ internal sealed partial class Binder
                 return BindIntrinsic(syntax, operation, primitive);
             if (_module.GetValueOrDefault(ownerName) is ClassSymbol owner)
             {
+                if (!qualifier.Name.IsMissing)
+                    _model.RecordReference(owner, new SourceLocation(_tree.Source, qualifier.Name.Span));
                 var selected = FindMember(owner, operation, member.Location, report: true);
                 if (selected is not null)
                     _model.RecordReference(selected, new SourceLocation(_tree.Source, member.Name.Span));

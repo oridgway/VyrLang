@@ -208,13 +208,17 @@ internal sealed partial class Binder
             _owner = method.Owner;
             _method = method;
             _scope = new(null);
-            foreach (var parameter in method.Parameters)
+            for (int pi = 0; pi < method.Parameters.Length; pi++)
             {
+                var parameter = method.Parameters[pi];
+                SourceLocation? paramSel = pi < syntax.Arguments.Length && syntax.Arguments[pi].Name is { IsMissing: false } pn
+                    ? new SourceLocation(module.Source.Syntax.Source, pn.Span)
+                    : null;
                 DeclareLocal(parameter);
                 _model.RecordDeclaration(parameter, new(
                     parameter.Name, SemanticSymbolKind.Parameter, parameter.Type.Name,
                     parameter.Location, _owner?.Name, null, false, parameter.Type == Error,
-                    null, null, parameter, _owner));
+                    null, null, parameter, _owner, paramSel));
             }
             BindAspectApplications(method, syntax, bodies);
             var body = BindBlock(syntax.Body!);
@@ -530,16 +534,23 @@ internal sealed partial class Binder
             ReturnMarkerTypeSyntax marker when returnType => _types.Find(Text(marker.Keyword)),
             NamedTypeSyntax { Id: null } named when Text(named.Name) == "MemoryOrder" => _memoryOrder,
             NamedTypeSyntax named when ErrorType(Text(named.Name)) is { } error =>
-                named.Id is null ? error.Type : error.ErrorIdentifier!.Type,
+                RecordNominalType(named.Name, error, named.Id is null ? error.Type : error.ErrorIdentifier!.Type),
             NamedTypeSyntax { Id: null } named => _types.Find(Text(named.Name)) ??
-                (_module.GetValueOrDefault(Text(named.Name)) as NominalTypeSymbol)?.Type ??
-                (_module.GetValueOrDefault(Text(named.Name)) as ClassSymbol)?.ReferenceType,
+                (_module.GetValueOrDefault(Text(named.Name)) is NominalTypeSymbol nominal ? RecordNominalType(named.Name, nominal, nominal.Type) :
+                _module.GetValueOrDefault(Text(named.Name)) is ClassSymbol cls && cls.ReferenceType is { } refType ? RecordNominalType(named.Name, cls, refType) : null),
             _ => null,
         };
         if (type is not null && (type.Kind != PrimitiveKind.PanicInfo || panicInfo))
             return type;
         Unsupported(syntax, "This type");
         return Error;
+
+        PrimitiveType RecordNominalType(SyntaxToken token, Symbol symbol, PrimitiveType resolved)
+        {
+            if (!token.IsMissing)
+                _model.RecordReference(symbol, new SourceLocation(_tree.Source, token.Span));
+            return resolved;
+        }
     }
 
     private PrimitiveType? ResolveFailureType(DefinitionListSyntax? flags)
@@ -548,7 +559,11 @@ internal sealed partial class Binder
         if (flag is null)
             return null;
         if (flag.Value is NamedTypeSyntax { Id: null } type && ErrorType(Text(type.Name)) is { } error)
+        {
+            if (!type.Name.IsMissing)
+                _model.RecordReference(error, new SourceLocation(_tree.Source, type.Name.Span));
             return error.Type;
+        }
         Report(flag.Location, "A failable contract requires one complete error type.");
         return null;
     }
@@ -696,7 +711,11 @@ internal sealed partial class Binder
                 if (target is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax qualifier &&
                     _module.GetValueOrDefault(Text(qualifier.Name)) is ClassSymbol owner)
                 {
+                    if (!qualifier.Name.IsMissing)
+                        _model.RecordReference(owner, new SourceLocation(_tree.Source, qualifier.Name.Span));
                     var selected = FindMember(owner, Text(member.Name), member.Location, report: true);
+                    if (selected is not null && !member.Name.IsMissing)
+                        _model.RecordReference(selected, new SourceLocation(_tree.Source, member.Name.Span));
                     if (selected is StaticFieldSymbol field)
                         return BindSlotAssignment(assignment, field);
                     if (selected is PropertySymbol property && VisibleAccessor(property.Setter) is { Receiver: null } setter)
@@ -1105,10 +1124,11 @@ internal sealed partial class Binder
         var memberSelections = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
         foreach (var item in aggregate.Members)
         {
-            if (item is not ModifiedDeclarationSyntax member)
-                continue;
-            var doc = SemanticModelBuilder.ExtractDocComment(source, member.Modifier);
-            var (memberName, nameToken) = member.Declaration switch
+            var decl = item is ModifiedDeclarationSyntax modified ? modified.Declaration : item;
+            var doc = item is ModifiedDeclarationSyntax mod
+                ? SemanticModelBuilder.ExtractDocComment(source, mod.Modifier)
+                : null;
+            var (memberName, nameToken) = decl switch
             {
                 FunctionSyntax fn => (source.Slice(fn.Name.Span).ToString(), (SyntaxToken?)fn.Name),
                 FieldSyntax f => (source.Slice(f.Name.Span).ToString(), (SyntaxToken?)f.Name),

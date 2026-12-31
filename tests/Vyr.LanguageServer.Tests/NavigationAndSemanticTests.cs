@@ -119,7 +119,7 @@ public sealed class NavigationAndSemanticTests : IDisposable
         var ws = new CompilerWorkspace();
         ws.AddStandaloneDocument(path);
         var snapshot = await ws.AnalyzeProjectAsync(path, CT);
-        Assert.True(snapshot.Success);
+        Assert.True(snapshot.Success, string.Join("\n", snapshot.Semantics.Diagnostics.Select(d => d.Message)));
 
         int refOffset = text.IndexOf("target();", StringComparison.Ordinal) + 2;
         var resolved = snapshot.Semantics.Model!.GetSymbolAt(path, refOffset);
@@ -157,7 +157,7 @@ public sealed class NavigationAndSemanticTests : IDisposable
         var ws = new CompilerWorkspace();
         ws.AddStandaloneDocument(path);
         var snapshot = await ws.AnalyzeProjectAsync(path, CT);
-        Assert.True(snapshot.Success);
+        Assert.True(snapshot.Success, string.Join("\n", snapshot.Semantics.Diagnostics.Select(d => d.Message)));
 
         var model = snapshot.Semantics.Model!;
         var baseSym = model.GetDocumentSymbols(path).Single(s => s.Name == "Base" && s.Kind == SemanticSymbolKind.Class);
@@ -328,6 +328,80 @@ public sealed class NavigationAndSemanticTests : IDisposable
         ws.InvalidateProject(path);
         long v2 = ws.GetProjectVersion(path);
         Assert.True(v2 > v1);
+    }
+
+    [Fact]
+    public async Task SemanticTokensCoverNominalTypeReferencesAndStaticQualifiers()
+    {
+        string text = """
+            interface Runner {
+                function run(): void;
+            }
+
+            class Counter implements Runner {
+                public function run(): void { }
+            }
+
+            class[static] Main {
+                public var rank: usize = 0;
+
+                public function inspect(value: Counter): usize {
+                    var items: Array<Counter>[2] = uninitialized;
+                    Main.rank = Counter.SIZE + Counter.OBJECT_SIZE;
+                    return Main.rank + items.LENGTH;
+                }
+            }
+            """;
+        string path = Write("semtypes/main.vyr", text);
+        var ws = new CompilerWorkspace();
+        ws.AddStandaloneDocument(path);
+        var snapshot = await ws.AnalyzeProjectAsync(path, CT);
+        Assert.True(snapshot.Success, string.Join("\n", snapshot.Semantics.Diagnostics.Select(d => d.Message)));
+
+        var src = Snap(text, path);
+        var tokens = NavigationProvider.GetSemanticTokensFull(snapshot, path);
+        var decoded = new List<(int Line, int Col, int Len, string Type, int Modifiers, string Text)>();
+        int line = 0;
+        int col = 0;
+        for (int i = 0; i < tokens.Data.Count; i += 5)
+        {
+            int dLine = tokens.Data[i];
+            int dCol = tokens.Data[i + 1];
+            int len = tokens.Data[i + 2];
+            int typeIdx = tokens.Data[i + 3];
+            int mods = tokens.Data[i + 4];
+            line += dLine;
+            col = dLine == 0 ? col + dCol : dCol;
+            int offset = src.LineStarts[line] + col;
+            decoded.Add((line, col, len, NavigationProvider.TokenTypes[typeIdx], mods, text.Substring(offset, len)));
+        }
+
+        // Interface reference in `implements Runner`
+        Assert.Contains(decoded, t => t.Text == "Runner" && t.Line == 4 && t.Type == "interface");
+
+        // Parameter `value` and type `Counter` get independent tokens on line 11.
+        Assert.Contains(decoded, t => t.Text == "value" && t.Line == 11 && t.Type == "parameter" && (t.Modifiers & 1) != 0);
+        Assert.Contains(decoded, t => t.Text == "Counter" && t.Line == 11 && t.Type == "class");
+
+        // Collection element type `Array<Counter, 2>`
+        Assert.Contains(decoded, t => t.Text == "Counter" && t.Line == 12 && t.Type == "class");
+
+        // Static qualifier `Main` in `Main.rank = ...` and `Counter` in `Counter.SIZE` / `Counter.OBJECT_SIZE`
+        Assert.Contains(decoded, t => t.Text == "Main" && t.Line == 13 && t.Type == "class" && (t.Modifiers & 4) != 0);
+        Assert.Contains(decoded, t => t.Text == "rank" && t.Line == 13 && t.Type == "variable");
+        Assert.Equal(2, decoded.Count(t => t.Text == "Counter" && t.Line == 13 && t.Type == "class"));
+
+        // Go to Definition on `Counter` in `Counter.SIZE` resolves to class Counter declaration identifier.
+        int counterSizeOff = text.IndexOf("Counter.SIZE", StringComparison.Ordinal) + 2;
+        var def = NavigationProvider.GetDefinition(snapshot, path, counterSizeOff);
+        Assert.NotNull(def);
+        Assert.Equal(4, def!.Range.Start.Line);
+        Assert.Equal(6, def.Range.Start.Character);
+        Assert.Equal(13, def.Range.End.Character);
+
+        // Find References on `Counter` finds declaration + param type + array element + SIZE + OBJECT_SIZE.
+        var refs = NavigationProvider.GetReferences(snapshot, path, counterSizeOff, includeDeclaration: true);
+        Assert.True(refs.Count >= 5, $"Expected >=5 Counter occurrences, got {refs.Count}.");
     }
 
     public void Dispose()
