@@ -14,17 +14,18 @@ namespace Vyr.Compiler.Semantics;
 public static class SemanticAnalysis
 {
     public static SemanticResult Bind(SyntaxTree syntax, TargetProfile target, bool executable = false,
-        FloatingPointOptions? floatingPoint = null)
+        FloatingPointOptions? floatingPoint = null, CancellationToken cancellationToken = default)
     {
         var diagnostics = syntax.Root.Imports.Select(import => new SourceDiagnostic(
             "VYR2501", DiagnosticSeverity.Error, DiagnosticCategory.Semantic,
             "An import requires module discovery and configured source roots.",
             syntax.Source.Identity, import.Location)).ToImmutableArray();
-        return Bind(new ModuleGraph([new(syntax.Source.Path ?? "", syntax, [])], diagnostics), target, executable, floatingPoint);
+        return Bind(new ModuleGraph([new(syntax.Source.Path ?? "", syntax, [])], diagnostics), target, executable, floatingPoint, cancellationToken);
     }
 
     public static SemanticResult Bind(ModuleGraph graph, TargetProfile target, bool executable = false,
-        FloatingPointOptions? floatingPoint = null) => new Binder(graph, target, executable, floatingPoint).Bind();
+        FloatingPointOptions? floatingPoint = null, CancellationToken cancellationToken = default) =>
+        new Binder(graph, target, executable, floatingPoint, cancellationToken).Bind();
 }
 
 internal sealed partial class Binder
@@ -34,6 +35,8 @@ internal sealed partial class Binder
     private ModuleScope _current = null!;
     private SyntaxTree _tree => _current.Source.Syntax;
     private readonly bool _executable;
+    private readonly CancellationToken _cancellation;
+    private readonly SemanticModelBuilder _model = new();
     private readonly PrimitiveTypes _types;
     private readonly ConstantEvaluator _constants;
     private readonly List<SourceDiagnostic> _diagnostics = [];
@@ -55,12 +58,14 @@ internal sealed partial class Binder
     private PrimitiveType Boolean => _types["boolean"];
     private PrimitiveType Void => _types["void"];
 
-    internal Binder(ModuleGraph graph, TargetProfile target, bool executable, FloatingPointOptions? floatingPoint)
+    internal Binder(ModuleGraph graph, TargetProfile target, bool executable, FloatingPointOptions? floatingPoint,
+        CancellationToken cancellationToken = default)
     {
         _graph = graph;
         _modules = graph.Modules.Select((module, index) =>
             new ModuleScope(module, graph.Modules.Length == 1 ? "vyr" : $"vyr.m{index}")).ToArray();
         _executable = executable;
+        _cancellation = cancellationToken;
         _types = new(target) { FloatingPoint = floatingPoint ?? new() };
         _constants = new(_types);
         _memoryOrder = CreateMemoryOrder();
@@ -75,15 +80,16 @@ internal sealed partial class Binder
             ? SyntaxTree.Parse(SourceText.Decode([]).Source!) : _graph.Modules[0].Syntax;
         foreach (var module in _modules)
         {
+            _cancellation.ThrowIfCancellationRequested();
             _current = module;
-            if (!HasSyntaxErrors(module))
-                CollectModule();
+            CollectModule();
         }
         BindImports();
         ResolveClassRelationships();
         CollectNominalConstants();
         foreach (var (owner, declaration, module) in _classes)
         {
+            _cancellation.ThrowIfCancellationRequested();
             _current = module;
             foreach (var member in declaration.Members.OfType<ModifiedDeclarationSyntax>())
             {
@@ -103,6 +109,7 @@ internal sealed partial class Binder
         _collectionRepresentationsReady = true;
         foreach (var (owner, declaration, module) in _classes)
         {
+            _cancellation.ThrowIfCancellationRequested();
             _current = module;
             _owner = owner;
             if (owner.IsInterface)
@@ -191,18 +198,27 @@ internal sealed partial class Binder
             BindAssertion(assertion);
         }
 
+        RecordSemanticModelDeclarations();
         PrepareAspects();
         var bodies = ImmutableArray.CreateBuilder<BoundMethod>();
         foreach (var (method, syntax, module) in _methods)
         {
+            _cancellation.ThrowIfCancellationRequested();
             _current = module;
             _owner = method.Owner;
             _method = method;
             _scope = new(null);
             foreach (var parameter in method.Parameters)
+            {
                 DeclareLocal(parameter);
+                _model.RecordDeclaration(parameter, new(
+                    parameter.Name, SemanticSymbolKind.Parameter, parameter.Type.Name,
+                    parameter.Location, _owner?.Name, null, false, parameter.Type == Error,
+                    null, null, parameter));
+            }
             BindAspectApplications(method, syntax, bodies);
             var body = BindBlock(syntax.Body!);
+            _model.RecordScope(syntax.Location, _scope.Values.Values, _owner?.Name);
             CheckReturns(method, body);
             WarnOnUninitializedReads(body, []);
             bodies.Add(new(method, body));
@@ -220,13 +236,16 @@ internal sealed partial class Binder
                 Report(primary.Root.Location, "An executable requires one panic handler.");
         }
 
+        foreach (var module in _modules)
+            _model.RecordScope(module.Source.Syntax.Root.Location, module.Names.Values, null);
+
         return new(primary, new(_types, bodies.ToImmutable(),
             [.. _constantDeclarations.Select(item => item.Symbol), .. _localConstants], _entry, _panic)
             { Fields = [.. _fields.Select(item => item.Symbol), .. _staticSignalStorage], Classes = [.. _classes.Select(item => item.Owner).Where(owner => owner.ReferenceType is not null)],
               InterfaceSlotCount = _interfaceSlotCount, NativeMethods = [.. _nativeMethods] },
             [.. syntaxDiagnostics, .. _diagnostics.OrderBy(error => error.Identity.Path, StringComparer.Ordinal)
                 .ThenBy(error => error.Location?.Span.Start)])
-        { Modules = _graph.Modules };
+        { Modules = _graph.Modules, Model = _model.Build() };
     }
 
     private void CollectModule()
@@ -270,6 +289,8 @@ internal sealed partial class Binder
 
     private bool DeclareModule(Symbol symbol, bool exported)
     {
+        if (string.IsNullOrEmpty(symbol.Name))
+            return false;
         if (IsProtected(symbol.Name))
             Report(symbol.Location, $"'{symbol.Name}' is a protected type or intrinsic name.");
         else if (_module.TryAdd(symbol.Name, symbol))
@@ -583,7 +604,11 @@ internal sealed partial class Binder
         {
             var statements = ImmutableArray.CreateBuilder<BoundStatement>();
             foreach (var statement in syntax.Statements)
+            {
+                _cancellation.ThrowIfCancellationRequested();
                 statements.Add(BindStatement(statement));
+            }
+            _model.RecordScope(syntax.Location, _scope.Values.Values, _owner?.Name);
             return new(syntax.Location, statements.ToImmutable());
         }
         finally { _scope = previous; }
@@ -987,7 +1012,176 @@ internal sealed partial class Binder
         else if (_scope.Find(symbol.Name) is not null || _module.GetValueOrDefault(symbol.Name) is ConstantSymbol)
             Report(symbol.Location, $"Duplicate or shadowing declaration '{symbol.Name}'.");
         else
+        {
             _scope.Values.Add(symbol.Name, symbol);
+            if (symbol is VariableSymbol variable && _model.Lookup(variable) is null)
+                _model.RecordDeclaration(variable, new(
+                    variable.Name, SemanticSymbolKind.Variable, variable.Type.Name,
+                    variable.Location, _owner?.Name, null, false, variable.Type == Error,
+                    null, null, variable));
+            else if (symbol is ConstantSymbol constant && _model.Lookup(constant) is null)
+                _model.RecordDeclaration(constant, new(
+                    constant.Name, SemanticSymbolKind.Constant, constant.ResolvedType?.Name,
+                    constant.Location, _owner?.Name, null, true, constant.ResolvedType == Error,
+                    null, null, constant));
+        }
+    }
+
+    private void RecordSemanticModelDeclarations()
+    {
+        foreach (var module in _modules)
+        {
+            foreach (var item in module.Source.Syntax.Root.Items)
+            {
+                var declaration = item is ModifiedDeclarationSyntax modified ? modified.Declaration : item;
+                var doc = item is ModifiedDeclarationSyntax mod
+                    ? SemanticModelBuilder.ExtractDocComment(module.Source.Syntax.Source, mod.Modifier)
+                    : ExtractDocCommentAt(module.Source.Syntax, declaration.Location.Span.Start);
+                switch (declaration)
+                {
+                    case AggregateSyntax aggregate when aggregate.Keyword.Kind is TokenKind.ClassKeyword or TokenKind.InterfaceKeyword or TokenKind.AllocatorKeyword:
+                        if (module.Names.GetValueOrDefault(module.Source.Syntax.Source.Slice(aggregate.Name.Span).ToString()) is ClassSymbol classSymbol)
+                        {
+                            var kind = classSymbol.IsInterface ? SemanticSymbolKind.Interface
+                                : classSymbol.IsAllocator ? SemanticSymbolKind.Allocator : SemanticSymbolKind.Class;
+                            _model.RecordDeclaration(classSymbol, new(
+                                classSymbol.Name, kind, classSymbol.ReferenceType?.Name, classSymbol.Location,
+                                null, item is ModifiedDeclarationSyntax ? "public" : "private",
+                                classSymbol.ReferenceType is null, false, null, doc, classSymbol));
+                            RecordClassMembers(classSymbol, aggregate, module.Source.Syntax.Source);
+                        }
+                        break;
+                    case AggregateSyntax composite when composite.Keyword.Kind is TokenKind.TypeKeyword or TokenKind.LayoutKeyword:
+                        if (module.Names.GetValueOrDefault(module.Source.Syntax.Source.Slice(composite.Name.Span).ToString()) is NominalTypeSymbol compositeSymbol)
+                        {
+                            var kind = composite.Keyword.Kind == TokenKind.LayoutKeyword ? SemanticSymbolKind.Layout : SemanticSymbolKind.Type;
+                            _model.RecordDeclaration(compositeSymbol, new(
+                                compositeSymbol.Name, kind, compositeSymbol.Type.Name, compositeSymbol.Location,
+                                null, item is ModifiedDeclarationSyntax ? "public" : "private",
+                                true, false, null, doc, compositeSymbol));
+                        }
+                        break;
+                    case EnumSyntax enumeration:
+                        if (module.Names.GetValueOrDefault(module.Source.Syntax.Source.Slice(enumeration.Name.Span).ToString()) is NominalTypeSymbol enumSymbol)
+                        {
+                            var kind = enumeration.Underlying is null ? SemanticSymbolKind.Error : SemanticSymbolKind.Enum;
+                            _model.RecordDeclaration(enumSymbol, new(
+                                enumSymbol.Name, kind, enumSymbol.Type.Name, enumSymbol.Location,
+                                null, item is ModifiedDeclarationSyntax ? "public" : "private",
+                                true, false, null, doc, enumSymbol));
+                        }
+                        break;
+                    case AspectSyntax aspect:
+                        if (module.Names.GetValueOrDefault(module.Source.Syntax.Source.Slice(aspect.Name.Span).ToString()) is AspectSymbol aspectSymbol)
+                        {
+                            _model.RecordDeclaration(aspectSymbol, new(
+                                aspectSymbol.Name, SemanticSymbolKind.Aspect, null, aspectSymbol.Location,
+                                null, item is ModifiedDeclarationSyntax ? "public" : "private",
+                                true, false, null, doc, aspectSymbol));
+                        }
+                        break;
+                    case ConstantSyntax constant:
+                        if (module.Names.GetValueOrDefault(module.Source.Syntax.Source.Slice(constant.Name.Span).ToString()) is ConstantSymbol constantSymbol)
+                        {
+                            _model.RecordDeclaration(constantSymbol, new(
+                                constantSymbol.Name, SemanticSymbolKind.Constant, constantSymbol.ResolvedType?.Name, constantSymbol.Location,
+                                null, constantSymbol.IsPublic ? "public" : "private",
+                                true, constantSymbol.ResolvedType == Error, null, doc, constantSymbol));
+                        }
+                        break;
+                }
+            }
+        }
+    }
+
+    private void RecordClassMembers(ClassSymbol owner, AggregateSyntax aggregate, SourceText source)
+    {
+        var memberDocs = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var item in aggregate.Members)
+        {
+            if (item is not ModifiedDeclarationSyntax member)
+                continue;
+            var doc = SemanticModelBuilder.ExtractDocComment(source, member.Modifier);
+            var memberName = member.Declaration switch
+            {
+                FunctionSyntax fn => source.Slice(fn.Name.Span).ToString(),
+                FieldSyntax f => source.Slice(f.Name.Span).ToString(),
+                ConstantSyntax c => source.Slice(c.Name.Span).ToString(),
+                SignalSyntax s => source.Slice(s.Name.Span).ToString(),
+                _ => null,
+            };
+            if (memberName is not null && doc is not null)
+                memberDocs[memberName] = doc;
+        }
+
+        foreach (var member in owner.Members.Values)
+        {
+            var doc = memberDocs.GetValueOrDefault(member.Name);
+            switch (member)
+            {
+                case MethodSymbol method:
+                    var sig = new SemanticSignature(
+                        method.Result.Name,
+                        [.. method.Parameters.Select(p => new SemanticParameterInfo(p.Name, p.Type.Name, false))],
+                        method.Receiver is null,
+                        method.Result.Name.StartsWith("voidable ", StringComparison.Ordinal),
+                        method.FailureType?.Name);
+                    _model.RecordDeclaration(method, new(
+                        method.Name, SemanticSymbolKind.Method, method.Result.Name, method.Location,
+                        owner.Name, AccessibilityName(method.Accessibility), method.Receiver is null,
+                        method.Result == Error, sig, doc, method));
+                    break;
+                case StaticFieldSymbol field:
+                    _model.RecordDeclaration(field, new(
+                        field.Name, SemanticSymbolKind.Field, field.Type.Name, field.Location,
+                        owner.Name, field.IsPublic ? "public" : field.IsProtected ? "protected" : "private",
+                        true, field.Type == Error, null, doc, field));
+                    break;
+                case InstanceFieldSymbol field:
+                    _model.RecordDeclaration(field, new(
+                        field.Name, SemanticSymbolKind.Field, field.Field.Type.Name, field.Location,
+                        owner.Name, AccessibilityName(field.Access), false, field.Field.Type == Error,
+                        null, doc, field));
+                    break;
+                case PropertySymbol property:
+                    var propType = property.Getter?.Result ?? property.Setter?.Parameters.FirstOrDefault()?.Type;
+                    var access = property.Getter?.Accessibility ?? property.Setter?.Accessibility ?? TokenKind.PublicKeyword;
+                    _model.RecordDeclaration(property, new(
+                        property.Name, SemanticSymbolKind.Property, propType?.Name, property.Location,
+                        owner.Name, AccessibilityName(access), (property.Getter ?? property.Setter)?.Receiver is null,
+                        propType == Error, null, doc, property));
+                    break;
+                case SignalSymbol signal:
+                    _model.RecordDeclaration(signal, new(
+                        signal.Name, SemanticSymbolKind.Signal, null, signal.Location,
+                        owner.Name, AccessibilityName(signal.Accessibility), signal.StaticStorage is not null,
+                        false, null, doc, signal));
+                    break;
+                case ConstantSymbol constant:
+                    _model.RecordDeclaration(constant, new(
+                        constant.Name, SemanticSymbolKind.Constant, constant.ResolvedType?.Name, constant.Location,
+                        owner.Name, constant.IsPublic ? "public" : constant.IsProtected ? "protected" : "private",
+                        true, constant.ResolvedType == Error, null, doc, constant));
+                    break;
+            }
+        }
+    }
+
+    private static string AccessibilityName(TokenKind modifier) => modifier switch
+    {
+        TokenKind.PublicKeyword => "public",
+        TokenKind.ProtectedKeyword => "protected",
+        _ => "private",
+    };
+
+    private static string? ExtractDocCommentAt(SyntaxTree tree, int startOffset)
+    {
+        foreach (var token in tree.Tokens)
+        {
+            if (token.Span.Start >= startOffset)
+                return SemanticModelBuilder.ExtractDocComment(tree.Source, token);
+        }
+        return null;
     }
 
     private bool IsProtected(string name) => _types.Find(name) is not null || name is

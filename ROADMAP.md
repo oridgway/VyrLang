@@ -854,7 +854,7 @@ through real software development.
 - C-016: close all required V1 coverage gaps (including independently resolvable diagnostics in mixed configuration-dependent unapplied aspect bodies) and verify actual hardware, ABI and representative workloads. Compare Vyr with equivalent defined Clang workloads, including DSP, memory, dispatch, stack and code size; investigate major regressions.
 - C-017: VS Code extension and basic developer tooling.
   - **C-017A** — Compiler workspace and source snapshot infrastructure (**Complete**, 31 December 2026; `docs/WORKSPACE.md`, `WorkspaceInfrastructureTests.cs`)
-  - **C-017B** — Partial semantic recovery and symbol query APIs (Planned)
+  - **C-017B** — Partial semantic recovery and symbol query APIs (**Complete**, 31 December 2026; `SemanticModel.cs`, `SemanticRecoveryAndQueryTests.cs`, `docs/WORKSPACE.md`)
   - **C-017C** — VS Code extension foundation and TextMate grammar (Planned)
   - **C-017D** — Language server, document synchronisation and diagnostics (Planned)
   - **C-017E** — IntelliSense and signature help (Planned)

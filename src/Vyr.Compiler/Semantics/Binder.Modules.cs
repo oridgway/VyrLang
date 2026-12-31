@@ -29,19 +29,21 @@ internal sealed partial class Binder
         var byPath = _modules.ToDictionary(module => module.Source.CanonicalPath, StringComparer.Ordinal);
         foreach (var module in _modules)
         {
+            _cancellation.ThrowIfCancellationRequested();
             _current = module;
-            if (HasSyntaxErrors(module))
-                continue;
-
             foreach (var import in module.Source.Imports)
             {
-                if (!byPath.TryGetValue(import.TargetPath, out var target) || HasSyntaxErrors(target))
+                if (!byPath.TryGetValue(import.TargetPath, out var target))
                     continue;
 
                 foreach (var item in import.Syntax.Items)
                 {
+                    if (item.Name.IsMissing)
+                        continue;
                     var imported = Text(item.Name);
-                    var alias = item.Alias ?? item.Name;
+                    if (string.IsNullOrEmpty(imported))
+                        continue;
+                    var alias = item.Alias is { IsMissing: false } explicitAlias ? explicitAlias : item.Name;
                     string local = Text(alias);
                     var location = new SourceLocation(_tree.Source, alias.Span);
                     if (IsProtected(local))
@@ -50,6 +52,12 @@ internal sealed partial class Binder
                         Report(item.Location, $"Module '{import.TargetPath}' does not export '{imported}'.");
                     else if (!module.Names.TryAdd(local, symbol))
                         Report(location, $"Duplicate module binding '{local}'.");
+                    else
+                    {
+                        _model.RecordReference(symbol, new SourceLocation(_tree.Source, item.Name.Span));
+                        if (item.Alias is { IsMissing: false } aliasToken)
+                            _model.RecordReference(symbol, new SourceLocation(_tree.Source, aliasToken.Span));
+                    }
                 }
             }
         }

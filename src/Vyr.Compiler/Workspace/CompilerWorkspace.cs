@@ -35,13 +35,14 @@ public sealed class CompilerWorkspace
     private readonly Lock _gate = new();
     private readonly Dictionary<string, SourceText> _documents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProjectState> _projects = new(StringComparer.Ordinal);
+    private long _nextVersion = 1;
 
-    private sealed class ProjectState(string id, string? configPath, CompilationConfiguration configuration)
+    private sealed class ProjectState(string id, string? configPath, CompilationConfiguration configuration, long version)
     {
         public string Id { get; } = id;
         public string? ConfigurationPath { get; } = configPath;
         public CompilationConfiguration Configuration { get; set; } = configuration;
-        public long Version { get; set; } = 1;
+        public long Version { get; set; } = version;
     }
 
     /// <summary>Registers or updates an unsaved editor document snapshot.</summary>
@@ -53,7 +54,7 @@ public sealed class CompilerWorkspace
         {
             _documents[key] = source;
             foreach (var project in _projects.Values)
-                project.Version++;
+                project.Version = _nextVersion++;
         }
         return key;
     }
@@ -67,7 +68,7 @@ public sealed class CompilerWorkspace
             if (!_documents.Remove(key))
                 return false;
             foreach (var project in _projects.Values)
-                project.Version++;
+                project.Version = _nextVersion++;
             return true;
         }
     }
@@ -117,11 +118,11 @@ public sealed class CompilerWorkspace
             if (_projects.TryGetValue(id, out var existing))
             {
                 existing.Configuration = configuration;
-                existing.Version++;
+                existing.Version = _nextVersion++;
             }
             else
             {
-                _projects.Add(id, new ProjectState(id, configPath, configuration));
+                _projects.Add(id, new ProjectState(id, configPath, configuration, _nextVersion++));
             }
             return new WorkspaceProject(id, configPath, configuration);
         }
@@ -177,7 +178,8 @@ public sealed class CompilerWorkspace
         cancellationToken.ThrowIfCancellationRequested();
         var semantics = SemanticAnalysis.Bind(graph, configuration.Target,
             executable: configuration.Output == OutputKind.Firmware,
-            floatingPoint: configuration.FloatingPoint);
+            floatingPoint: configuration.FloatingPoint,
+            cancellationToken: cancellationToken);
         return Task.FromResult(new AnalysisSnapshot(projectId, version, graph, semantics, configuration));
     }
 }

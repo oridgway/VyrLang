@@ -79,6 +79,7 @@ internal sealed partial class Binder
                     return new BoundConversion(bound.Location, expected, bound, ConversionKind.Identity);
                 return Fail(syntax, $"Expected '{expected}', found '{bound.Type}'. An explicit conversion may be required.");
             }
+            _model.RecordType(bound.Location, bound.Type);
             return bound;
         }
         finally
@@ -146,6 +147,8 @@ internal sealed partial class Binder
                 : Fail(name, "this requires an instance member and completed base construction.");
         var spelling = Text(name.Name);
         var symbol = _scope.Find(spelling) ?? _module.GetValueOrDefault(spelling);
+        if (symbol is not null)
+            _model.RecordReference(symbol, name.Location);
         return symbol switch
         {
             VariableSymbol variable => ReadVariable(name.Location, variable),
@@ -352,6 +355,13 @@ internal sealed partial class Binder
 
     private BoundExpression BindMember(MemberSyntax syntax)
     {
+        if (syntax.Name.IsMissing)
+        {
+            // Incomplete member access (e.g. `obj.`): preserve receiver type for completion/queries.
+            var incompleteReceiver = BindExpression(syntax.Receiver, storagePath: true);
+            _model.RecordType(syntax.Receiver.Location, incompleteReceiver.Type);
+            return new BoundError(syntax.Location, Error);
+        }
         if (FindSignal(syntax.Receiver) is { } access)
         {
             var operation = Text(syntax.Name) switch
@@ -401,14 +411,19 @@ internal sealed partial class Binder
                     return BindClassQuery(syntax, owner, member);
                 return FindMember(owner, member, syntax.Location, report: true) switch
                 {
-                    ConstantSymbol constant => UseConstant(syntax, constant),
-                    StaticFieldSymbol slot => ReadVariable(syntax.Location, slot),
+                    ConstantSymbol constant => RecordAndUse(constant, () => UseConstant(syntax, constant)),
+                    StaticFieldSymbol slot => RecordAndUse(slot, () => ReadVariable(syntax.Location, slot)),
                     PropertySymbol property when VisibleAccessor(property.Getter) is { Receiver: null } getter =>
-                        new BoundCall(syntax.Location, getter, []),
+                        RecordAndUse(getter, () => new BoundCall(syntax.Location, getter, [])),
                     MethodSymbol method when !method.IsPanic && MethodReferenceType(method) is { } callableType =>
-                        Literal(syntax.Location, new(callableType, 0, method)),
+                        RecordAndUse(method, () => Literal(syntax.Location, new(callableType, 0, method))),
                     _ => Fail(syntax, $"'{qualifier}.{member}' is not an accessible value or eligible method reference."),
                 };
+                BoundExpression RecordAndUse(Symbol target, Func<BoundExpression> make)
+                {
+                    _model.RecordReference(target, new SourceLocation(_tree.Source, syntax.Name.Span));
+                    return make();
+                }
             }
         }
         if (Probe(receiver)?.IsComposite == true)

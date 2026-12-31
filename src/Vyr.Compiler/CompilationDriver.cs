@@ -67,7 +67,8 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var semantics = SemanticAnalysis.Bind(graph, configuration.Target,
-            executable: configuration.Output == OutputKind.Firmware, floatingPoint: configuration.FloatingPoint);
+            executable: configuration.Output == OutputKind.Firmware, floatingPoint: configuration.FloatingPoint,
+            cancellationToken: cancellationToken);
         return new(semantics, null, null);
     }
 
@@ -75,7 +76,8 @@ public sealed class CompilationDriver(CompilationConfiguration configuration)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var semantics = SemanticAnalysis.Bind(graph, configuration.Target,
-            executable: configuration.Output == OutputKind.Firmware, floatingPoint: configuration.FloatingPoint);
+            executable: configuration.Output == OutputKind.Firmware, floatingPoint: configuration.FloatingPoint,
+            cancellationToken: cancellationToken);
         if (!semantics.Success || configuration.Output == OutputKind.Check)
             return new(semantics, null, null);
 

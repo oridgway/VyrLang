@@ -14,6 +14,7 @@ public sealed record SemanticResult(
     SyntaxTree Syntax, BoundProgram Program, ImmutableArray<SourceDiagnostic> Diagnostics)
 {
     public ImmutableArray<SourceModule> Modules { get; init; } = [];
+    public SemanticModel? Model { get; init; }
     public bool Success => Diagnostics.All(diagnostic => diagnostic.Severity != DiagnosticSeverity.Error);
 }
 
