@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-The feature-family milestone M5 and user-confirmed Teensy witness results establish a substantial implementation baseline. They do not establish full V1 conformance. This audit inventories every conformance table row and every normative numbered section. CV-01–CV-40 now have independent source and test-body review notes. Later implementation rows remain Unreviewed. Verified is scoped to the inspected row and its assertions, including classification-only UB rows. Physical observations retain the scope of the owner-confirmed witness records. The resulting matrix is a remediation and evidence backlog, with exact named existing tests in the inventory. A matching historical label alone does not establish its required outcome.
+The feature-family milestone M5 and user-confirmed Teensy witness results establish a substantial implementation baseline. They do not establish full V1 conformance. This audit inventories every conformance table row and every normative numbered section. CV-01–CV-50 now have independent source and test-body review notes. Later implementation rows remain Unreviewed. Verified is scoped to the inspected row and its assertions, including classification-only UB rows. Physical observations retain the scope of the owner-confirmed witness records. The resulting matrix is a remediation and evidence backlog, with exact named existing tests in the inventory. A matching historical label alone does not establish its required outcome.
 
 The accepted findings and this continuation identify concrete implementation restrictions and correctness defects requiring remediation. Mixed configuration-dependent unapplied aspect bodies skip independently checkable declarations. Static section acceptance depends on fixed section names even when a custom platform could preserve initialization. A retained strong source-graph marker prevents independently generated Vyr libraries from linking to a Vyr executable. Cross-feature, optimization, diagnostic and hardware coverage require systematic expansion. No specification contradiction has been established.
 
@@ -1035,6 +1035,93 @@ performed. Existing baseline/physical records retain their original scope.
 All ten group boundaries are recorded in the table and row ledger,
 including the empty umbrella CV-38. Compiler source, normative documents,
 test expectations and version metadata were unchanged. Resume at CV-41.
+
+## CV-41–CV-50 continuation
+
+Sequential review completed through CV-50 on 31 December 2026.
+Resume at **CV-51**, CONFORMANCE.md line 1803. All 1,087 accepted CV-01–CV-40
+ledger rows and findings A-01–A-13 are unchanged.
+
+| Batch | Inventory rows | Verified | Implemented but insufficiently tested | Partially implemented | Implementation discrepancy | Target verification required | Not applicable |
+|---|---|---|---|---|---|---|---|
+| CV-41 | 12 | 12 | 0 | 0 | 0 | 0 | 0 |
+| CV-42 | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
+| CV-43 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| CV-44 | 33 | 14 | 19 | 0 | 0 | 0 | 0 |
+| CV-45 | 26 | 8 | 17 | 0 | 1 | 0 | 0 |
+| CV-46 | 9 | 3 | 6 | 0 | 0 | 0 | 0 |
+| CV-47 | 9 | 3 | 6 | 0 | 0 | 0 | 0 |
+| CV-48 | 20 | 9 | 11 | 0 | 0 | 0 | 0 |
+| CV-49 | 29 | 11 | 18 | 0 | 0 | 0 | 0 |
+| CV-50 | 24 | 16 | 8 | 0 | 0 | 0 | 0 |
+| Cumulative CV-01–CV-50 | 1253 | 368 | 848 | 1 | 8 | 2 | 26 |
+
+This continuation reviews 166 additional table rows. CV-43 is an umbrella
+heading introducing compile-time aspect vectors CV-44–CV-46 and adds no
+independent table vector. CV-42 lists four informative validation
+responsibility categories, marked Not applicable for row-level conformance
+verification. Current cumulative totals include 26 informative, header, index,
+aggregate, category or optional entries marked Not applicable, leaving 1,227
+behavior, rejection, failure, representation and UB-classification rows.
+Counts retain compound variants under their original row. Verified UB rows
+establish only classification.
+
+No new numbered finding or specification ambiguity was established.
+CV-45 ASP-N16 reuses accepted **A-01** because mixed configuration-dependent
+unapplied aspect hooks skip independently invalid declarations and local
+initializers in `Binder.Aspects.cs`.
+
+### Evidence and remaining obligations
+
+Inspected compiler paths include
+[Binder.Aspects.cs](../src/Vyr.Compiler/Semantics/Binder.Aspects.cs),
+[Lowerer.Aspects.cs](../src/Vyr.Compiler/Lowering/Lowerer.Aspects.cs),
+[Binder.Signals.cs](../src/Vyr.Compiler/Semantics/Binder.Signals.cs),
+[Lowerer.Signals.cs](../src/Vyr.Compiler/Lowering/Lowerer.Signals.cs),
+[Binder.Nominals.cs](../src/Vyr.Compiler/Semantics/Binder.Nominals.cs),
+[Binder.Voidability.cs](../src/Vyr.Compiler/Semantics/Binder.Voidability.cs),
+[Lowerer.Voidability.cs](../src/Vyr.Compiler/Lowering/Lowerer.Voidability.cs),
+[Lowerer.Allocators.cs](../src/Vyr.Compiler/Lowering/Lowerer.Allocators.cs),
+[Binder.Modules.cs](../src/Vyr.Compiler/Semantics/Binder.Modules.cs) and
+[Parser.Declarations.cs](../src/Vyr.Compiler/Syntax/Parser.Declarations.cs),
+together with [ASPECTS.md](ASPECTS.md), [SIGNALS.md](SIGNALS.md),
+[FAILURE.md](FAILURE.md) and [MODULES.md](MODULES.md).
+
+Actual tests and witness fixtures inspected include
+[AspectSignalTests.cs](../tests/Vyr.Tests/AspectSignalTests.cs),
+[SourceNativeTests.AspectSignals.cs](../tests/Vyr.Tests/SourceNativeTests.AspectSignals.cs),
+[FailureTests.cs](../tests/Vyr.Tests/FailureTests.cs),
+[SourceNativeTests.Failure.cs](../tests/Vyr.Tests/SourceNativeTests.Failure.cs),
+[ModuleTests.cs](../tests/Vyr.Tests/ModuleTests.cs),
+[SourceNativeTests.Modules.cs](../tests/Vyr.Tests/SourceNativeTests.Modules.cs)
+and the `aspects.vyr`, `signals.vyr`, `aspect-panic.vyr`, `signal-panic.vyr`
+witnesses.
+
+### Focused probes executed with `vyrc emit-ir`
+
+Eight focused scratch probes were executed directly against the existing
+Release `vyrc` binary without modifying repository fixtures or sources:
+
+- `p4_aspect_list.vyr` (CV-45 ASP-N17): trailing comma in `aspect: [A,]` rejected (`VYR2201 Trailing comma is prohibited here.`).
+- `p5_signal_missing_cap.vyr` (CV-48 SIG-02): omitted `capacity` on `public signal[static] event();` rejected (`VYR2201 A signal requires a capacity parameter.`).
+- `p6_aspect_extra_param.vyr` (CV-45 ASP-N04): multiple state parameters on `after(x: u32, y: u32)` rejected (`VYR2201 Expected CloseParen.`).
+- `p7_aspect_reloc.vyr` (CV-45 ASP-N13): relocatable `addr C.slot` as aspect configuration argument rejected (`VYR2301 An aspect argument requires an immediate compile-time value.`).
+- `p8_err_sparse_gap.vyr` (CV-49 ERR-10): constant cast `1 as E.ID` across sparse gap rejected (`VYR2301 Invalid checked conversion to 'E.ID'.`).
+- `p12_aspect_const_forward.vyr` (CV-45 ASP-N23): forward constant reference inside aspect rejected (`VYR2301 'second' does not name a local, parameter or module constant.`).
+- `p15_aspect_dup_alias.vyr` (CV-45 ASP-N18): repeated aspect with distinct arguments `[A(1), A(2)]` rejected (`VYR2301 Duplicate aspect application.`).
+- `p16_gex.vyr` (CV-47 GEX-01): `class Queue<T> {}` rejected (`VYR2201 Expected OpenBrace.`).
+- `p17_sig_qual_mismatch.vyr` (CV-48 SIG-04): `view Slice<u32>` signal vs `writable Slice<u32>` subscriber rejected (`VYR2301 Signal subscription requires a direct compatible non-failable void method designation.`).
+- `p18_aspect_stateless_yield.vyr` (CV-45 ASP-N09): `yield 1;` inside stateless `before(): void` rejected (`VYR2301 yield requires a value-producing failure handler.`).
+
+Additionally, `p10_err_propagated_void.vyr` (CV-49 ERR-06) and
+`p14_sig_slice_arg.vyr` (CV-48 SIG-04) passed semantic binding and reached
+toolchain lookup. `Lowerer.Allocators.cs` `ResolveFailure` confirms that
+`fail` inside a sibling `void` handler terminates the enclosing method
+without entering the sibling `failed` block.
+
+For CV-48 SIG-08, `Lowerer.Signals.cs` removes the most recent matching
+registration (`matching` updated on each match), matching `LANGUAGE.md`
+§12.2.2 (`Remove most recent match`).
 
 ## Reviewed evidence paths and interpretation
 
@@ -2161,172 +2248,172 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-40 | [L1542](../CONFORMANCE.md#L1542) | INT-N18 | Direct release of parenthesised local construction or transparent eligible conversion thereof | Implemented but insufficiently tested | Required outcome — Direct release of parenthesised local construction or transparent eligible conversion thereof. LANGUAGE §§8.1,9.3–9.9,10.1–10.8,11.1–11.5. Binder.Classes/Dispatch/Native/Allocators/Storage, parser definition contexts. IneligibleObjectOrigin strips transparent conversion and Unwrap removes parentheses; AllocatorTests rejects direct new/local persistent origins. Parenthesized converted construction negative isn't independently asserted. |
 | CV-40 | [L1543](../CONFORMANCE.md#L1543) | INT-N19 | Missing provider absence resolution where provider is voidable | Implemented but insufficiently tested | Required outcome — Missing provider absence resolution where provider is voidable. LANGUAGE §§8.1,9.3–9.9,10.1–10.8,11.1–11.5. Binder.Classes/Dispatch/Native/Allocators/Storage, parser definition contexts. BindAllocatorProvider requires resolved concrete allocator ClassSymbol; optional reference wrapper has no Class and cannot implicitly resolve. Failure fixture handles optional provider correctly, without missing-resolution negative input. |
 | CV-40 | [L1544](../CONFORMANCE.md#L1544) | INT-N20 | Volatile allocator-reference array/slice; raw mapping of allocator reference slots or arrays | Implemented but insufficiently tested | Required outcome — Volatile allocator-reference array/slice; raw mapping of allocator reference slots or arrays. LANGUAGE §§8.1,9.3–9.9,10.1–10.8,11.1–11.5. Binder.Classes/Dispatch/Native/Allocators/Storage, parser definition contexts. ResolveCollection forbids volatile reference slices and IsVolatileStorage forbids arrays; raw mapping excludes object-reference leaves. No full allocator-specific volatile array/slice/raw slot/array mapping negative set is asserted. |
-| CV-41 | [L1553](../CONFORMANCE.md#L1553) | INT-U01 | Interface call during base construction reads uninitialised derived field | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1554](../CONFORMANCE.md#L1554) | INT-U02 | Deferred base-constructor virtual call accesses unestablished embedded child indirectly | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1555](../CONFORMANCE.md#L1555) | INT-U03 | Embedded object released through escaped interface alias | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1556](../CONFORMANCE.md#L1556) | INT-U04 | Headerless parent and child share numerical address; child alias incorrectly used for independent release | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1557](../CONFORMANCE.md#L1557) | INT-U05 | Consume allocation reference after its required allocator/backing dependency expires | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1558](../CONFORMANCE.md#L1558) | INT-U06 | Release through an interface alias after its allocation was invalidated by a pool reset | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1559](../CONFORMANCE.md#L1559) | INT-U07 | Captured interface setter receiver invalidated during RHS evaluation | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1560](../CONFORMANCE.md#L1560) | INT-U08 | Presence test of stale volatile voidable reference | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1561](../CONFORMANCE.md#L1561) | INT-U09 | Captured embedded-array constructor argument invalidated between element constructions | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1562](../CONFORMANCE.md#L1562) | INT-U10 | Consume old embedded interface reference after persistent enclosing replacement | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1563](../CONFORMANCE.md#L1563) | INT-U11 | Indirect local/persistent origin released through reference slot | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-41 | [L1564](../CONFORMANCE.md#L1564) | INT-U12 | Direct `deallocate` call violates original allocation contract | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-42 | [L1573](../CONFORMANCE.md#L1573) | Language conformance | Positive/rejection/defined runtime and UB classifications; observable evaluation, dispatch, lifetime, representation properties and completion | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-42 | [L1574](../CONFORMANCE.md#L1574) | Compiler implementation verification | Typed lowering, documented dispatch metadata layout and selection, optimisation, absence encoding and captures; inspect generated IR/native code | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-42 | [L1575](../CONFORMANCE.md#L1575) | Target/native ABI verification | Object layout, alignment, native calling convention, relocations, sections and startup initialisation under selected L-018 configuration | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-42 | [L1576](../CONFORMANCE.md#L1576) | Hardware/performance validation | Measure Cortex-M7 latency, memory placement, code size, stack use and representative Raenix/Musique workloads; no speculative cycle thresholds | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1594](../CONFORMANCE.md#L1594) | ASP-V01 | .2, .9–10, .19b | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1595](../CONFORMANCE.md#L1595) | ASP-V02 | .9–10 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1596](../CONFORMANCE.md#L1596) | ASP-V03 | .9c, .10 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1597](../CONFORMANCE.md#L1597) | ASP-V04 | .11–13, .15–16 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1598](../CONFORMANCE.md#L1598) | ASP-V05 | .11–12, .45a | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1599](../CONFORMANCE.md#L1599) | ASP-V06 | .13a, .17 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1600](../CONFORMANCE.md#L1600) | ASP-V07 | .13d, .39b | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1601](../CONFORMANCE.md#L1601) | ASP-V08 | .15, .22 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1602](../CONFORMANCE.md#L1602) | ASP-V09 | .16, .44 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1603](../CONFORMANCE.md#L1603) | ASP-V10 | .17, .28, .37 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1604](../CONFORMANCE.md#L1604) | ASP-V11 | .18–22 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1605](../CONFORMANCE.md#L1605) | ASP-V12 | .20–21 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1606](../CONFORMANCE.md#L1606) | ASP-V13 | .21d, .5c | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1607](../CONFORMANCE.md#L1607) | ASP-V14 | .23–24 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1608](../CONFORMANCE.md#L1608) | ASP-V15 | .25 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1609](../CONFORMANCE.md#L1609) | ASP-V16 | .26 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1610](../CONFORMANCE.md#L1610) | ASP-V17 | .28d | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1611](../CONFORMANCE.md#L1611) | ASP-V18 | .29b, .37 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1612](../CONFORMANCE.md#L1612) | ASP-V19 | .29d | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1613](../CONFORMANCE.md#L1613) | ASP-V20 | .30 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1614](../CONFORMANCE.md#L1614) | ASP-V21 | .30d | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1615](../CONFORMANCE.md#L1615) | ASP-V22 | .33b, .34 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1616](../CONFORMANCE.md#L1616) | ASP-V23 | .33d | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1617](../CONFORMANCE.md#L1617) | ASP-V24 | .35 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1618](../CONFORMANCE.md#L1618) | ASP-V25 | .37b | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1619](../CONFORMANCE.md#L1619) | ASP-V26 | .37 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1620](../CONFORMANCE.md#L1620) | ASP-V27 | .40a | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1621](../CONFORMANCE.md#L1621) | ASP-V28 | .43 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1622](../CONFORMANCE.md#L1622) | ASP-V29 | .43c | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1623](../CONFORMANCE.md#L1623) | ASP-V30 | .44 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1624](../CONFORMANCE.md#L1624) | ASP-V31 | .7c, .34b, .47 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1625](../CONFORMANCE.md#L1625) | ASP-V32 | .14c, .41 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-44 | [L1626](../CONFORMANCE.md#L1626) | ASP-V33 | .4, .24 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1635](../CONFORMANCE.md#L1635) | ASP-N01 | .2–4 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1636](../CONFORMANCE.md#L1636) | ASP-N02 | .6 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1637](../CONFORMANCE.md#L1637) | ASP-N03 | .9 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1638](../CONFORMANCE.md#L1638) | ASP-N04 | .10, .36 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1639](../CONFORMANCE.md#L1639) | ASP-N05 | .11 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1640](../CONFORMANCE.md#L1640) | ASP-N06 | .11c | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1641](../CONFORMANCE.md#L1641) | ASP-N07 | .12 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1642](../CONFORMANCE.md#L1642) | ASP-N08 | .13 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1643](../CONFORMANCE.md#L1643) | ASP-N09 | .13d, .14, .39 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1644](../CONFORMANCE.md#L1644) | ASP-N10 | .5, .15 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1645](../CONFORMANCE.md#L1645) | ASP-N11 | .15b–c | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1646](../CONFORMANCE.md#L1646) | ASP-N12 | .19–21 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1647](../CONFORMANCE.md#L1647) | ASP-N13 | .20 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1648](../CONFORMANCE.md#L1648) | ASP-N14 | .22 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1649](../CONFORMANCE.md#L1649) | ASP-N15 | .23–24, .40c | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1650](../CONFORMANCE.md#L1650) | ASP-N16 | .24a | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1651](../CONFORMANCE.md#L1651) | ASP-N17 | .25–26 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1652](../CONFORMANCE.md#L1652) | ASP-N18 | .27 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1653](../CONFORMANCE.md#L1653) | ASP-N19 | .29c | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1654](../CONFORMANCE.md#L1654) | ASP-N20 | .30e, .31 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1655](../CONFORMANCE.md#L1655) | ASP-N21 | .33 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1656](../CONFORMANCE.md#L1656) | ASP-N22 | .39a | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1657](../CONFORMANCE.md#L1657) | ASP-N23 | .40a–b | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1658](../CONFORMANCE.md#L1658) | ASP-N24 | .41 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1659](../CONFORMANCE.md#L1659) | ASP-N25 | .42 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-45 | [L1660](../CONFORMANCE.md#L1660) | ASP-N26 | .44b | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-46 | [L1669](../CONFORMANCE.md#L1669) | ASP-F01 | .35 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-46 | [L1670](../CONFORMANCE.md#L1670) | ASP-F02 | .38a | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-46 | [L1671](../CONFORMANCE.md#L1671) | ASP-F03 | .38b | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-46 | [L1672](../CONFORMANCE.md#L1672) | ASP-F04 | .38b | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-46 | [L1673](../CONFORMANCE.md#L1673) | ASP-F05 | .38c | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-46 | [L1674](../CONFORMANCE.md#L1674) | ASP-F06 | .17, .38 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-46 | [L1675](../CONFORMANCE.md#L1675) | ASP-F07 | .33e, .38 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-46 | [L1676](../CONFORMANCE.md#L1676) | ASP-U01 | .45b | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-46 | [L1677](../CONFORMANCE.md#L1677) | ASP-U02 | .37b–c | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-47 | [L1690](../CONFORMANCE.md#L1690) | GEX-01 | Declare `class Queue<T>`, `type Pair<A, B>` or `interface Readable<T>` | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-47 | [L1691](../CONFORMANCE.md#L1691) | GEX-02 | Declare `class Queue[Capacity]`, `layout Packet[N]` or `allocator Pool[Count: usize]` | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-47 | [L1692](../CONFORMANCE.md#L1692) | GEX-03 | Declare a method with `function read<T>()` or an aspect with type parameters | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-47 | [L1693](../CONFORMANCE.md#L1693) | GEX-04 | Use `Queue<u32>[32]` or `Queue[32]` as a type where `Queue` is a declared ordinary class | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-47 | [L1694](../CONFORMANCE.md#L1694) | GEX-05 | Declare `const Capacity: usize = 32;` then `var data: Array<u32>[Capacity] = uninitialized;` | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-47 | [L1695](../CONFORMANCE.md#L1695) | GEX-06 | Pass an eligible array as `view Slice<u32>` with explicit `view`, or index the initialised array with `data[0]` | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-47 | [L1696](../CONFORMANCE.md#L1696) | GEX-07 | Declare `String[64]` with a valid initialiser or reserve `Storage[1024]` without one | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-47 | [L1697](../CONFORMANCE.md#L1697) | GEX-08 | Use an eligible integer aspect configuration parameter as a local native array extent | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-47 | [L1698](../CONFORMANCE.md#L1698) | GEX-09 | Assign a class reference to an interface solely because all method signatures match, with no explicit or inherited implementation | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1709](../CONFORMANCE.md#L1709) | SIG-01 | Declare two instances with one signal each and a static signal. Add to only the first instance. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1710](../CONFORMANCE.md#L1710) | SIG-02 | Use a positive constant usize expression. Separately omit capacity, repeat it, give zero or use a runtime variable. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1711](../CONFORMANCE.md#L1711) | SIG-03 | Write a return annotation, default argument, signal body or interface signal. Attempt to copy a signal. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1712](../CONFORMANCE.md#L1712) | SIG-04 | Subscribe with renamed parameters. Vary arity, nominal type, qualification, voidability or result. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1713](../CONFORMANCE.md#L1713) | SIG-05 | Emit with an eligible derived object for a base parameter. Bind a handler requiring the derived type. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1714](../CONFORMANCE.md#L1714) | SIG-06 | Bind a static method, a live indexed receiver, a directly constructed receiver or a resolved interface receiver. Pass a stored static callable to add. Store an instance method as a variable or use an unresolved voidable receiver. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1715](../CONFORMANCE.md#L1715) | SIG-07 | Bind A through a variable, redirect the variable to B and emit. Query through an interface alias of A and remove through a base alias selecting the same implementation. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1716](../CONFORMANCE.md#L1716) | SIG-08 | Fill four slots with A, B, A, C. Add B again, remove A once and emit. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1717](../CONFORMANCE.md#L1717) | SIG-09 | Register A, B, A, C. Remove all A twice, then remove A once. Clear twice as publisher. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1718](../CONFORMANCE.md#L1718) | SIG-10 | Emit an effectful argument with zero, one and two subscribers. Mutate the source value in the first handler. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1719](../CONFORMANCE.md#L1719) | SIG-11 | First subscriber changes a shared object and writable storage. Second observes them. Try writing through a view. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1720](../CONFORMANCE.md#L1720) | SIG-12 · AUD-07.082 | Register A then B. A emits recursively once on the outer call, then records a marker immediately after the nested emit. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1721](../CONFORMANCE.md#L1721) | SIG-13 | Independently try add on a full active list, remove or removeAll for a missing entry, and publisher clear during dispatch. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1722](../CONFORMANCE.md#L1722) | SIG-14 | Evaluate an effectful receiver for an unsuccessful add or removal and for capacity access. Use runtime capacity access in a required constant context. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1723](../CONFORMANCE.md#L1723) | SIG-15 | Reach an implementation tracking limit in a controlled fixture with enough stack. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1724](../CONFORMANCE.md#L1724) | SIG-16 | Access an inherited public signal via derived and base aliases. Try emitting or clearing directly from the derived class or another instance. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1725](../CONFORMANCE.md#L1725) | SIG-17 | Subscribe during construction. Emit in explicit teardown before release, then end publisher lifetime. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1726](../CONFORMANCE.md#L1726) | SIG-18 · AUD-07.081 | After receiver expiry separately test count, clear, identity search with an earlier match and delivery to the expired receiver. Also end publisher lifetime during dispatch or race conflicting accesses. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1727](../CONFORMANCE.md#L1727) | SIG-19 | Bind an aspect-composed override. Query identity and then emit. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-48 | [L1728](../CONFORMANCE.md#L1728) | SIG-20 | Ignore a contains result as a standalone statement, explicitly discard it, directly defer a signal operation or require compile-time registration. | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1739](../CONFORMANCE.md#L1739) | ERR-01 | .1–10 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1740](../CONFORMANCE.md#L1740) | ERR-02 | .9–12 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1741](../CONFORMANCE.md#L1741) | ERR-03 | .11–16 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1742](../CONFORMANCE.md#L1742) | ERR-04 | .16–18 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1743](../CONFORMANCE.md#L1743) | ERR-05 | .17–19 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1744](../CONFORMANCE.md#L1744) | ERR-06 | .19–20 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1745](../CONFORMANCE.md#L1745) | ERR-07 | .20–23 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1746](../CONFORMANCE.md#L1746) | ERR-08 | .24–27 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1747](../CONFORMANCE.md#L1747) | ERR-09 | .26–27 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1748](../CONFORMANCE.md#L1748) | ERR-10 | .28–29 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1749](../CONFORMANCE.md#L1749) | ERR-11 | .29–30 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1750](../CONFORMANCE.md#L1750) | ERR-12 | .31–35 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1751](../CONFORMANCE.md#L1751) | ERR-13 | .33–34 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1752](../CONFORMANCE.md#L1752) | ERR-14 | .36–38 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1753](../CONFORMANCE.md#L1753) | ERR-15 | .39–43 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1754](../CONFORMANCE.md#L1754) | ERR-16 | .40–44 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1755](../CONFORMANCE.md#L1755) | ERR-17 | .45–46 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1756](../CONFORMANCE.md#L1756) | ERR-18 | .45–46 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1757](../CONFORMANCE.md#L1757) | ERR-19 | .47–49 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1758](../CONFORMANCE.md#L1758) | ERR-20 | .47–50 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1759](../CONFORMANCE.md#L1759) | ERR-21 | .51–58 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1760](../CONFORMANCE.md#L1760) | ERR-22 | .53–55 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1761](../CONFORMANCE.md#L1761) | ERR-23 | .59–60 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1762](../CONFORMANCE.md#L1762) | ERR-24 | .61–62 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1763](../CONFORMANCE.md#L1763) | ERR-25 | .63 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1764](../CONFORMANCE.md#L1764) | ERR-26 | .64–67 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1765](../CONFORMANCE.md#L1765) | ERR-27 | .68–71 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1766](../CONFORMANCE.md#L1766) | ERR-28 | .72–75 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-49 | [L1767](../CONFORMANCE.md#L1767) | ERR-29 | .76–77 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1778](../CONFORMANCE.md#L1778) | MOD-01 | .1–8 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1779](../CONFORMANCE.md#L1779) | MOD-02 | .4–5 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1780](../CONFORMANCE.md#L1780) | MOD-03 | .6, .44 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1781](../CONFORMANCE.md#L1781) | MOD-04 | .8–13 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1782](../CONFORMANCE.md#L1782) | MOD-05 | .11–12, .16 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1783](../CONFORMANCE.md#L1783) | MOD-06 | .14–15 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1784](../CONFORMANCE.md#L1784) | MOD-07 | .14, .48 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1785](../CONFORMANCE.md#L1785) | MOD-08 | .17–23 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1786](../CONFORMANCE.md#L1786) | MOD-09 | .19–24 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1787](../CONFORMANCE.md#L1787) | MOD-10 | .24–25 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1788](../CONFORMANCE.md#L1788) | MOD-11 | .26–30 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1789](../CONFORMANCE.md#L1789) | MOD-12 | .28–31 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1790](../CONFORMANCE.md#L1790) | MOD-13 | .32–35 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1791](../CONFORMANCE.md#L1791) | MOD-14 | .34R–35 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1792](../CONFORMANCE.md#L1792) | MOD-15 | .36–38 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1793](../CONFORMANCE.md#L1793) | MOD-16 | .38 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1794](../CONFORMANCE.md#L1794) | MOD-17 | .39–40 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1795](../CONFORMANCE.md#L1795) | MOD-18 | .41–42 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1796](../CONFORMANCE.md#L1796) | MOD-19 | .43–44 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1797](../CONFORMANCE.md#L1797) | MOD-20 | .45 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1798](../CONFORMANCE.md#L1798) | MOD-21 | .46 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1799](../CONFORMANCE.md#L1799) | MOD-22 | .47–48 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1800](../CONFORMANCE.md#L1800) | MOD-23 | .49 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
-| CV-50 | [L1801](../CONFORMANCE.md#L1801) | MOD-24 | .49–50 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
+| CV-41 | [L1553](../CONFORMANCE.md#L1553) | INT-U01 | Interface call during base construction reads uninitialised derived field | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1554](../CONFORMANCE.md#L1554) | INT-U02 | Deferred base-constructor virtual call accesses unestablished embedded child indirectly | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1555](../CONFORMANCE.md#L1555) | INT-U03 | Embedded object released through escaped interface alias | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1556](../CONFORMANCE.md#L1556) | INT-U04 | Headerless parent and child share numerical address; child alias incorrectly used for independent release | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1557](../CONFORMANCE.md#L1557) | INT-U05 | Consume allocation reference after its required allocator/backing dependency expires | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1558](../CONFORMANCE.md#L1558) | INT-U06 | Release through an interface alias after its allocation was invalidated by a pool reset | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1559](../CONFORMANCE.md#L1559) | INT-U07 | Captured interface setter receiver invalidated during RHS evaluation | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1560](../CONFORMANCE.md#L1560) | INT-U08 | Presence test of stale volatile voidable reference | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1561](../CONFORMANCE.md#L1561) | INT-U09 | Captured embedded-array constructor argument invalidated between element constructions | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1562](../CONFORMANCE.md#L1562) | INT-U10 | Consume old embedded interface reference after persistent enclosing replacement | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1563](../CONFORMANCE.md#L1563) | INT-U11 | Indirect local/persistent origin released through reference slot | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-41 | [L1564](../CONFORMANCE.md#L1564) | INT-U12 | Direct `deallocate` call violates original allocation contract | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-42 | [L1573](../CONFORMANCE.md#L1573) | Language conformance | Positive/rejection/defined runtime and UB classifications; observable evaluation, dispatch, lifetime, representation properties and completion | Not applicable | Informative validation responsibility category; see remediation assignments. |
+| CV-42 | [L1574](../CONFORMANCE.md#L1574) | Compiler implementation verification | Typed lowering, documented dispatch metadata layout and selection, optimisation, absence encoding and captures; inspect generated IR/native code | Not applicable | Informative validation responsibility category; see remediation assignments. |
+| CV-42 | [L1575](../CONFORMANCE.md#L1575) | Target/native ABI verification | Object layout, alignment, native calling convention, relocations, sections and startup initialisation under selected L-018 configuration | Not applicable | Informative validation responsibility category; see remediation assignments. |
+| CV-42 | [L1576](../CONFORMANCE.md#L1576) | Hardware/performance validation | Measure Cortex-M7 latency, memory placement, code size, stack use and representative Raenix/Musique workloads; no speculative cycle thresholds | Not applicable | Informative validation responsibility category; see remediation assignments. |
+| CV-44 | [L1594](../CONFORMANCE.md#L1594) | ASP-V01 | .2, .9–10, .19b | Verified | Parameterless Inner and Enter aspects exercised in aspects.vyr. |
+| CV-44 | [L1595](../CONFORMANCE.md#L1595) | ASP-V02 | .9–10 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1596](../CONFORMANCE.md#L1596) | ASP-V03 | .9c, .10 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1597](../CONFORMANCE.md#L1597) | ASP-V04 | .11–13, .15–16 | Verified | Stateful Retain aspect yields u32 in aspects.vyr. |
+| CV-44 | [L1598](../CONFORMANCE.md#L1598) | ASP-V05 | .11–12, .45a | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1599](../CONFORMANCE.md#L1599) | ASP-V06 | .13a, .17 | Verified | Trace before-hook defer runs before after hook receives captured value in aspects.vyr. |
+| CV-44 | [L1600](../CONFORMANCE.md#L1600) | ASP-V07 | .13d, .39b | Verified | Trace before hook runs nested void/failed handlers before state yield in aspects.vyr. |
+| CV-44 | [L1601](../CONFORMANCE.md#L1601) | ASP-V08 | .15, .22 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1602](../CONFORMANCE.md#L1602) | ASP-V09 | .16, .44 | Verified | Retain recursive descend preserves independent per-invocation state in aspects.vyr. |
+| CV-44 | [L1603](../CONFORMANCE.md#L1603) | ASP-V10 | .17, .28, .37 | Verified | Trace + Inner ordered entry/defer/body/defer/exit trace (12345658) in aspects.vyr. |
+| CV-44 | [L1604](../CONFORMANCE.md#L1604) | ASP-V11 | .18–22 | Verified | Edge reused with distinct configuration constants (1,3) and (4,6) in aspects.vyr. |
+| CV-44 | [L1605](../CONFORMANCE.md#L1605) | ASP-V12 | .20–21 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1606](../CONFORMANCE.md#L1606) | ASP-V13 | .21d, .5c | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1607](../CONFORMANCE.md#L1607) | ASP-V14 | .23–24 | Verified | Trace(2, 1) Array<u32>[size] concrete state array in aspects.vyr. |
+| CV-44 | [L1608](../CONFORMANCE.md#L1608) | ASP-V15 | .25 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1609](../CONFORMANCE.md#L1609) | ASP-V16 | .26 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1610](../CONFORMANCE.md#L1610) | ASP-V17 | .28d | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1611](../CONFORMANCE.md#L1611) | ASP-V18 | .29b, .37 | Verified | work(0) voidable and work(1) failable run exit hooks before caller handler in aspects.vyr. |
+| CV-44 | [L1612](../CONFORMANCE.md#L1612) | ASP-V19 | .29d | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1613](../CONFORMANCE.md#L1613) | ASP-V20 | .30 | Verified | Base.act/Derived.act override and super.act dispatch in aspects.vyr. |
+| CV-44 | [L1614](../CONFORMANCE.md#L1614) | ASP-V21 | .30d | Verified | Operation interface dispatch to composed Base.act in aspects.vyr. |
+| CV-44 | [L1615](../CONFORMANCE.md#L1615) | ASP-V22 | .33b, .34 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1616](../CONFORMANCE.md#L1616) | ASP-V23 | .33d | Verified | Main.run entry method composed with Enter aspect in aspects.vyr. |
+| CV-44 | [L1617](../CONFORMANCE.md#L1617) | ASP-V24 | .35 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1618](../CONFORMANCE.md#L1618) | ASP-V25 | .37b | Verified | work(2) delivers captured scalar 31 after method defer and exit hooks in aspects.vyr. |
+| CV-44 | [L1619](../CONFORMANCE.md#L1619) | ASP-V26 | .37 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1620](../CONFORMANCE.md#L1620) | ASP-V27 | .40a | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1621](../CONFORMANCE.md#L1621) | ASP-V28 | .43 | Verified | Pool.allocate and Pool.deallocate composed with Edge aspects in aspects.vyr. |
+| CV-44 | [L1622](../CONFORMANCE.md#L1622) | ASP-V29 | .43c | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1623](../CONFORMANCE.md#L1623) | ASP-V30 | .44 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1624](../CONFORMANCE.md#L1624) | ASP-V31 | .7c, .34b, .47 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1625](../CONFORMANCE.md#L1625) | ASP-V32 | .14c, .41 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-44 | [L1626](../CONFORMANCE.md#L1626) | ASP-V33 | .4, .24 | Implemented but insufficiently tested | Binder.Aspects.cs / Lowerer.Aspects.cs implement §12.1; needs independent case-level test. |
+| CV-45 | [L1635](../CONFORMANCE.md#L1635) | ASP-N01 | .2–4 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1636](../CONFORMANCE.md#L1636) | ASP-N02 | .6 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1637](../CONFORMANCE.md#L1637) | ASP-N03 | .9 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1638](../CONFORMANCE.md#L1638) | ASP-N04 | .10, .36 | Implemented but insufficiently tested | Probe p6_aspect_extra_param.vyr rejects multiple after parameters; remaining subvariants need independent tests. |
+| CV-45 | [L1639](../CONFORMANCE.md#L1639) | ASP-N05 | .11 | Verified | AspectSignalTests.InvalidAspectContractsAreDiagnosed rejects stateful before without after. |
+| CV-45 | [L1640](../CONFORMANCE.md#L1640) | ASP-N06 | .11c | Verified | AspectSignalTests.InvalidAspectContractsAreDiagnosed rejects mismatched u32/i32 state types. |
+| CV-45 | [L1641](../CONFORMANCE.md#L1641) | ASP-N07 | .12 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1642](../CONFORMANCE.md#L1642) | ASP-N08 | .13 | Verified | AspectSignalTests.InvalidAspectContractsAreDiagnosed rejects stateful before without reachable yield. |
+| CV-45 | [L1643](../CONFORMANCE.md#L1643) | ASP-N09 | .13d, .14, .39 | Implemented but insufficiently tested | Probe p18_aspect_stateless_yield.vyr rejects yield in stateless hook; remaining subvariants need independent tests. |
+| CV-45 | [L1644](../CONFORMANCE.md#L1644) | ASP-N10 | .5, .15 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1645](../CONFORMANCE.md#L1645) | ASP-N11 | .15b–c | Verified | AspectSignalTests.InvalidAspectContractsAreDiagnosed rejects shadowing aspect parameter. |
+| CV-45 | [L1646](../CONFORMANCE.md#L1646) | ASP-N12 | .19–21 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1647](../CONFORMANCE.md#L1647) | ASP-N13 | .20 | Verified | Probe p7_aspect_reloc.vyr rejects relocatable addr C.slot configuration argument (VYR2301). |
+| CV-45 | [L1648](../CONFORMANCE.md#L1648) | ASP-N14 | .22 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1649](../CONFORMANCE.md#L1649) | ASP-N15 | .23–24, .40c | Verified | AspectSignalTests.InvalidAspectContractsAreDiagnosed rejects config-dependent zero extent A(0). |
+| CV-45 | [L1650](../CONFORMANCE.md#L1650) | ASP-N16 | .24a | Implementation discrepancy | Reuses A-01: mixed configuration-dependent deferred hooks in Binder.Aspects.cs skip independently invalid locals/initializers. |
+| CV-45 | [L1651](../CONFORMANCE.md#L1651) | ASP-N17 | .25–26 | Implemented but insufficiently tested | Probe p4_aspect_list.vyr rejects trailing comma in aspect list; remaining subvariants need independent tests. |
+| CV-45 | [L1652](../CONFORMANCE.md#L1652) | ASP-N18 | .27 | Verified | AspectSignalTests rejects [A, A] and probe p15_aspect_dup_alias.vyr rejects [A(1), A(2)]. |
+| CV-45 | [L1653](../CONFORMANCE.md#L1653) | ASP-N19 | .29c | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1654](../CONFORMANCE.md#L1654) | ASP-N20 | .30e, .31 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1655](../CONFORMANCE.md#L1655) | ASP-N21 | .33 | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1656](../CONFORMANCE.md#L1656) | ASP-N22 | .39a | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-45 | [L1657](../CONFORMANCE.md#L1657) | ASP-N23 | .40a–b | Implemented but insufficiently tested | Probe p12_aspect_const_forward.vyr rejects forward constant inside aspect; parameter dependency variant needs test. |
+| CV-45 | [L1658](../CONFORMANCE.md#L1658) | ASP-N24 | .41 | Verified | AspectSignalTests.InvalidAspectContractsAreDiagnosed rejects Memory.static in aspect hook. |
+| CV-45 | [L1659](../CONFORMANCE.md#L1659) | ASP-N25 | .42 | Implemented but insufficiently tested | AspectSignalTests rejects aspect: [] on never; other ineligible declarations need independent tests. |
+| CV-45 | [L1660](../CONFORMANCE.md#L1660) | ASP-N26 | .44b | Implemented but insufficiently tested | Parser.Declarations.cs / Binder.Aspects.cs enforce rule; needs independent negative test variant. |
+| CV-46 | [L1669](../CONFORMANCE.md#L1669) | ASP-F01 | .35 | Implemented but insufficiently tested | Lowerer.Aspects.cs bypasses exit hooks on panic/divergence; needs independent fixture. |
+| CV-46 | [L1670](../CONFORMANCE.md#L1670) | ASP-F02 | .38a | Implemented but insufficiently tested | Lowerer.Aspects.cs bypasses exit hooks on panic/divergence; needs independent fixture. |
+| CV-46 | [L1671](../CONFORMANCE.md#L1671) | ASP-F03 | .38b | Verified | aspect-panic.vyr (host and physical Teensy pass) confirms panic skips pending defer and after hooks. |
+| CV-46 | [L1672](../CONFORMANCE.md#L1672) | ASP-F04 | .38b | Implemented but insufficiently tested | Lowerer.Aspects.cs bypasses exit hooks on panic/divergence; needs independent fixture. |
+| CV-46 | [L1673](../CONFORMANCE.md#L1673) | ASP-F05 | .38c | Implemented but insufficiently tested | Lowerer.Aspects.cs bypasses exit hooks on panic/divergence; needs independent fixture. |
+| CV-46 | [L1674](../CONFORMANCE.md#L1674) | ASP-F06 | .17, .38 | Implemented but insufficiently tested | Lowerer.Aspects.cs bypasses exit hooks on panic/divergence; needs independent fixture. |
+| CV-46 | [L1675](../CONFORMANCE.md#L1675) | ASP-F07 | .33e, .38 | Implemented but insufficiently tested | Lowerer.Aspects.cs bypasses exit hooks on panic/divergence; needs independent fixture. |
+| CV-46 | [L1676](../CONFORMANCE.md#L1676) | ASP-U01 | .45b | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-46 | [L1677](../CONFORMANCE.md#L1677) | ASP-U02 | .37b–c | Verified | UB classification row; no execution outcome or mandatory diagnostic required. |
+| CV-47 | [L1690](../CONFORMANCE.md#L1690) | GEX-01 | Declare `class Queue<T>`, `type Pair<A, B>` or `interface Readable<T>` | Implemented but insufficiently tested | Probe p16_gex.vyr rejects class Queue<T>; type/interface variants need independent cases. |
+| CV-47 | [L1691](../CONFORMANCE.md#L1691) | GEX-02 | Declare `class Queue[Capacity]`, `layout Packet[N]` or `allocator Pool[Count: usize]` | Implemented but insufficiently tested | Excluded from V1 grammar/binder; needs independent case-level test. |
+| CV-47 | [L1692](../CONFORMANCE.md#L1692) | GEX-03 | Declare a method with `function read<T>()` or an aspect with type parameters | Implemented but insufficiently tested | Excluded from V1 grammar/binder; needs independent case-level test. |
+| CV-47 | [L1693](../CONFORMANCE.md#L1693) | GEX-04 | Use `Queue<u32>[32]` or `Queue[32]` as a type where `Queue` is a declared ordinary class | Implemented but insufficiently tested | Excluded from V1 grammar/binder; needs independent case-level test. |
+| CV-47 | [L1694](../CONFORMANCE.md#L1694) | GEX-05 | Declare `const Capacity: usize = 32;` then `var data: Array<u32>[Capacity] = uninitialized;` | Verified | Constant Array<u32>[Capacity] extent exercised across CollectionTests.cs and collections.vyr. |
+| CV-47 | [L1695](../CONFORMANCE.md#L1695) | GEX-06 | Pass an eligible array as `view Slice<u32>` with explicit `view`, or index the initialised array with `data[0]` | Implemented but insufficiently tested | Excluded from V1 grammar/binder; needs independent case-level test. |
+| CV-47 | [L1696](../CONFORMANCE.md#L1696) | GEX-07 | Declare `String[64]` with a valid initialiser or reserve `Storage[1024]` without one | Implemented but insufficiently tested | Excluded from V1 grammar/binder; needs independent case-level test. |
+| CV-47 | [L1697](../CONFORMANCE.md#L1697) | GEX-08 | Use an eligible integer aspect configuration parameter as a local native array extent | Verified | Aspect configuration parameter used as local Array<u32>[size] extent in aspects.vyr. |
+| CV-47 | [L1698](../CONFORMANCE.md#L1698) | GEX-09 | Assign a class reference to an interface solely because all method signatures match, with no explicit or inherited implementation | Verified | Nominal interface fulfilment checked in Binder.Dispatch.cs and DispatchTests.cs. |
+| CV-48 | [L1709](../CONFORMANCE.md#L1709) | SIG-01 | Declare two instances with one signal each and a static signal. Add to only the first instance. | Verified | signals.vyr verifies independent instance lists and shared static list starting at count 0. |
+| CV-48 | [L1710](../CONFORMANCE.md#L1710) | SIG-02 | Use a positive constant usize expression. Separately omit capacity, repeat it, give zero or use a runtime variable. | Implemented but insufficiently tested | Probe p5_signal_missing_cap.vyr rejects omitted capacity and AspectSignalTests rejects 0; duplicate/runtime variants open. |
+| CV-48 | [L1711](../CONFORMANCE.md#L1711) | SIG-03 | Write a return annotation, default argument, signal body or interface signal. Attempt to copy a signal. | Implemented but insufficiently tested | Binder.Signals.cs / Lowerer.Signals.cs implement §12.2; needs independent case-level test. |
+| CV-48 | [L1712](../CONFORMANCE.md#L1712) | SIG-04 | Subscribe with renamed parameters. Vary arity, nominal type, qualification, voidability or result. | Implemented but insufficiently tested | Probe p17_sig_qual_mismatch.vyr rejects slice qualifier mismatch; remaining mismatch variants need independent cases. |
+| CV-48 | [L1713](../CONFORMANCE.md#L1713) | SIG-05 | Emit with an eligible derived object for a base parameter. Bind a handler requiring the derived type. | Implemented but insufficiently tested | Binder.Signals.cs / Lowerer.Signals.cs implement §12.2; needs independent case-level test. |
+| CV-48 | [L1714](../CONFORMANCE.md#L1714) | SIG-06 | Bind a static method, a live indexed receiver, a directly constructed receiver or a resolved interface receiver. Pass a stored static callable to add. Store an instance method as a variable or use an unresolved voidable receiver. | Implemented but insufficiently tested | Binder.Signals.cs / Lowerer.Signals.cs implement §12.2; needs independent case-level test. |
+| CV-48 | [L1715](../CONFORMANCE.md#L1715) | SIG-07 | Bind A through a variable, redirect the variable to B and emit. Query through an interface alias of A and remove through a base alias selecting the same implementation. | Verified | signals.vyr verifies interface alias contains and concrete remove match same identity. |
+| CV-48 | [L1716](../CONFORMANCE.md#L1716) | SIG-08 | Fill four slots with A, B, A, C. Add B again, remove A once and emit. | Verified | signals.vyr verifies A,B,A,C, CapacityExceeded(4), most-recent A removal per LANGUAGE §12.2.2, order A,B,C. |
+| CV-48 | [L1717](../CONFORMANCE.md#L1717) | SIG-09 | Register A, B, A, C. Remove all A twice, then remove A once. Clear twice as publisher. | Verified | signals.vyr verifies removeAll returns 2, clear, and missing remove yields SubscriptionNotFound(). |
+| CV-48 | [L1718](../CONFORMANCE.md#L1718) | SIG-10 | Emit an effectful argument with zero, one and two subscribers. Mutate the source value in the first handler. | Verified | signals.vyr verifies single argument evaluation per emit and independent value copies. |
+| CV-48 | [L1719](../CONFORMANCE.md#L1719) | SIG-11 | First subscriber changes a shared object and writable storage. Second observes them. Try writing through a view. | Implemented but insufficiently tested | Binder.Signals.cs / Lowerer.Signals.cs implement §12.2; needs independent case-level test. |
+| CV-48 | [L1720](../CONFORMANCE.md#L1720) | SIG-12 · AUD-07.082 | Register A then B. A emits recursively once on the outer call, then records a marker immediately after the nested emit. | Verified | signals.vyr verifies recursive emit trace 7172434. |
+| CV-48 | [L1721](../CONFORMANCE.md#L1721) | SIG-13 | Independently try add on a full active list, remove or removeAll for a missing entry, and publisher clear during dispatch. | Implemented but insufficiently tested | signal-panic.vyr covers active add panic after operand eval; remove/removeAll/clear active variants open. |
+| CV-48 | [L1722](../CONFORMANCE.md#L1722) | SIG-14 | Evaluate an effectful receiver for an unsuccessful add or removal and for capacity access. Use runtime capacity access in a required constant context. | Implemented but insufficiently tested | Binder.Signals.cs / Lowerer.Signals.cs implement §12.2; needs independent case-level test. |
+| CV-48 | [L1723](../CONFORMANCE.md#L1723) | SIG-15 | Reach an implementation tracking limit in a controlled fixture with enough stack. | Implemented but insufficiently tested | signal-depth.vyr verifies depth-255 overflow panic on 128 KiB DTCM stack; general host fixture open. |
+| CV-48 | [L1724](../CONFORMANCE.md#L1724) | SIG-16 | Access an inherited public signal via derived and base aliases. Try emitting or clearing directly from the derived class or another instance. | Verified | AspectSignalTests.SignalStorageIsInlineAndPublisherAuthorityIsLexical. |
+| CV-48 | [L1725](../CONFORMANCE.md#L1725) | SIG-17 | Subscribe during construction. Emit in explicit teardown before release, then end publisher lifetime. | Implemented but insufficiently tested | Binder.Signals.cs / Lowerer.Signals.cs implement §12.2; needs independent case-level test. |
+| CV-48 | [L1726](../CONFORMANCE.md#L1726) | SIG-18 · AUD-07.081 | After receiver expiry separately test count, clear, identity search with an earlier match and delivery to the expired receiver. Also end publisher lifetime during dispatch or race conflicting accesses. | Verified | UB classification row for stale receiver/publisher expiry and race cases. |
+| CV-48 | [L1727](../CONFORMANCE.md#L1727) | SIG-19 | Bind an aspect-composed override. Query identity and then emit. | Verified | signals.vyr verifies Mark aspect runs on delivery, not registration or contains query. |
+| CV-48 | [L1728](../CONFORMANCE.md#L1728) | SIG-20 | Ignore a contains result as a standalone statement, explicitly discard it, directly defer a signal operation or require compile-time registration. | Implemented but insufficiently tested | Binder.Signals.cs / Lowerer.Signals.cs implement §12.2; needs independent case-level test. |
+| CV-49 | [L1739](../CONFORMANCE.md#L1739) | ERR-01 | .1–10 | Verified | SourceNativeTests.Failure.cs CompletionAndCleanupProduceTheSpecifiedHostEventTrace covers value, void and failed outcomes. |
+| CV-49 | [L1740](../CONFORMANCE.md#L1740) | ERR-02 | .9–12 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1741](../CONFORMANCE.md#L1741) | ERR-03 | .11–16 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1742](../CONFORMANCE.md#L1742) | ERR-04 | .16–18 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1743](../CONFORMANCE.md#L1743) | ERR-05 | .17–19 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1744](../CONFORMANCE.md#L1744) | ERR-06 | .19–20 | Verified | SourceNativeTests.Failure.cs and Lowerer.Allocators.cs ResolveFailure confirm propagated error in void skips sibling failed. |
+| CV-49 | [L1745](../CONFORMANCE.md#L1745) | ERR-07 | .20–23 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1746](../CONFORMANCE.md#L1746) | ERR-08 | .24–27 | Verified | FailureTests.ErrorIdentifiersAndValuesUseNominalRepresentation verifies Default=0, Busy=100, Later=101. |
+| CV-49 | [L1747](../CONFORMANCE.md#L1747) | ERR-09 | .26–27 | Verified | FailureTests.InvalidDeclarationsAndValuesAreDiagnosed rejects duplicate collision and u32 overflow. |
+| CV-49 | [L1748](../CONFORMANCE.md#L1748) | ERR-10 | .28–29 | Verified | FailureTests verifies canCast and probe p8_err_sparse_gap.vyr rejects constant gap cast (VYR2301). |
+| CV-49 | [L1749](../CONFORMANCE.md#L1749) | ERR-11 | .29–30 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1750](../CONFORMANCE.md#L1750) | ERR-12 | .31–35 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1751](../CONFORMANCE.md#L1751) | ERR-13 | .33–34 | Verified | FailureTests.InvalidDeclarationsAndValuesAreDiagnosed rejects empty error and reserved ID/id/data names. |
+| CV-49 | [L1752](../CONFORMANCE.md#L1752) | ERR-14 | .36–38 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1753](../CONFORMANCE.md#L1753) | ERR-15 | .39–43 | Verified | SourceNativeTests.Failure.cs host trace 12509 verifies payload preserved before cleanup. |
+| CV-49 | [L1754](../CONFORMANCE.md#L1754) | ERR-16 | .40–44 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1755](../CONFORMANCE.md#L1755) | ERR-17 | .45–46 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1756](../CONFORMANCE.md#L1756) | ERR-18 | .45–46 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1757](../CONFORMANCE.md#L1757) | ERR-19 | .47–49 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1758](../CONFORMANCE.md#L1758) | ERR-20 | .47–50 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1759](../CONFORMANCE.md#L1759) | ERR-21 | .51–58 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1760](../CONFORMANCE.md#L1760) | ERR-22 | .53–55 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1761](../CONFORMANCE.md#L1761) | ERR-23 | .59–60 | Verified | SourceNativeTests.Failure.cs and FailureTests cover handler fallback and argument evaluation. |
+| CV-49 | [L1762](../CONFORMANCE.md#L1762) | ERR-24 | .61–62 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1763](../CONFORMANCE.md#L1763) | ERR-25 | .63 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1764](../CONFORMANCE.md#L1764) | ERR-26 | .64–67 | Implemented but insufficiently tested | Binder.Nominals.cs / Binder.Voidability.cs / Lowerer.Allocators.cs implement §11.5; needs independent case-level test. |
+| CV-49 | [L1765](../CONFORMANCE.md#L1765) | ERR-27 | .68–71 | Verified | FailureTests.InvalidDeclarationsAndValuesAreDiagnosed covers nominal error declaration restrictions. |
+| CV-49 | [L1766](../CONFORMANCE.md#L1766) | ERR-28 | .72–75 | Verified | FailureTests.ErrorIdentifiersAndValuesUseNominalRepresentation verifies Fault.ID.SIZE==4, Fault.SIZE==8, ALIGNMENT==4. |
+| CV-49 | [L1767](../CONFORMANCE.md#L1767) | ERR-29 | .76–77 | Verified | SourceNativeTests.Failure.cs host traces 23407, 12509 and 211 distinguish void, failed and value completion. |
+| CV-50 | [L1778](../CONFORMANCE.md#L1778) | MOD-01 | .1–8 | Verified | ModuleTests.DisjointModulesMayHaveTheSameNamesAndIgnoreUnreachableFiles. |
+| CV-50 | [L1779](../CONFORMANCE.md#L1779) | MOD-02 | .4–5 | Verified | ModuleTests.DisjointModulesMayHaveTheSameNamesAndIgnoreUnreachableFiles verifies distinct cross-module identities. |
+| CV-50 | [L1780](../CONFORMANCE.md#L1780) | MOD-03 | .6, .44 | Implemented but insufficiently tested | Binder.Modules.cs / ModuleTests.cs implement §3.1–3.5; needs independent case-level test. |
+| CV-50 | [L1781](../CONFORMANCE.md#L1781) | MOD-04 | .8–13 | Verified | ModuleTests.ImportsPreserveVisibilityAndDoNotCreateMutableAliases. |
+| CV-50 | [L1782](../CONFORMANCE.md#L1782) | MOD-05 | .11–12, .16 | Implemented but insufficiently tested | Binder.Modules.cs / ModuleTests.cs implement §3.1–3.5; needs independent case-level test. |
+| CV-50 | [L1783](../CONFORMANCE.md#L1783) | MOD-06 | .14–15 | Implemented but insufficiently tested | Binder.Modules.cs / ModuleTests.cs implement §3.1–3.5; needs independent case-level test. |
+| CV-50 | [L1784](../CONFORMANCE.md#L1784) | MOD-07 | .14, .48 | Implemented but insufficiently tested | Binder.Modules.cs / ModuleTests.cs implement §3.1–3.5; needs independent case-level test. |
+| CV-50 | [L1785](../CONFORMANCE.md#L1785) | MOD-08 | .17–23 | Verified | ModuleTests verifies duplicate binding rejection and distinct aliases for same declaration. |
+| CV-50 | [L1786](../CONFORMANCE.md#L1786) | MOD-09 | .19–24 | Implemented but insufficiently tested | Binder.Modules.cs / ModuleTests.cs implement §3.1–3.5; needs independent case-level test. |
+| CV-50 | [L1787](../CONFORMANCE.md#L1787) | MOD-10 | .24–25 | Verified | ModuleTests.UnusedImportsDiscoverAndValidateAllReachableSources. |
+| CV-50 | [L1788](../CONFORMANCE.md#L1788) | MOD-11 | .26–30 | Verified | ModuleTests.DecodedPathRestrictionsHaveNoFallback. |
+| CV-50 | [L1789](../CONFORMANCE.md#L1789) | MOD-12 | .28–31 | Verified | ModuleTests.DecodedPathRestrictionsHaveNoFallback rejects unconfigured Core and altered case. |
+| CV-50 | [L1790](../CONFORMANCE.md#L1790) | MOD-13 | .32–35 | Verified | ModuleTests.DecodedPathRestrictionsHaveNoFallback and RejectsBrokenCyclesAndEscapesBeforeReentry. |
+| CV-50 | [L1791](../CONFORMANCE.md#L1791) | MOD-14 | .34R–35 | Verified | ModuleTests.RejectsMalformedDuplicateOrInvalidRootConfiguration and ManifestRegistersExplicitCaseSensitiveLogicalRoots. |
+| CV-50 | [L1792](../CONFORMANCE.md#L1792) | MOD-15 | .36–38 | Verified | ModuleTests.CircularImportsPermitMethodsButRejectConstantCyclesInSkippedBranches and SourceNativeTests.Modules.cs. |
+| CV-50 | [L1793](../CONFORMANCE.md#L1793) | MOD-16 | .38 | Implemented but insufficiently tested | Binder.Modules.cs / ModuleTests.cs implement §3.1–3.5; needs independent case-level test. |
+| CV-50 | [L1794](../CONFORMANCE.md#L1794) | MOD-17 | .39–40 | Verified | ModuleTests.RejectsSelfImportThroughOverlappingRootsOrSymbolicAliases and LocalAliasIsContextualAndImportsCannotBecomeTransitive. |
+| CV-50 | [L1795](../CONFORMANCE.md#L1795) | MOD-18 | .41–42 | Verified | ModuleTests.ImportAndRootRegistrationOrderDoNotChangeBindingOrIr and UnusedImportsDiscoverAndValidateAllReachableSources. |
+| CV-50 | [L1796](../CONFORMANCE.md#L1796) | MOD-19 | .43–44 | Implemented but insufficiently tested | Binder.Modules.cs / ModuleTests.cs implement §3.1–3.5; needs independent case-level test. |
+| CV-50 | [L1797](../CONFORMANCE.md#L1797) | MOD-20 | .45 | Verified | ModuleTests.LaterConstantInSameModuleRemainsInvalidEvenWithTopologicalOrdering and CircularImportsPermitMethodsButRejectConstantCyclesInSkippedBranches. |
+| CV-50 | [L1798](../CONFORMANCE.md#L1798) | MOD-21 | .46 | Verified | ModuleTests.ImportsPreserveVisibilityAndDoNotCreateMutableAliases. |
+| CV-50 | [L1799](../CONFORMANCE.md#L1799) | MOD-22 | .47–48 | Implemented but insufficiently tested | Binder.Modules.cs / ModuleTests.cs implement §3.1–3.5; needs independent case-level test. |
+| CV-50 | [L1800](../CONFORMANCE.md#L1800) | MOD-23 | .49 | Verified | ModuleTests.CanonicalIdentityUsesPathRatherThanInodeOrContent and SourceNativeTests.Modules.cs. |
+| CV-50 | [L1801](../CONFORMANCE.md#L1801) | MOD-24 | .49–50 | Verified | ModuleTests.EntryAndPanicAreCountedPerCanonicalDeclaration. |
 | CV-51 | [L1812](../CONFORMANCE.md#L1812) | CT-01 | .1–3, .16 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
 | CV-51 | [L1813](../CONFORMANCE.md#L1813) | CT-02 | .2–8 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
 | CV-51 | [L1814](../CONFORMANCE.md#L1814) | CT-03 | .4, .9–11 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
@@ -2633,7 +2720,7 @@ Every table row is keyed by CONFORMANCE.md line number because historical labels
 | CV-60.6 | [L2245](../CONFORMANCE.md#L2245) | VY-18 — Editorial inconsistencies | FR-GRAM-05–06; FR-RELOC-03 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
 | CV-60.6 | [L2246](../CONFORMANCE.md#L2246) | VY-19 — Platform-neutral FP environment | FR-FP-01–02 | Unreviewed | No exact identifier trace found. See named family inventory and A-03. |
 
-The original inventory contains 1,558 table rows, including informative material and indexes. It is not a count of independent executable conformance cases. CV-01–CV-10 contain 383 reviewed inventory rows, CV-11–CV-20 add 272 and CV-21–CV-30 add 150 and CV-31–CV-40 add 282. Reviewed classifications and entry kinds distinguish behavior, UB and informative rows. Later implementation entries retain Unreviewed status.
+The original inventory contains 1,558 table rows, including informative material and indexes. It is not a count of independent executable conformance cases. CV-01–CV-10 contain 383 reviewed inventory rows, CV-11–CV-20 add 272, CV-21–CV-30 add 150, CV-31–CV-40 add 282 and CV-41–CV-50 add 166. Reviewed classifications and entry kinds distinguish behavior, UB and informative rows. Later implementation entries retain Unreviewed status.
 
 ## Remediation assignments and acceptance
 
@@ -2645,4 +2732,4 @@ The original inventory contains 1,558 table rows, including informative material
 | C-016E | Hardware, interrupts, memory and platform qualification | Recorded physical configuration, observed bounded results and remaining platform limits |
 | C-016F | Integrated conformance closure, practical performance and beta readiness | Closed findings, updated vector classifications, workload measurements and full regressions |
 
-No remediation was implemented during C-016A. CV-01–CV-40 source and test-body inspection is complete for the accepted and current batches. Later candidate traces require the same review before classification. The full C-016A audit remains open.
+No remediation was implemented during C-016A. CV-01–CV-50 source and test-body inspection is complete for the accepted and current batches. Later candidate traces require the same review before classification. The full C-016A audit remains open.

@@ -732,7 +732,7 @@ conformance.
 
 | Package | Scope | Status |
 |---|---|---|
-| C-016A | Whole-language audit and evidence inventory | CV-01–CV-40 independently reviewed. Resume at CV-41. Whole-language review remains open. |
+| C-016A | Whole-language audit and evidence inventory | CV-01–CV-50 independently reviewed. Resume at CV-51. Whole-language review remains open. |
 | C-016B | Frontend diagnostics, mixed configuration-dependent aspects, recovery and vector traceability | Planned |
 | C-016C | Representation, native ABI, section placement and linker contracts | Planned |
 | C-016D | Runtime interactions, cleanup, floating point and optimization | Planned |
@@ -785,6 +785,19 @@ negative inputs were correctly rejected. C-016B/C retain contract and
 representation evidence gaps, C-016D retains interrupted/volatile/deferred
 interaction coverage and C-016E retains physical metadata-placement
 qualification. Resume at CV-41, CONFORMANCE.md line 1546.
+
+The CV-41–CV-50 continuation reviewed 166 additional rows. Cumulative
+status is 1,253 inventory entries with 368 Verified, 848 Implemented but
+insufficiently tested, one Partially implemented, eight Implementation
+discrepancy rows, two Target verification required and 26 Not applicable.
+CV-43 is an umbrella heading with no independent table vector, and CV-42
+lists four informative validation responsibility categories. No new
+numbered finding or specification ambiguity was established. CV-45
+ASP-N16 reuses accepted A-01 for mixed configuration-dependent deferred
+hook checking in `Binder.Aspects.cs`. Ten focused negative probes were
+correctly rejected by `vyrc emit-ir`, and `ERR-06` and `SIG-08` were
+confirmed against `Lowerer.Allocators.cs` and `LANGUAGE.md` §12.2.2.
+Resume at CV-51, CONFORMANCE.md line 1803.
 
 C-016 completion establishes v0.5.0 beta readiness. C-017 adds a VS Code
 extension and basic developer tooling. C-018 ports Raenix to Vyr. C-019
