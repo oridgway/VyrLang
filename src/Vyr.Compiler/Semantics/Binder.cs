@@ -218,7 +218,7 @@ internal sealed partial class Binder
             }
             BindAspectApplications(method, syntax, bodies);
             var body = BindBlock(syntax.Body!);
-            _model.RecordScope(syntax.Location, _scope.Values, _owner);
+            _model.RecordScope(syntax.Location, _scope.Values, _owner, isStaticContext: method.Receiver is null);
             CheckReturns(method, body);
             WarnOnUninitializedReads(body, []);
             bodies.Add(new(method, body));
@@ -608,7 +608,7 @@ internal sealed partial class Binder
                 _cancellation.ThrowIfCancellationRequested();
                 statements.Add(BindStatement(statement));
             }
-            _model.RecordScope(syntax.Location, _scope.Values, _owner);
+            _model.RecordScope(syntax.Location, _scope.Values, _owner, isStaticContext: _method?.Receiver is null);
             return new(syntax.Location, statements.ToImmutable());
         }
         finally { _scope = previous; }
@@ -1044,10 +1044,11 @@ internal sealed partial class Binder
                         {
                             var kind = classSymbol.IsInterface ? SemanticSymbolKind.Interface
                                 : classSymbol.IsAllocator ? SemanticSymbolKind.Allocator : SemanticSymbolKind.Class;
+                            var sel = new SourceLocation(module.Source.Syntax.Source, aggregate.Name.Span);
                             _model.RecordDeclaration(classSymbol, new(
                                 classSymbol.Name, kind, classSymbol.ReferenceType?.Name, classSymbol.Location,
                                 null, item is ModifiedDeclarationSyntax ? "public" : "private",
-                                classSymbol.ReferenceType is null, false, null, doc, classSymbol));
+                                classSymbol.ReferenceType is null, false, null, doc, classSymbol, SelectionLocation: sel));
                             RecordClassMembers(classSymbol, aggregate, module.Source.Syntax.Source);
                         }
                         break;
@@ -1055,38 +1056,42 @@ internal sealed partial class Binder
                         if (module.Names.GetValueOrDefault(module.Source.Syntax.Source.Slice(composite.Name.Span).ToString()) is NominalTypeSymbol compositeSymbol)
                         {
                             var kind = composite.Keyword.Kind == TokenKind.LayoutKeyword ? SemanticSymbolKind.Layout : SemanticSymbolKind.Type;
+                            var sel = new SourceLocation(module.Source.Syntax.Source, composite.Name.Span);
                             _model.RecordDeclaration(compositeSymbol, new(
                                 compositeSymbol.Name, kind, compositeSymbol.Type.Name, compositeSymbol.Location,
                                 null, item is ModifiedDeclarationSyntax ? "public" : "private",
-                                true, false, null, doc, compositeSymbol));
+                                true, false, null, doc, compositeSymbol, SelectionLocation: sel));
                         }
                         break;
                     case EnumSyntax enumeration:
                         if (module.Names.GetValueOrDefault(module.Source.Syntax.Source.Slice(enumeration.Name.Span).ToString()) is NominalTypeSymbol enumSymbol)
                         {
                             var kind = enumeration.Underlying is null ? SemanticSymbolKind.Error : SemanticSymbolKind.Enum;
+                            var sel = new SourceLocation(module.Source.Syntax.Source, enumeration.Name.Span);
                             _model.RecordDeclaration(enumSymbol, new(
                                 enumSymbol.Name, kind, enumSymbol.Type.Name, enumSymbol.Location,
                                 null, item is ModifiedDeclarationSyntax ? "public" : "private",
-                                true, false, null, doc, enumSymbol));
+                                true, false, null, doc, enumSymbol, SelectionLocation: sel));
                         }
                         break;
                     case AspectSyntax aspect:
                         if (module.Names.GetValueOrDefault(module.Source.Syntax.Source.Slice(aspect.Name.Span).ToString()) is AspectSymbol aspectSymbol)
                         {
+                            var sel = new SourceLocation(module.Source.Syntax.Source, aspect.Name.Span);
                             _model.RecordDeclaration(aspectSymbol, new(
                                 aspectSymbol.Name, SemanticSymbolKind.Aspect, null, aspectSymbol.Location,
                                 null, item is ModifiedDeclarationSyntax ? "public" : "private",
-                                true, false, null, doc, aspectSymbol));
+                                true, false, null, doc, aspectSymbol, SelectionLocation: sel));
                         }
                         break;
                     case ConstantSyntax constant:
                         if (module.Names.GetValueOrDefault(module.Source.Syntax.Source.Slice(constant.Name.Span).ToString()) is ConstantSymbol constantSymbol)
                         {
+                            var sel = new SourceLocation(module.Source.Syntax.Source, constant.Name.Span);
                             _model.RecordDeclaration(constantSymbol, new(
                                 constantSymbol.Name, SemanticSymbolKind.Constant, constantSymbol.ResolvedType?.Name, constantSymbol.Location,
                                 null, constantSymbol.IsPublic ? "public" : "private",
-                                true, constantSymbol.ResolvedType == Error, null, doc, constantSymbol));
+                                true, constantSymbol.ResolvedType == Error, null, doc, constantSymbol, SelectionLocation: sel));
                         }
                         break;
                 }
@@ -1097,21 +1102,27 @@ internal sealed partial class Binder
     private void RecordClassMembers(ClassSymbol owner, AggregateSyntax aggregate, SourceText source)
     {
         var memberDocs = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var memberSelections = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
         foreach (var item in aggregate.Members)
         {
             if (item is not ModifiedDeclarationSyntax member)
                 continue;
             var doc = SemanticModelBuilder.ExtractDocComment(source, member.Modifier);
-            var memberName = member.Declaration switch
+            var (memberName, nameToken) = member.Declaration switch
             {
-                FunctionSyntax fn => source.Slice(fn.Name.Span).ToString(),
-                FieldSyntax f => source.Slice(f.Name.Span).ToString(),
-                ConstantSyntax c => source.Slice(c.Name.Span).ToString(),
-                SignalSyntax s => source.Slice(s.Name.Span).ToString(),
-                _ => null,
+                FunctionSyntax fn => (source.Slice(fn.Name.Span).ToString(), (SyntaxToken?)fn.Name),
+                FieldSyntax f => (source.Slice(f.Name.Span).ToString(), (SyntaxToken?)f.Name),
+                ConstantSyntax c => (source.Slice(c.Name.Span).ToString(), (SyntaxToken?)c.Name),
+                SignalSyntax s => (source.Slice(s.Name.Span).ToString(), (SyntaxToken?)s.Name),
+                _ => (null, null),
             };
-            if (memberName is not null && doc is not null)
-                memberDocs[memberName] = doc;
+            if (memberName is not null)
+            {
+                if (doc is not null)
+                    memberDocs[memberName] = doc;
+                if (nameToken is { IsMissing: false } nt)
+                    memberSelections[memberName] = new SourceLocation(source, nt.Span);
+            }
         }
 
         if (owner.Constructor is { } ctor)
@@ -1130,6 +1141,7 @@ internal sealed partial class Binder
         foreach (var member in owner.Members.Values)
         {
             var doc = memberDocs.GetValueOrDefault(member.Name);
+            SourceLocation? sel = memberSelections.TryGetValue(member.Name, out var s) ? s : null;
             switch (member)
             {
                 case MethodSymbol method:
@@ -1142,19 +1154,19 @@ internal sealed partial class Binder
                     _model.RecordDeclaration(method, new(
                         method.Name, SemanticSymbolKind.Method, method.Result.Name, method.Location,
                         owner.Name, AccessibilityName(method.Accessibility), method.Receiver is null,
-                        method.Result == Error, sig, doc, method, owner));
+                        method.Result == Error, sig, doc, method, owner, sel));
                     break;
                 case StaticFieldSymbol field:
                     _model.RecordDeclaration(field, new(
                         field.Name, SemanticSymbolKind.Field, field.Type.Name, field.Location,
                         owner.Name, field.IsPublic ? "public" : field.IsProtected ? "protected" : "private",
-                        true, field.Type == Error, null, doc, field, owner));
+                        true, field.Type == Error, null, doc, field, owner, sel));
                     break;
                 case InstanceFieldSymbol field:
                     _model.RecordDeclaration(field, new(
                         field.Name, SemanticSymbolKind.Field, field.Field.Type.Name, field.Location,
                         owner.Name, AccessibilityName(field.Access), false, field.Field.Type == Error,
-                        null, doc, field, owner));
+                        null, doc, field, owner, sel));
                     break;
                 case PropertySymbol property:
                     var propType = property.Getter?.Result ?? property.Setter?.Parameters.FirstOrDefault()?.Type;
@@ -1162,19 +1174,19 @@ internal sealed partial class Binder
                     _model.RecordDeclaration(property, new(
                         property.Name, SemanticSymbolKind.Property, propType?.Name, property.Location,
                         owner.Name, AccessibilityName(access), (property.Getter ?? property.Setter)?.Receiver is null,
-                        propType == Error, null, doc, property, owner));
+                        propType == Error, null, doc, property, owner, sel));
                     break;
                 case SignalSymbol signal:
                     _model.RecordDeclaration(signal, new(
                         signal.Name, SemanticSymbolKind.Signal, null, signal.Location,
                         owner.Name, AccessibilityName(signal.Accessibility), signal.StaticStorage is not null,
-                        false, null, doc, signal, owner));
+                        false, null, doc, signal, owner, sel));
                     break;
                 case ConstantSymbol constant:
                     _model.RecordDeclaration(constant, new(
                         constant.Name, SemanticSymbolKind.Constant, constant.ResolvedType?.Name, constant.Location,
                         owner.Name, constant.IsPublic ? "public" : constant.IsProtected ? "protected" : "private",
-                        true, constant.ResolvedType == Error, null, doc, constant, owner));
+                        true, constant.ResolvedType == Error, null, doc, constant, owner, sel));
                     break;
             }
         }

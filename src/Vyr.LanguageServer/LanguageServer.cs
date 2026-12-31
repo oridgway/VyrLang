@@ -121,6 +121,21 @@ public sealed class LanguageServer : IDisposable
                 case "textDocument/signatureHelp":
                     DispatchCancellableRequest(idElement, paramsElement, HandleSignatureHelpAsync);
                     break;
+                case "textDocument/definition":
+                    DispatchCancellableRequest(idElement, paramsElement, HandleDefinitionAsync);
+                    break;
+                case "textDocument/references":
+                    DispatchCancellableRequest(idElement, paramsElement, HandleReferencesAsync);
+                    break;
+                case "textDocument/hover":
+                    DispatchCancellableRequest(idElement, paramsElement, HandleHoverAsync);
+                    break;
+                case "textDocument/documentSymbol":
+                    DispatchCancellableRequest(idElement, paramsElement, HandleDocumentSymbolAsync);
+                    break;
+                case "textDocument/semanticTokens/full":
+                    DispatchCancellableRequest(idElement, paramsElement, HandleSemanticTokensFullAsync);
+                    break;
                 case "textDocument/didOpen":
                     HandleDidOpen(paramsElement);
                     break;
@@ -188,7 +203,12 @@ public sealed class LanguageServer : IDisposable
                 Workspace: new WorkspaceServerCapabilities(
                     new WorkspaceFoldersServerCapabilities(Supported: true, ChangeNotifications: true)),
                 CompletionProvider: new CompletionOptions(TriggerCharacters: [".", "[", "\"", "/", ":"]),
-                SignatureHelpProvider: new SignatureHelpOptions(TriggerCharacters: ["(", ","])),
+                SignatureHelpProvider: new SignatureHelpOptions(TriggerCharacters: ["(", ","]),
+                DefinitionProvider: true,
+                ReferencesProvider: true,
+                HoverProvider: true,
+                DocumentSymbolProvider: true,
+                SemanticTokensProvider: new SemanticTokensOptions(NavigationProvider.Legend, Full: true)),
             ServerInfo: new ServerInfo("Vyr Language Server", CompilerInfo.Version));
 
         await _transport.SendResponseAsync(id, result).ConfigureAwait(false);
@@ -323,7 +343,10 @@ public sealed class LanguageServer : IDisposable
             else if (path.EndsWith(".vyr", StringComparison.Ordinal))
             {
                 foreach (string projectId in _discovery.GetProjectsForDocument(path))
+                {
+                    _workspace.InvalidateProject(projectId);
                     affectedProjects.Add(projectId);
+                }
             }
         }
 
@@ -483,27 +506,104 @@ public sealed class LanguageServer : IDisposable
             .First();
     }
 
+    private async Task<object?> HandleDefinitionAsync(JsonElement? paramsElement, CancellationToken cancellationToken)
+    {
+        if (paramsElement is not { } p)
+            return null;
+        var req = p.Deserialize<TextDocumentPositionParams>(JsonRpcTransport.JsonOptions);
+        if (req?.TextDocument is null)
+            return null;
+        string? path = DocumentPositionConverter.UriToPath(req.TextDocument.Uri);
+        if (path is null)
+            return null;
+        var snapshot = await GetOrAnalyzeSnapshotAsync(SelectProjectForDocument(path), cancellationToken).ConfigureAwait(false);
+        return snapshot is null ? null : NavigationProvider.GetDefinition(snapshot, path, PositionToOffset(snapshot, path, req.Position));
+    }
+
+    private async Task<object?> HandleReferencesAsync(JsonElement? paramsElement, CancellationToken cancellationToken)
+    {
+        if (paramsElement is not { } p)
+            return Array.Empty<LspLocation>();
+        var req = p.Deserialize<ReferenceParams>(JsonRpcTransport.JsonOptions);
+        if (req?.TextDocument is null)
+            return Array.Empty<LspLocation>();
+        string? path = DocumentPositionConverter.UriToPath(req.TextDocument.Uri);
+        if (path is null)
+            return Array.Empty<LspLocation>();
+        var snapshot = await GetOrAnalyzeSnapshotAsync(SelectProjectForDocument(path), cancellationToken).ConfigureAwait(false);
+        return snapshot is null
+            ? Array.Empty<LspLocation>()
+            : NavigationProvider.GetReferences(snapshot, path, PositionToOffset(snapshot, path, req.Position), req.Context.IncludeDeclaration);
+    }
+
+    private async Task<object?> HandleHoverAsync(JsonElement? paramsElement, CancellationToken cancellationToken)
+    {
+        if (paramsElement is not { } p)
+            return null;
+        var req = p.Deserialize<TextDocumentPositionParams>(JsonRpcTransport.JsonOptions);
+        if (req?.TextDocument is null)
+            return null;
+        string? path = DocumentPositionConverter.UriToPath(req.TextDocument.Uri);
+        if (path is null)
+            return null;
+        var snapshot = await GetOrAnalyzeSnapshotAsync(SelectProjectForDocument(path), cancellationToken).ConfigureAwait(false);
+        return snapshot is null ? null : NavigationProvider.GetHover(snapshot, path, PositionToOffset(snapshot, path, req.Position));
+    }
+
+    private async Task<object?> HandleDocumentSymbolAsync(JsonElement? paramsElement, CancellationToken cancellationToken)
+    {
+        if (paramsElement is not { } p)
+            return Array.Empty<DocumentSymbol>();
+        var req = p.Deserialize<DocumentSymbolParams>(JsonRpcTransport.JsonOptions);
+        if (req?.TextDocument is null)
+            return Array.Empty<DocumentSymbol>();
+        string? path = DocumentPositionConverter.UriToPath(req.TextDocument.Uri);
+        if (path is null)
+            return Array.Empty<DocumentSymbol>();
+        var snapshot = await GetOrAnalyzeSnapshotAsync(SelectProjectForDocument(path), cancellationToken).ConfigureAwait(false);
+        return snapshot is null ? Array.Empty<DocumentSymbol>() : NavigationProvider.GetDocumentSymbols(snapshot, path);
+    }
+
+    private async Task<object?> HandleSemanticTokensFullAsync(JsonElement? paramsElement, CancellationToken cancellationToken)
+    {
+        if (paramsElement is not { } p)
+            return new SemanticTokens([]);
+        var req = p.Deserialize<SemanticTokensParams>(JsonRpcTransport.JsonOptions);
+        if (req?.TextDocument is null)
+            return new SemanticTokens([]);
+        string? path = DocumentPositionConverter.UriToPath(req.TextDocument.Uri);
+        if (path is null)
+            return new SemanticTokens([]);
+        var snapshot = await GetOrAnalyzeSnapshotAsync(SelectProjectForDocument(path), cancellationToken).ConfigureAwait(false);
+        return snapshot is null ? new SemanticTokens([]) : NavigationProvider.GetSemanticTokensFull(snapshot, path);
+    }
+
     private async Task<AnalysisSnapshot?> GetOrAnalyzeSnapshotAsync(string projectId, CancellationToken cancellationToken)
     {
-        lock (_scheduleLock)
+        while (true)
         {
-            if (_snapshotCache.TryGetValue(projectId, out var cached) && _workspace.IsCurrent(cached))
-                return cached;
-        }
-
-        try
-        {
-            var snapshot = await _workspace.AnalyzeProjectAsync(projectId, cancellationToken).ConfigureAwait(false);
-            if (_workspace.IsCurrent(snapshot))
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (_scheduleLock)
             {
-                lock (_scheduleLock)
-                    _snapshotCache[projectId] = snapshot;
+                if (_snapshotCache.TryGetValue(projectId, out var cached) && _workspace.IsCurrent(cached))
+                    return cached;
             }
-            return snapshot;
-        }
-        catch (KeyNotFoundException)
-        {
-            return null;
+
+            try
+            {
+                var snapshot = await _workspace.AnalyzeProjectAsync(projectId, cancellationToken).ConfigureAwait(false);
+                if (_workspace.IsCurrent(snapshot))
+                {
+                    lock (_scheduleLock)
+                        _snapshotCache[projectId] = snapshot;
+                    return snapshot;
+                }
+                // Superseded while analyzing; retry with latest workspace state.
+            }
+            catch (KeyNotFoundException)
+            {
+                return null;
+            }
         }
     }
 

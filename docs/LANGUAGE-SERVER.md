@@ -5,17 +5,54 @@ standard input/output using `Content-Length` framed JSON-RPC 2.0 (`System.Text.J
 zero external NuGet dependencies beyond `Vyr.Compiler`). All diagnostic logs go
 to `stderr` and never contaminate the protocol stream.
 
-## Capabilities advertised in C-017E
+## Capabilities advertised in C-017F
 
 - `positionEncoding`: `"utf-16"` (exact 1:1 match with `SourceText.GetLinePosition`).
 - `textDocumentSync`: open/close, full-document change (`1`), save with text.
 - `workspace.workspaceFolders`: supported with change notifications.
 - `completionProvider`: trigger characters `.`, `[`, `"`, `/`, `:`.
 - `signatureHelpProvider`: trigger characters `(`, `,`.
+- `definitionProvider`: `true`.
+- `referencesProvider`: `true`.
+- `hoverProvider`: `true`.
+- `documentSymbolProvider`: `true`.
+- `semanticTokensProvider`: full UTF-16 delta-encoded tokens with legend
+  `class`, `interface`, `struct`, `enum`, `type`, `method`, `function`,
+  `property`, `variable`, `parameter`, `event`, `namespace` and modifiers
+  `declaration`, `readonly`, `static`.
 - Server-to-client `textDocument/publishDiagnostics`.
 
-Hover, go to definition, find references, document outlines and semantic
-highlighting remain deferred until **C-017F**.
+## Navigation, hover and semantic highlighting (C-017F)
+
+- **Go to definition (`textDocument/definition`)**: resolves symbols using
+  canonical identity across participating modules and import aliases, returning
+  the exact identifier `SelectionLocation` (falling back to
+  `DeclarationLocation` only when no identifier span is available).
+- **Find references (`textDocument/references`)**: follows canonical symbol
+  identity across imports/aliases, deduplicates locations, distinguishes
+  shadowed symbols and same-named nominal types, and honours
+  `context.includeDeclaration`.
+- **Hover (`textDocument/hover`)**: formats kind, accessibility, `static`,
+  type or callable signature (`voidable`/`failable`) in a `vyr` Markdown fence
+  plus leading `/** ... */` doc comments; returns `null` for unresolved positions.
+- **Document outline (`textDocument/documentSymbol`)**: returns hierarchical
+  `DocumentSymbol` trees with accurate declaration `range` and identifier
+  `selectionRange`.
+- **Semantic highlighting (`textDocument/semanticTokens/full`)**: supplements
+  the TextMate grammar with compiler-derived, strictly ordered, non-overlapping
+  UTF-16 delta-encoded tokens.
+- **Infrastructure follow-ups resolved**:
+  - **C-017B**: `SemanticModelBuilder` defers occurrence resolution to
+    `Build()` so forward references recorded before declaration registration
+    resolve through position-based queries.
+  - **C-017E**: `SemanticModel.GetMembers` / `GetMembersByIdentity` enforce
+    instance-scoped `private`/`protected` access (`isDirectInstanceReceiver`
+    for `this`/`super`, excluded for static contexts and other instances);
+    `GetOrAnalyzeSnapshotAsync` loops until `_workspace.IsCurrent(snapshot)`;
+    `CompilerWorkspace.InvalidateProject` invalidates cached analysis on
+    disk-backed `.vyr` changes; `DiagnosticPublisher` serializes async
+    delivery behind a `SemaphoreSlim` so stale results can never reorder after
+    newer ones.
 
 ## IntelliSense and signature help (C-017E)
 

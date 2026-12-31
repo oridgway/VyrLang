@@ -225,7 +225,8 @@ public static class IntelliSenseProvider
             }
             else
             {
-                foreach (var member in model.GetMembers(receiverType, canonicalPath, offset, staticOnly: false))
+                bool isDirectThisOrSuper = receiverIdent is "this" or "super";
+                foreach (var member in model.GetMembers(receiverType, canonicalPath, offset, staticOnly: false, isDirectInstanceReceiver: isDirectThisOrSuper))
                     add(ToCompletionItem(member.Name, member, "0_"));
             }
         }

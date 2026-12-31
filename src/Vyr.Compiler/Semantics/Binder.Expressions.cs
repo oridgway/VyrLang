@@ -556,6 +556,8 @@ internal sealed partial class Binder
             if (_module.GetValueOrDefault(ownerName) is ClassSymbol owner)
             {
                 var selected = FindMember(owner, operation, member.Location, report: true);
+                if (selected is not null)
+                    _model.RecordReference(selected, new SourceLocation(_tree.Source, member.Name.Span));
                 if (selected is MethodSymbol { Receiver: null } method)
                 {
                     if (method.FailureType is not null && !allowFailure)

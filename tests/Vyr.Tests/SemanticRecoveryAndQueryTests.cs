@@ -226,7 +226,7 @@ public sealed class SemanticRecoveryAndQueryTests : IDisposable
 
         // From inside Service: private and protected members are also accessible.
         int insideOffset = code.IndexOf("return this.secret", StringComparison.Ordinal) + 10;
-        var internalMembers = model.GetMembers(serviceType, "test.vyr", insideOffset);
+        var internalMembers = model.GetMembers(serviceType, "test.vyr", insideOffset, isDirectInstanceReceiver: true);
         Assert.Contains(internalMembers, m => m.Name == "run");
         Assert.Contains(internalMembers, m => m.Name == "helper");
         Assert.Contains(internalMembers, m => m.Name == "secret");

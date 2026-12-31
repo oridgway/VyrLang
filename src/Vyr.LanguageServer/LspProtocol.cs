@@ -69,12 +69,25 @@ public sealed record CompletionOptions(
 public sealed record SignatureHelpOptions(
     [property: JsonPropertyName("triggerCharacters")] IReadOnlyList<string> TriggerCharacters);
 
+public sealed record SemanticTokensLegend(
+    [property: JsonPropertyName("tokenTypes")] IReadOnlyList<string> TokenTypes,
+    [property: JsonPropertyName("tokenModifiers")] IReadOnlyList<string> TokenModifiers);
+
+public sealed record SemanticTokensOptions(
+    [property: JsonPropertyName("legend")] SemanticTokensLegend Legend,
+    [property: JsonPropertyName("full")] bool Full);
+
 public sealed record ServerCapabilities(
     [property: JsonPropertyName("textDocumentSync")] TextDocumentSyncOptions TextDocumentSync,
     [property: JsonPropertyName("positionEncoding")] string PositionEncoding,
     [property: JsonPropertyName("workspace")] WorkspaceServerCapabilities Workspace,
     [property: JsonPropertyName("completionProvider")] CompletionOptions CompletionProvider,
-    [property: JsonPropertyName("signatureHelpProvider")] SignatureHelpOptions SignatureHelpProvider);
+    [property: JsonPropertyName("signatureHelpProvider")] SignatureHelpOptions SignatureHelpProvider,
+    [property: JsonPropertyName("definitionProvider")] bool DefinitionProvider,
+    [property: JsonPropertyName("referencesProvider")] bool ReferencesProvider,
+    [property: JsonPropertyName("hoverProvider")] bool HoverProvider,
+    [property: JsonPropertyName("documentSymbolProvider")] bool DocumentSymbolProvider,
+    [property: JsonPropertyName("semanticTokensProvider")] SemanticTokensOptions SemanticTokensProvider);
 
 public sealed record ServerInfo(
     [property: JsonPropertyName("name")] string Name,
@@ -175,8 +188,56 @@ public sealed record SignatureHelp(
     [property: JsonPropertyName("activeSignature")] int ActiveSignature,
     [property: JsonPropertyName("activeParameter")] int ActiveParameter);
 
+public sealed record TextDocumentPositionParams(
+    [property: JsonPropertyName("textDocument")] TextDocumentIdentifier TextDocument,
+    [property: JsonPropertyName("position")] LspPosition Position);
+
+public sealed record ReferenceContext(
+    [property: JsonPropertyName("includeDeclaration")] bool IncludeDeclaration);
+
+public sealed record ReferenceParams(
+    [property: JsonPropertyName("textDocument")] TextDocumentIdentifier TextDocument,
+    [property: JsonPropertyName("position")] LspPosition Position,
+    [property: JsonPropertyName("context")] ReferenceContext Context);
+
+public sealed record DocumentSymbolParams(
+    [property: JsonPropertyName("textDocument")] TextDocumentIdentifier TextDocument);
+
+public sealed record SemanticTokensParams(
+    [property: JsonPropertyName("textDocument")] TextDocumentIdentifier TextDocument);
+
+public sealed record Hover(
+    [property: JsonPropertyName("contents")] MarkupContent Contents,
+    [property: JsonPropertyName("range"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    LspRange? Range = null);
+
+public sealed record DocumentSymbol(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("detail"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Detail,
+    [property: JsonPropertyName("kind")] int Kind,
+    [property: JsonPropertyName("range")] LspRange Range,
+    [property: JsonPropertyName("selectionRange")] LspRange SelectionRange,
+    [property: JsonPropertyName("children"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<DocumentSymbol>? Children = null);
+
+public sealed record SemanticTokens(
+    [property: JsonPropertyName("data")] IReadOnlyList<int> Data);
+
 public static class LspConstants
 {
+    public const int SymbolKindModule = 2;
+    public const int SymbolKindClass = 5;
+    public const int SymbolKindMethod = 6;
+    public const int SymbolKindProperty = 7;
+    public const int SymbolKindField = 8;
+    public const int SymbolKindConstructor = 9;
+    public const int SymbolKindEnum = 10;
+    public const int SymbolKindInterface = 11;
+    public const int SymbolKindVariable = 13;
+    public const int SymbolKindConstant = 14;
+    public const int SymbolKindStruct = 23;
+    public const int SymbolKindEvent = 24;
     public const int CompletionKindMethod = 2;
     public const int CompletionKindFunction = 3;
     public const int CompletionKindConstructor = 4;

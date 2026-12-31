@@ -147,6 +147,16 @@ public sealed class CompilerWorkspace
             return _projects.Remove(id);
     }
 
+    /// <summary>Bumps a project's version (e.g. when a relevant disk-backed source file changes).</summary>
+    public void InvalidateProject(string id)
+    {
+        lock (_gate)
+        {
+            if (_projects.TryGetValue(id, out var state))
+                state.Version = _nextVersion++;
+        }
+    }
+
     public IReadOnlyList<WorkspaceProject> GetProjects()
     {
         lock (_gate)

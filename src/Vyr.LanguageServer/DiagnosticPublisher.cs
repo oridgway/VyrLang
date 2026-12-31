@@ -14,12 +14,14 @@ namespace Vyr.LanguageServer;
 public sealed class DiagnosticPublisher(Func<string, IReadOnlyList<LspDiagnostic>, Task> publishAsync)
 {
     private readonly Lock _gate = new();
+    private readonly SemaphoreSlim _publishLock = new(1, 1);
     private readonly Dictionary<string, Dictionary<string, List<LspDiagnostic>>> _byProject = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _publishedVersion = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Atomically replaces diagnostics for <paramref name="projectId"/> when
-    /// <paramref name="version"/> is at least the last published version.
+    /// <paramref name="version"/> is at least the last published version, and
+    /// serializes async delivery so older publications can never arrive after newer ones.
     /// Returns <see langword="false"/> if a newer snapshot already won the race.
     /// </summary>
     public async Task<bool> ReplaceProjectDiagnosticsAsync(
@@ -43,24 +45,32 @@ public sealed class DiagnosticPublisher(Func<string, IReadOnlyList<LspDiagnostic
             list.Add(DocumentPositionConverter.ToLspDiagnostic(diagnostic));
         }
 
-        List<(string Uri, IReadOnlyList<LspDiagnostic> Diagnostics)> toPublish;
-        lock (_gate)
+        await _publishLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            if (_publishedVersion.TryGetValue(projectId, out long last) && version < last)
-                return false;
-            _publishedVersion[projectId] = version;
+            List<(string Uri, IReadOnlyList<LspDiagnostic> Diagnostics)> toPublish;
+            lock (_gate)
+            {
+                if (_publishedVersion.TryGetValue(projectId, out long last) && version < last)
+                    return false;
+                _publishedVersion[projectId] = version;
 
-            var affected = new HashSet<string>(grouped.Keys, StringComparer.Ordinal);
-            if (_byProject.TryGetValue(projectId, out var previous))
-                affected.UnionWith(previous.Keys);
+                var affected = new HashSet<string>(grouped.Keys, StringComparer.Ordinal);
+                if (_byProject.TryGetValue(projectId, out var previous))
+                    affected.UnionWith(previous.Keys);
 
-            _byProject[projectId] = grouped;
-            toPublish = affected.Select(path => (DocumentPositionConverter.PathToUri(path), MergeForPath(path))).ToList();
+                _byProject[projectId] = grouped;
+                toPublish = affected.Select(path => (DocumentPositionConverter.PathToUri(path), MergeForPath(path))).ToList();
+            }
+
+            foreach (var (uri, list) in toPublish)
+                await publishAsync(uri, list).ConfigureAwait(false);
+            return true;
         }
-
-        foreach (var (uri, list) in toPublish)
-            await publishAsync(uri, list).ConfigureAwait(false);
-        return true;
+        finally
+        {
+            _publishLock.Release();
+        }
     }
 
     public async Task ReplaceConfigurationDiagnosticAsync(string configPath, DriverDiagnostic? diagnostic)
