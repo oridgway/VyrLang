@@ -136,7 +136,10 @@ internal sealed partial class Binder
             long offset = operation == TokenKind.Plus ? (long)distance : unchecked(-(long)distance);
             return new(result, 0, Address: origin with { Offset = unchecked((int)(origin.Offset + offset)) });
         }
-        if (left.Address is { } a && right.Address is { } b && a.Symbol == b.Symbol)
+        if (left.Address is { } a && right.Address is { } b &&
+            (a.Storage is not null && b.Storage is not null
+                ? ReferenceEquals(a.Storage, b.Storage)
+                : a.External == b.External && a.EffectiveSymbol == b.EffectiveSymbol))
         {
             bool same = unchecked((uint)a.Offset) == unchecked((uint)b.Offset);
             return operation switch

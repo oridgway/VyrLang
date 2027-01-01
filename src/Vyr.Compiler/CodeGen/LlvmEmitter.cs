@@ -612,9 +612,10 @@ internal sealed partial class LlvmEmitter(LoweredProgram program, bool lto)
             return AggregateAddress(value);
         if (value.Address is { } relocation)
         {
+            string symbol = relocation.EffectiveSymbol;
             if (relocation.External)
-                _externalAddresses.Add(relocation.Symbol);
-            return $"ptrtoint (ptr getelementptr (i8, ptr {QuotedGlobal(relocation.Symbol)}, i32 {relocation.Offset}) to i32)";
+                _externalAddresses.Add(symbol);
+            return $"ptrtoint (ptr getelementptr (i8, ptr {QuotedGlobal(symbol)}, i32 {relocation.Offset}) to i32)";
         }
         if (value.Reference is { } reference)
             return $"{GlobalName(reference.LinkName)}";

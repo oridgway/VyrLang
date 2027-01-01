@@ -12,7 +12,10 @@ public readonly record struct ConstantValue(PrimitiveType Type, ulong Bits, Meth
     public bool Boolean => Bits != 0;
 }
 
-public sealed record AddressRelocation(string Symbol, bool External, long Offset, StaticFieldSymbol? Storage = null);
+public sealed record AddressRelocation(string Symbol, bool External, long Offset, StaticFieldSymbol? Storage = null)
+{
+    public string EffectiveSymbol => Storage?.LinkName ?? Symbol;
+}
 
 public sealed record SliceRelocation(StaticFieldSymbol? Storage, ConstantValue? Text, long Offset, ConstantValue? MappedAddress = null);
 

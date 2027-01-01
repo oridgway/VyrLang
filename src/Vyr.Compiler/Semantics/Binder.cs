@@ -148,12 +148,22 @@ internal sealed partial class Binder
             EnsureDefault(field, field.Location);
         CheckVisibleContracts();
 
+        // Resolve placement and native symbol identities for all static fields
+        // before binding any static initializer so forward, self and circular
+        // address relocations always observe final symbol identities and alignments.
         foreach (var (field, declaration, module) in _fields)
         {
             _current = module;
             _owner = field.Owner;
             _constantPosition = declaration.Span.Start;
             ApplyPlacement(field, declaration.Parameters);
+        }
+
+        foreach (var (field, declaration, module) in _fields)
+        {
+            _current = module;
+            _owner = field.Owner;
+            _constantPosition = declaration.Span.Start;
             ValidatePlacedVolatility(field);
             if (field.Type.Kind == PrimitiveKind.RawStorage)
             {
