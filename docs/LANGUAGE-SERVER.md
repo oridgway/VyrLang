@@ -105,6 +105,28 @@ Additional integration fixes verified in C-017H:
 - Hover ranges highlight the exact **usage** span under the cursor rather than the declaration span elsewhere.
 - `DiagnosticPublisher` serializes `ClearProjectAsync` and `ReplaceConfigurationDiagnosticAsync` through the same `SemaphoreSlim` as `ReplaceProjectDiagnosticsAsync`.
 
+## C-017 follow-up — Aggregate fields, binding unwrapping and assignment tokens
+
+- **Composite field registration**: `Binder.RecordNominalMembers` registers
+  `CompositeField` declarations for `type` and `layout` definitions with
+  exact identifier `SelectionLocation`, leading doc comments, `IsReadonly` and
+  `IsVolatile` metadata, keyed by canonical `NominalTypeSymbol` identity.
+- **Aggregate field references**: `BindStoredField`, `BindOffsetOf` and
+  `BindCompositeLiteral` record field references at their exact identifier
+  spans so reads, writes, nested accesses, hover, Go to Definition, Find
+  References and semantic tokens all resolve accurately.
+- **Binding unwrapping**: `SemanticModel.GetMembers` unwraps
+  `PrimitiveKind.Binding` (`writable T` and `view T`) to `T`'s canonical
+  nominal identity so member completion works seamlessly on bindings, ordinary
+  types, layouts, nested accesses, partial names and incomplete `x.` sites.
+- **Local assignments & declaration spans**: `Binder` records the LHS
+  `VariableSymbol` reference on local slot assignments (`index = index + 1`)
+  and passes exact identifier `SelectionLocation` spans for local `var` and
+  `const` declarations (`DeclareLocal`).
+- **Modifier presentation**: `NavigationProvider` renders `volatile` and
+  `readonly` in hover headers and sets the LSP `readonly` semantic token
+  modifier on readonly fields.
+
 ## Distribution and packaging
 
 - Self-contained Linux x64 binary: `dotnet publish src/Vyr.LanguageServer/Vyr.LanguageServer.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o extensions/vscode/server/linux-x64`

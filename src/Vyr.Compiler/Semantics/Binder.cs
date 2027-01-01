@@ -708,7 +708,7 @@ internal sealed partial class Binder
             case ConstantSyntax constant:
                 var symbol = new ConstantSymbol(Text(constant.Name), constant.Location, false);
                 BindConstant(symbol, constant);
-                DeclareLocal(symbol);
+                DeclareLocal(symbol, constant.Name.IsMissing ? null : new SourceLocation(_tree.Source, constant.Name.Span));
                 _localConstants.Add(symbol);
                 break;
             case AssertionSyntax assertion:
@@ -717,7 +717,11 @@ internal sealed partial class Binder
             case AssignmentSyntax assignment:
                 var target = Unwrap(assignment.Target);
                 if (target is NameSyntax name && _scope.Find(Text(name.Name)) is VariableSymbol slot)
+                {
+                    if (!name.Name.IsMissing)
+                        _model.RecordReference(slot, new SourceLocation(_tree.Source, name.Name.Span));
                     return BindSlotAssignment(assignment, slot);
+                }
                 if (target is MemberSyntax member && Unwrap(member.Receiver) is NameSyntax qualifier &&
                     _module.GetValueOrDefault(Text(qualifier.Name)) is ClassSymbol owner)
                 {
@@ -1028,7 +1032,7 @@ internal sealed partial class Binder
         }
     }
 
-    private void DeclareLocal(Symbol symbol)
+    private void DeclareLocal(Symbol symbol, SourceLocation? selectionLocation = null)
     {
         if (_aspectLexicalNames?.Contains(symbol.Name) == true)
         {
@@ -1047,12 +1051,14 @@ internal sealed partial class Binder
                 _model.RecordDeclaration(variable, new(
                     variable.Name, SemanticSymbolKind.Variable, variable.Type.Name,
                     variable.Location, _owner?.Name, null, false, variable.Type == Error,
-                    null, null, variable, _owner));
+                    null, null, variable, _owner, selectionLocation,
+                    IsReadonly: !variable.IsMutable, IsVolatile: variable.IsVolatile));
             else if (symbol is ConstantSymbol constant && _model.Lookup(constant) is null)
                 _model.RecordDeclaration(constant, new(
                     constant.Name, SemanticSymbolKind.Constant, constant.ResolvedType?.Name,
                     constant.Location, _owner?.Name, null, true, constant.ResolvedType == Error,
-                    null, null, constant, _owner));
+                    null, null, constant, _owner, selectionLocation,
+                    IsReadonly: true));
         }
     }
 
@@ -1090,6 +1096,7 @@ internal sealed partial class Binder
                                 compositeSymbol.Name, kind, compositeSymbol.Type.Name, compositeSymbol.Location,
                                 null, item is ModifiedDeclarationSyntax ? "public" : "private",
                                 true, false, null, doc, compositeSymbol, SelectionLocation: sel));
+                            RecordNominalMembers(compositeSymbol, composite, module.Source.Syntax.Source);
                         }
                         break;
                     case EnumSyntax enumeration:
@@ -1125,6 +1132,39 @@ internal sealed partial class Binder
                         break;
                 }
             }
+        }
+    }
+
+    private void RecordNominalMembers(NominalTypeSymbol owner, AggregateSyntax aggregate, SourceText source)
+    {
+        var memberDocs = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var memberSelections = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
+        foreach (var item in aggregate.Members)
+        {
+            var decl = item is ModifiedDeclarationSyntax modified ? modified.Declaration : item;
+            if (decl is FieldSyntax f && !f.Name.IsMissing)
+            {
+                string fieldName = source.Slice(f.Name.Span).ToString();
+                memberSelections[fieldName] = new SourceLocation(source, f.Name.Span);
+                var doc = item is ModifiedDeclarationSyntax mod
+                    ? SemanticModelBuilder.ExtractDocComment(source, mod.Modifier)
+                    : f.Qualifiers.Length > 0
+                        ? SemanticModelBuilder.ExtractDocComment(source, f.Qualifiers[0])
+                        : SemanticModelBuilder.ExtractDocComment(source, f.Name);
+                if (doc is not null)
+                    memberDocs[fieldName] = doc;
+            }
+        }
+
+        foreach (var field in owner.Fields)
+        {
+            var doc = memberDocs.GetValueOrDefault(field.Name);
+            SourceLocation? sel = memberSelections.TryGetValue(field.Name, out var s) ? s : null;
+            _model.RecordDeclaration(field, new(
+                field.Name, SemanticSymbolKind.Field, field.Type.Name, field.Location,
+                owner.Name, "public", false, field.Type == Error,
+                null, doc, field, owner, sel,
+                IsReadonly: field.IsReadonly, IsVolatile: field.IsVolatile));
         }
     }
 

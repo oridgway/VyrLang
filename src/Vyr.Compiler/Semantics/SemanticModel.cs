@@ -49,7 +49,9 @@ public sealed record SemanticSymbolInfo(
     string? Documentation,
     object Identity,
     object? ContainingTypeIdentity = null,
-    SourceLocation? SelectionLocation = null);
+    SourceLocation? SelectionLocation = null,
+    bool IsReadonly = false,
+    bool IsVolatile = false);
 
 public sealed record SymbolOccurrence(
     SourceLocation Location,
@@ -168,7 +170,10 @@ public sealed class SemanticModel
     {
         if (type.Kind == PrimitiveKind.Error)
             return [];
-        object? ownerIdentity = (object?)type.PresentType?.Class ?? (object?)type.PresentType?.Nominal ?? (object?)type.Class ?? type.Nominal;
+        var effective = type.Kind == PrimitiveKind.Binding && type.Element is { } boundTarget ? boundTarget : type;
+        if (effective.PresentType is { } present)
+            effective = present.Kind == PrimitiveKind.Binding && present.Element is { } presentTarget ? presentTarget : present;
+        object? ownerIdentity = (object?)effective.Class ?? effective.Nominal;
         return ownerIdentity is null
             ? []
             : GetMembersByIdentity(ownerIdentity, contextPath, contextOffset, staticOnly, isDirectInstanceReceiver);

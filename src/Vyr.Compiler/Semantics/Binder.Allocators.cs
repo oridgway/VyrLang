@@ -210,7 +210,7 @@ internal sealed partial class Binder
             ValidateStorageOperation(new BoundRead(syntax.Location, local));
         if (local.Type.Kind is PrimitiveKind.Void or PrimitiveKind.Never)
             Report(syntax.Location, "A variable requires a storable type.");
-        DeclareLocal(local);
+        DeclareLocal(local, syntax.Name.IsMissing ? null : new SourceLocation(_tree.Source, syntax.Name.Span));
         return provider.Call is { } call
             ? new BoundAcquireLocal(syntax.Location, local, initial, new(call, handler))
             : new BoundLocal(syntax.Location, local, initial);

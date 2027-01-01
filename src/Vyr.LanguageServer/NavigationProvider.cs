@@ -219,6 +219,10 @@ public static class NavigationProvider
             parts.Add(access);
         if (symbol.IsStatic && symbol.Kind is SemanticSymbolKind.Method or SemanticSymbolKind.Field or SemanticSymbolKind.Property or SemanticSymbolKind.Signal)
             parts.Add("static");
+        if (symbol.IsVolatile)
+            parts.Add("volatile");
+        if (symbol.IsReadonly && symbol.Kind == SemanticSymbolKind.Field)
+            parts.Add("readonly");
 
         if (symbol.Signature is { } sig)
         {
@@ -294,7 +298,7 @@ public static class NavigationProvider
         int mask = 0;
         if (isDeclaration)
             mask |= 1; // declaration
-        if (symbol.Kind == SemanticSymbolKind.Constant)
+        if (symbol.Kind == SemanticSymbolKind.Constant || symbol.IsReadonly)
             mask |= 2; // readonly
         if (symbol.IsStatic)
             mask |= 4; // static

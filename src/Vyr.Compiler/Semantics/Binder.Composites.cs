@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
+using Vyr.Compiler.Source;
 using Vyr.Compiler.Syntax;
 
 namespace Vyr.Compiler.Semantics;
@@ -40,6 +41,8 @@ internal sealed partial class Binder
         if (syntax.Arguments is not [NameSyntax name] ||
             nominal.Members.GetValueOrDefault(Text(name.Name)) is not CompositeField field)
             return Fail(syntax, "offsetOf requires one directly declared stored field name.");
+        if (!name.Name.IsMissing)
+            _model.RecordReference(field, new SourceLocation(_tree.Source, name.Name.Span));
         if (!EnsureRepresentation(nominal, syntax.Location))
             return new BoundError(syntax.Location, Error);
         return Literal(syntax.Location, new(_types["usize"], (ulong)field.Offset));
@@ -55,6 +58,8 @@ internal sealed partial class Binder
         var nominal = operand.Type.Nominal!;
         if (nominal.Members.GetValueOrDefault(member) is not CompositeField field)
             return Fail(syntax, $"'{member}' is not a stored field of '{nominal.Name}'.");
+        if (!syntax.Name.IsMissing)
+            _model.RecordReference(field, new SourceLocation(_tree.Source, syntax.Name.Span));
         if (!EnsureRepresentation(nominal, syntax.Location))
             return new BoundError(syntax.Location, Error);
 
@@ -86,6 +91,8 @@ internal sealed partial class Binder
                 BindExpression(item.Value);
                 continue;
             }
+            if (!item.Name.IsMissing)
+                _model.RecordReference(field, new SourceLocation(_tree.Source, item.Name.Span));
 
             var value = BindExpression(item.Value, field.Type, storagePath: Unwrap(item.Value) is ArrayLiteralSyntax or CompositeLiteralSyntax);
             if (!seen.Add(field))
