@@ -470,7 +470,7 @@ internal sealed partial class Binder
         var parameters = ImmutableArray.CreateBuilder<VariableSymbol>();
         foreach (var parameter in function.Arguments)
         {
-            var type = parameter.Voidable is null ? ResolveType(parameter.Type, panicInfo: panic) :
+            var type = parameter.Voidable is null ? ResolveType(parameter.Type, panicInfo: true) :
                 ResolveSlotType(parameter.Type, true);
             parameters.Add(new(Text(parameter.Name!), parameter.Location, type, type.Kind == PrimitiveKind.Slice));
         }

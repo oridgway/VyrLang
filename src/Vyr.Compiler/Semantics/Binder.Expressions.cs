@@ -327,7 +327,7 @@ internal sealed partial class Binder
     {
         _ when from == to && to.IsNumeric || IsReferenceConversion(from, to) => ConversionKind.Identity,
         _ when from.IsInteger && to.IsInteger => ConversionKind.Integer,
-        _ when from.Kind == PrimitiveKind.Enum && to.IsInteger => ConversionKind.Integer,
+        _ when from.Kind is PrimitiveKind.Enum or PrimitiveKind.PanicReason && to.IsInteger => ConversionKind.Integer,
         _ when from.IsInteger && to.Kind == PrimitiveKind.Enum => ConversionKind.EnumFromInteger,
         _ when from.IsInteger && to.Kind == PrimitiveKind.Float => ConversionKind.IntToFloat,
         _ when from.IsInteger && to.Kind == PrimitiveKind.Char => ConversionKind.ToChar,
